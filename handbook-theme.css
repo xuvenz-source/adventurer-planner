@@ -426,3 +426,11 @@ html[data-theme="light"] .gear-page .gear-shop-heading{background:#e9dcc5}
 html[data-theme="light"] .gear-page .shop-card{background:transparent;border-bottom-color:#cbb69a}
 html[data-theme="light"] .gear-page .shop-card:hover,html[data-theme="light"] .gear-page .shop-tab.active{background:#efe2cd}
 @media(max-width:480px){.gear-page .gear-ledger{gap:5px}.gear-page .gear-ledger strong{font-size:21px}.gear-page .gear-shop-heading,.gear-page .shop-card{grid-template-columns:minmax(0,1fr) 65px 65px;gap:5px}.gear-page .shop-card-title{font-size:18px}}
+
+/* Equipment catalogue spacing: prevent flex rows shrinking inside scroll area. */
+.gear-page .shop-grid{padding:4px 0;gap:0;overflow-y:auto}
+.gear-page .shop-grid .shop-card{flex:0 0 auto;min-height:46px;padding:9px 12px;box-sizing:border-box;align-items:center}
+.gear-page .shop-card-title{line-height:1.35}
+.gear-page .shop-card .btn.tiny{min-height:28px;padding:5px 10px;line-height:1.2}
+.gear-page .gear-shop-heading{padding:12px;grid-template-columns:minmax(0,1fr) minmax(65px,100px) 76px}
+@media(max-width:480px){.gear-page .gear-shop-heading,.gear-page .shop-grid .shop-card{grid-template-columns:minmax(0,1fr) 65px 65px;padding-left:6px;padding-right:6px}}
