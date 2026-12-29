@@ -139,3 +139,9 @@ html[data-theme="light"] .compendium-item .ref{color:#785a43}
 html[data-theme="light"] .weight-marker.encumbered,html[data-theme="light"] .weight-key.encumbered{background:#a36516}
 html[data-theme="light"] .weight-marker.heavy,html[data-theme="light"] .weight-key.heavy{background:#b83b37}
 html[data-theme="light"] .weight-legend{color:#5a493a}
+
+/* Compendium entry links inherit the global .link 11px rule; explicitly override it. */
+.compendium-item h3 a.link[data-ref-type]{display:inline;font-family:var(--serif);font-size:23px;font-weight:700;line-height:1.15;letter-spacing:.005em;white-space:normal;overflow-wrap:anywhere;color:var(--accent)}
+html[data-theme="light"] .compendium-item h3 a.link[data-ref-type]{color:#75342f}
+.compendium-item .row.space> a.link[data-ref-type]{font-family:var(--font);font-size:11px;font-weight:500;white-space:nowrap}
+@media(max-width:700px){.compendium-item h3 a.link[data-ref-type]{font-size:21px}}
