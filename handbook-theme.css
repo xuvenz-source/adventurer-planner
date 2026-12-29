@@ -316,3 +316,23 @@ html[data-theme="light"] .creation-page .class-button b{color:#683a32}
 @media(max-width:1050px){.creation-page .creation-origins{gap:18px}}
 @media(max-width:750px){.creation-page .creation-origins{grid-template-columns:1fr;gap:24px}.creation-page .page-head h1{font-size:40px}.creation-page>.card+.card{margin-top:24px}}
 @media(max-width:480px){.creation-page .page-head h1{font-size:36px}.creation-page .class-button b{font-size:21px}.creation-page .creation-origins>.card>.card-title h2{font-size:26px}}
+
+/* Handbook editorial pass 02: class index and background reference entries. */
+.creation-page .class-picker{grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr));gap:0 18px}
+.creation-page .class-picker .class-button{position:relative;display:block;min-width:0;min-height:96px;padding:12px 10px 12px 13px;border:0;border-bottom:1px solid var(--line-light);border-radius:0;background:transparent;box-shadow:none;text-align:left}
+.creation-page .class-picker .class-button b{font-family:var(--serif);font-size:25px;line-height:1.1;color:var(--accent);padding-right:13px}
+.creation-page .class-picker .class-entry-meta{display:block;font-size:12px;line-height:1.4;margin-top:4px;color:var(--muted)}
+.creation-page .class-picker .class-button:hover{background:var(--surface-2)}
+.creation-page .class-picker .class-button.selected{background:var(--surface-2);box-shadow:inset 3px 0 var(--accent-2)}
+.creation-page .class-picker .class-button.selected::after{content:"✓";position:absolute;right:8px;top:13px;color:var(--accent);font-size:13px}
+.creation-page .choice-browser .choice-current{border:0;border-left:3px solid var(--accent-2);border-radius:0;background:var(--surface-2);padding:12px 14px}
+.creation-page .choice-browser .choice-current>b>a,.creation-page .choice-browser .choice-option b>a{font-family:var(--serif);font-size:23px;font-weight:700;line-height:1.15;color:var(--accent)}
+.creation-page .choice-browser .choice-panel{background:transparent;border:0;border-top:1px solid var(--line-light);border-radius:0;padding:12px 0 0}
+.creation-page .choice-browser .choice-grid{grid-template-columns:1fr;gap:0;max-height:420px}
+.creation-page .choice-browser .choice-option{border:0;border-bottom:1px solid var(--line-light);border-radius:0;padding:12px 10px}
+.creation-page .choice-browser .choice-option.is-selected{background:var(--surface-2);box-shadow:inset 3px 0 var(--accent-2)}
+.creation-page .choice-browser .choice-option p,.creation-page .choice-browser .choice-current p{font-size:12px;line-height:1.55;margin-top:6px}
+html[data-theme="light"] .creation-page .class-picker .class-button{background:transparent;border-bottom-color:#c9b69b}
+html[data-theme="light"] .creation-page .class-picker .class-button b,html[data-theme="light"] .creation-page .choice-browser .choice-option b>a,html[data-theme="light"] .creation-page .choice-browser .choice-current>b>a{color:#793b34}
+html[data-theme="light"] .creation-page .class-picker .class-button:hover,html[data-theme="light"] .creation-page .class-picker .class-button.selected,html[data-theme="light"] .creation-page .choice-browser .choice-current,html[data-theme="light"] .creation-page .choice-browser .choice-option.is-selected{background:#efe2cd}
+@media(max-width:480px){.creation-page .class-picker{gap:0 10px;grid-template-columns:repeat(2,minmax(0,1fr))}.creation-page .class-picker .class-button b{font-size:22px}}
