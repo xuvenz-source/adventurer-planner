@@ -52,11 +52,16 @@ a[data-ref-type]{cursor:help}a[data-ref-type]:hover{text-decoration:underline}
     <div class="build-title"><span class="subtle">CURRENT CHARACTER</span><strong id="header-name">Untitled adventurer</strong></div>
     <div class="head-actions">
       <span id="save-indicator" class="save-status"><i></i> Local save</span>
-      <button class="btn ghost" data-action="new">New</button>
-      <button class="btn ghost" data-action="open">Character library</button>
-      <button class="btn ghost" data-action="save-build">Save build</button>
-      <button class="btn ghost" data-action="import">Import JSON</button>
-      <button class="btn primary" data-action="export">Export JSON</button>
+      <button class="btn ghost header-library" data-action="open">Characters</button>
+      <button class="btn primary header-save" data-action="save-build">Save build</button>
+      <details class="character-menu">
+        <summary class="btn ghost" aria-label="More character actions">More <span aria-hidden="true">▾</span></summary>
+        <div class="character-menu-list" aria-label="Character actions">
+          <button class="character-menu-action" type="button" data-action="new">New character</button>
+          <button class="character-menu-action" type="button" data-action="import">Import JSON</button>
+          <button class="character-menu-action" type="button" data-action="export">Export JSON</button>
+        </div>
+      </details>
       <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Switch to light mode" title="Switch to light mode" aria-pressed="false">
         <svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 14.3A8.7 8.7 0 0 1 9.7 3.5 8.8 8.8 0 1 0 20.5 14.3Z"/></svg>
         <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
@@ -866,6 +871,15 @@ window.AdventurerPlanner={getState:()=>JSON.parse(JSON.stringify(state)),preview
   function sync(){const light=document.documentElement.dataset.theme==='light';toggle.setAttribute('aria-label',light?'Switch to dark mode':'Switch to light mode');toggle.title=light?'Switch to dark mode':'Switch to light mode';toggle.setAttribute('aria-pressed',String(light));}
   toggle.addEventListener('click',function(){const next=document.documentElement.dataset.theme==='light'?'dark':'light';document.documentElement.dataset.theme=next;try{localStorage.setItem('adventurer-planner-theme',next)}catch(e){}sync();});
   sync();
+})();
+</script>
+<script>
+(function(){
+  const menu=document.querySelector('.character-menu');
+  if(!menu)return;
+  menu.addEventListener('click',function(event){if(event.target.closest('[data-action]'))menu.open=false;});
+  document.addEventListener('click',function(event){if(menu.open&&!menu.contains(event.target))menu.open=false;});
+  document.addEventListener('keydown',function(event){if(event.key==='Escape'&&menu.open){menu.open=false;menu.querySelector('summary').focus();}});
 })();
 </script>
 </body>
