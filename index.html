@@ -81,7 +81,7 @@ a[data-ref-type]{cursor:help}a[data-ref-type]:hover{text-decoration:underline}
   </header>
   <div class="layout">
     <aside class="nav-panel">
-      <div class="nav-label">CHARACTER</div>
+      <div class="nav-label">Character Planner</div>
       <nav id="nav" aria-label="Planner navigation"></nav>
       <div class="nav-bottom">
         <div class="dataset-label">Reference dataset</div>
@@ -765,7 +765,7 @@ document.addEventListener('focusout',e=>{if(findReferenceAnchor(e)===previewAnch
 document.addEventListener('keydown',e=>{if(e.key==='Escape')hideReference();});
 document.addEventListener('scroll',e=>{if(!e.target?.closest?.('#reference-preview'))positionReference();},true);
 window.addEventListener?.('resize',positionReference);
-function render(){hideReference();const nav=$('#nav');nav.innerHTML=TABS.map(([id,label,icon])=>'<button class="nav-button '+(active===id?'active':'')+'" data-action="nav" data-tab="'+id+'"><span class="nav-glyph">'+icon+'</span>'+label+'</button>').join('');$('#header-name').textContent=state.name||'Untitled adventurer';const main=$('#main');main.innerHTML=({character:renderCharacter,levels:renderLevels,abilities:renderAbilities,feats:renderFeats,spells:renderSpells,gear:renderGear,compendium:renderCompendium,review:renderReview,library:renderLibrary}[active]||renderCharacter)();if(active==='spells')renderSpellResults();if(active==='compendium')renderCompResults();renderSummary();}
+function render(){hideReference();const nav=$('#nav');nav.innerHTML=TABS.map(([id,label,icon],i)=>(i===6?'<div class="nav-section-label">Reference &amp; Review</div>':i===8?'<div class="nav-section-label">Saved Characters</div>':'')+'<button class="nav-button '+(active===id?'active':'')+'" data-action="nav" data-tab="'+id+'"'+(active===id?' aria-current="page"':'')+'><span class="nav-glyph" aria-hidden="true">'+(i<6?['I','II','III','IV','V','VI'][i]:icon)+'</span><span class="nav-entry-label">'+esc(title(label))+'</span></button>').join('');$('#header-name').textContent=state.name||'Untitled adventurer';const main=$('#main');main.innerHTML=({character:renderCharacter,levels:renderLevels,abilities:renderAbilities,feats:renderFeats,spells:renderSpells,gear:renderGear,compendium:renderCompendium,review:renderReview,library:renderLibrary}[active]||renderCharacter)();if(active==='spells')renderSpellResults();if(active==='compendium')renderCompResults();renderSummary();}
 function exportBuild(){let blob=new Blob([JSON.stringify({format:'AdventurerPlanner2024',...state},null,2)],{type:'application/json'});let url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=(state.name.trim().replace(/[^a-zA-Z0-9_-]+/g,'-')||'character')+'-2024.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);notify('Character exported.');}
 function getBuilds(){try{let l=JSON.parse(localStorage.getItem(LIBRARY)||'[]');return Array.isArray(l)?l.filter(x=>x&&x.id&&x.state):[];}catch(e){return [];}}
 function putBuilds(v){try{localStorage.setItem(LIBRARY,JSON.stringify(v));return true;}catch(e){notify('Local build storage unavailable. Export JSON instead.');return false;}}
