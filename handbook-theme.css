@@ -211,3 +211,13 @@ html[data-theme="light"] .character-menu-list{background:#fff9ed;border-color:#c
 html[data-theme="light"] .character-menu-action:hover,html[data-theme="light"] .character-menu-action:focus-visible{background:#f1e2ce;color:#74352e}
 @media(max-width:680px){.character-menu-list{right:0;min-width:170px}.head-actions .header-library,.head-actions .header-save{display:inline-flex}}
 @media print{.character-menu{display:none!important}}
+
+/* Language choices: compact inline checkboxes, never oversized tiles. */
+.choice-card:has(>input[data-change="language-choice"]){display:flex;flex-direction:row;align-items:center;justify-content:flex-start;gap:10px;min-height:47px;padding:10px 12px;cursor:pointer;line-height:1.3;font-size:13px;font-weight:600}
+.choice-card>input[type="checkbox"][data-change="language-choice"]{appearance:auto;-webkit-appearance:checkbox;display:inline-block;position:static;flex:0 0 16px;width:16px!important;height:16px!important;min-width:16px;min-height:16px;max-width:16px;max-height:16px;margin:0;padding:0;border:0;box-shadow:none;vertical-align:middle;cursor:pointer;accent-color:var(--accent-2)}
+.choice-card:has(>input[data-change="language-choice"]:checked){border-color:var(--accent-2);background:var(--accent-bg)}
+.choice-card:has(>input[data-change="language-choice"]:disabled){opacity:.7;cursor:default}
+.choice-card>input[data-change="language-choice"]:disabled{cursor:default}
+html[data-theme="light"] .choice-card>input[data-change="language-choice"]{accent-color:#853d38}
+html[data-theme="light"] .choice-card:has(>input[data-change="language-choice"]:checked){background:#f0dfce;border-color:#a57456}
+@media(max-width:680px){.choice-card:has(>input[data-change="language-choice"]){min-height:44px;padding:9px 10px}}
