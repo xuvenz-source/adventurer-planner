@@ -40,7 +40,16 @@ a[data-ref-type]{cursor:help}a[data-ref-type]:hover{text-decoration:underline}
 .expertise-summary{background:#161e26;border:1px solid var(--line);border-radius:8px;padding:13px;margin:0 0 14px}.expertise-summary p{margin-top:6px}.expertise-source-list{display:grid;gap:5px;margin-top:8px}.expertise-source-list .row{font-size:12px}.expertise.invalid{color:var(--warn);border-color:var(--warn)}.choice-option a[data-ref-type],.choice-current a[data-ref-type],.shop-card-title a[data-ref-type]{font-size:14px;font-weight:650}.equipped-reference{margin-top:5px}.reference-preview a:focus-visible{outline:2px solid var(--accent)}
 .weight-track{height:9px;background:#10161d;border-radius:5px;overflow:hidden;margin:10px 0 6px}.weight-track>div{height:100%}.weight-breakdown{display:grid;gap:7px;padding:12px 0;margin:10px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}.weight-breakdown .row{font-size:13px}
 </style>
-<link rel="stylesheet" href="handbook-theme.css">
+<script>
+// Use a fresh stylesheet URL on every page load so GitHub Pages/browser caches
+// cannot leave the handbook theme behind after a deployment.
+(function(){
+  const themeStylesheet=document.createElement('link');
+  themeStylesheet.rel='stylesheet';
+  themeStylesheet.href='handbook-theme.css?v='+Date.now().toString(36);
+  document.head.appendChild(themeStylesheet);
+})();
+</script>
 <script>
 (function(){try{document.documentElement.dataset.theme=localStorage.getItem('adventurer-planner-theme')==='light'?'light':'dark'}catch(e){document.documentElement.dataset.theme='dark'}})();
 </script>
