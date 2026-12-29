@@ -446,3 +446,8 @@ html[data-theme="light"] .gear-page .shop-card:hover,html[data-theme="light"] .g
 .gear-page .shop-price{font-size:12px;white-space:nowrap;text-align:right}
 .gear-page .shop-group .shop-card .btn.tiny{padding:5px 4px}
 @media(max-width:480px){.gear-page .shop-group .shop-grid .shop-card{grid-template-columns:minmax(0,1fr) 54px 45px 45px;gap:4px}}
+
+.gear-page .shop-column{display:flex;flex-direction:column;gap:24px;min-width:0}
+.gear-page .shop-column:empty,.gear-page .shop-column:not(:has(.shop-group:not([hidden]))){display:none}
+.gear-page .shop-catalogue{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(max-width:900px){.gear-page .shop-catalogue{grid-template-columns:minmax(0,1fr)}}
