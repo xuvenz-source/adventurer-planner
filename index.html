@@ -361,7 +361,7 @@ function featPrerequisiteReview(feat,level){
   if(g.feature&&g.feature.some(name=>!features.has(name)))return {valid:false,manual:false};
   if((g.spellcasting2020||g.spellcasting)&&!spellcasting)return {valid:false,manual:false};
   if(g.proficiency&&g.proficiency.some(p=>p.armor&&!armorProficienciesAtLevel(level).has(p.armor)))return {valid:false,manual:false};
-  return {valid:true,manual:Object.keys(g).some(k=>!['level','ability','feature','spellcasting2020','spellcasting','proficiency'].includes(k))};
+  return {valid:true,manual:Object.keys(g).some(k=>!['level','ability','feature','spellcasting2020','spellcasting','proficiency'].includes(k))||!!g.proficiency?.some(p=>Object.keys(p).some(k=>k!=='armor'))};
  });
  const good=checks.filter(x=>x.valid);
  return {valid:good.length>0,manual:good.length>0&&good.every(x=>x.manual)};
