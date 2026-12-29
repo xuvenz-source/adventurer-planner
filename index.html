@@ -251,7 +251,27 @@ function abilityTotals(max=20){let scores={...state.scores};for(const a of A)if(
  for(const {slot,entry,feat} of selectedFeats(max)){const increase=feat.ability?.[0];if(!increase)continue;
  // Resolve ability prerequisites against the scores immediately before this feat.
  // This avoids counting bonuses from feats whose level/ability requirements are no longer met.
+ // Armor-dependent feats must not grant ability increases unless their training prerequisite holds.
+ // Build the prerequisite training from class grants and earlier valid feats without
+ // calling armorProficienciesAtLevel(), which would recurse into abilityTotals().
+ const armorNeeded=(feat.prerequisite||[]).some(g=>g.proficiency?.some(p=>p.armor));
  if(!checkFeatPrereq(feat,slot.i,scores))continue;
+ if(armorNeeded){
+  const training=new Set(),seen=new Set();
+  for(const t of timeline().filter(t=>t.i<=slot.i)){
+   if(!t.c||seen.has(t.id))continue;
+   const source=seen.size?t.c.mcProfs:t.c.profs;
+   for(const name of source?.armor||[])training.add(name);
+   for(const group of source?.armorProficiencies||[])for(const [name,yes] of Object.entries(group))if(yes)training.add(name);
+   seen.add(t.id);
+  }
+  for(const prior of selectedFeats(slot.i-1)){
+   if(prior.feat.name==='Lightly Armored')training.add('light');
+   if(prior.feat.name==='Moderately Armored'&&training.has('light'))training.add('medium');
+   if(prior.feat.name==='Heavily Armored'&&training.has('medium'))training.add('heavy');
+  }
+  if(!(feat.prerequisite||[]).some(g=>!g.proficiency?.some(p=>p.armor&&!training.has(p.armor))&&checkFeatPrereq({...feat,prerequisite:[{...g,proficiency:undefined}]},slot.i,scores)))continue;
+ }
  if(feat.name==='Ability Score Improvement'){const allowed=increase.choose?.from||A;for(const a of [entry.a,entry.b])if(allowed.includes(a)&&A.includes(a)&&scores[a]<(increase.max||20))scores[a]++;}
  else if(increase.choose){let a=entry.a;if(increase.choose.from?.includes(a)){let amount=increase.choose.amount||1,cap=increase.max||20;scores[a]=scores[a]>=cap?scores[a]:Math.min(cap,scores[a]+amount);}}
  else for(const a of A){if(increase[a])scores[a]=scores[a]>=(increase.max||20)?scores[a]:Math.min(increase.max||20,scores[a]+increase[a]);}
