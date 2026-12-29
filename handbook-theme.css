@@ -105,3 +105,22 @@ html[data-theme="light"] .reference-title,html[data-theme="light"] .reference-su
 html[data-theme="light"] .theme-toggle{background:#f3e3cc;border-color:#b49b77;color:#813d36}
 html[data-theme="light"] .theme-toggle:hover{background:#e8d3b4}
 @media(max-width:700px){html[data-theme="light"] .card-title h2{font-size:23px}html[data-theme="light"] .page-head{padding-bottom:12px}}
+
+/* Compendium: theme-consistent entry surfaces and readable handbook titles. */
+.compendium-item{background:var(--surface-2);border-color:var(--line);padding:15px 16px;transition:border-color .15s,background-color .15s}
+.compendium-item:hover{border-color:var(--accent-2)}
+.compendium-item h3{font-family:var(--serif);font-size:clamp(20px,1.6vw,23px);font-weight:700;line-height:1.15;letter-spacing:.005em;color:var(--text)}
+.compendium-item h3 a{color:var(--accent);text-decoration:none}
+.compendium-item h3 a:hover{text-decoration:underline}
+.compendium-item p{font-size:13px;line-height:1.5;color:var(--muted);margin-top:7px}
+.compendium-item .row.space{align-items:baseline;gap:12px}
+.compendium-item .row.space>a{font-size:11px;white-space:nowrap}
+html[data-theme="light"] .compendium-item{background:#fffaf0;border-color:#c7b294;box-shadow:0 1px 3px #6a492314}
+html[data-theme="light"] .compendium-item:hover{background:#f9eddb;border-color:#a87e58}
+html[data-theme="light"] .compendium-item h3{color:#6c302d}
+html[data-theme="light"] .compendium-item h3 a{color:#75342f}
+html[data-theme="light"] .compendium-item h3 a:hover{color:#9a4c3b}
+html[data-theme="light"] .compendium-item p{color:#4e4036}
+html[data-theme="light"] .compendium-item .row.space>a{color:#855537}
+html[data-theme="light"] .compendium-item .ref{color:#785a43}
+@media(max-width:700px){.compendium-item{padding:13px}.compendium-item h3{font-size:21px}}
