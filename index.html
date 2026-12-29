@@ -146,7 +146,7 @@ function loadState(raw){
   result.packageGearChoices=obj.packageGearChoices&&typeof obj.packageGearChoices==='object'&&!Array.isArray(obj.packageGearChoices)?Object.fromEntries(Object.entries(obj.packageGearChoices).filter(([k,v])=>typeof v==='string'&&k.length<150&&v.length<100)):{};
   result.weightAdjustment=weightAdjustment(obj.weightAdjustment);
   result.rolledGold=validInt(obj.rolledGold,0,100000,0);
-  result.purchases=Array.isArray(obj.purchases)?obj.purchases.filter(p=>p&&START_PACKAGES.items[p.item]&&Number.isInteger(p.qty)&&p.qty>0&&p.qty<=99).slice(0,200):[];
+  result.purchases=Array.isArray(obj.purchases)?obj.purchases.filter(p=>p&&isShopItem(p.item)&&Number.isSafeInteger(p.qty)&&p.qty>0).slice(0,200):[];
   result.plan=Array.isArray(obj.plan)?obj.plan.slice(0,20).map(x=>cl(x)?x:''):[''];if(!result.plan.length)result.plan=[''];
   for(const key of ['scores','bonuses'])result[key]=Object.fromEntries(A.map(a=>[a,validInt(obj[key]?.[a],key==='scores'?1:0,key==='scores'?30:2,base[key][a])]));
   for(const key of ['classSkills','extraSkills','expertise'])result[key]=uniq(Array.isArray(obj[key])?obj[key].filter(x=>x in SKILLS):[]);
