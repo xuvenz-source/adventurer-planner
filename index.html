@@ -248,7 +248,11 @@ const spellSources=()=>[...castingSources(),...magicInitiateSources(),...ritualC
 const sourceName=k=>spellSources().find(s=>s.id===k)?.name||cl(k)?.name||({extra:'Other / bonus spells',arcanum:'Mystic Arcanum'}[k])||(k.startsWith('mi-')?'Magic Initiate (inactive)':k);
 function hasFeat(name){let n=name.toLowerCase();return originFeatName().toLowerCase().split(' ·')[0]===n||state.humanFeat.toLowerCase()===n&&state.species==='Human'||selectedFeats().some(x=>x.feat.name.toLowerCase()===n);}
 function abilityTotals(max=20){let scores={...state.scores};for(const a of A)if(background()?.ability.includes(a))scores[a]+=Number(state.bonuses[a]||0);
- for(const {entry,feat} of selectedFeats(max)){const increase=feat.ability?.[0];if(!increase)continue;if(feat.name==='Ability Score Improvement'){for(const a of [entry.a,entry.b])if(A.includes(a)&&scores[a]<20)scores[a]++;}
+ for(const {slot,entry,feat} of selectedFeats(max)){const increase=feat.ability?.[0];if(!increase)continue;
+ // Resolve ability prerequisites against the scores immediately before this feat.
+ // This avoids counting bonuses from feats whose level/ability requirements are no longer met.
+ if(!checkFeatPrereq(feat,slot.i,scores))continue;
+ if(feat.name==='Ability Score Improvement'){const allowed=increase.choose?.from||A;for(const a of [entry.a,entry.b])if(allowed.includes(a)&&A.includes(a)&&scores[a]<(increase.max||20))scores[a]++;}
  else if(increase.choose){let a=entry.a;if(increase.choose.from?.includes(a)){let amount=increase.choose.amount||1,cap=increase.max||20;scores[a]=scores[a]>=cap?scores[a]:Math.min(cap,scores[a]+amount);}}
  else for(const a of A){if(increase[a])scores[a]=scores[a]>=(increase.max||20)?scores[a]:Math.min(increase.max||20,scores[a]+increase[a]);}
  }return scores;}
