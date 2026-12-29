@@ -451,3 +451,39 @@ html[data-theme="light"] .gear-page .shop-card:hover,html[data-theme="light"] .g
 .gear-page .shop-column:empty,.gear-page .shop-column:not(:has(.shop-group:not([hidden]))){display:none}
 .gear-page .shop-catalogue{grid-template-columns:repeat(2,minmax(0,1fr))}
 @media(max-width:900px){.gear-page .shop-catalogue{grid-template-columns:minmax(0,1fr)}}
+
+/* Handbook editorial pass 07: advancement and character statistics. */
+.handbook-build-page>.card,.handbook-build-page>.stack>.card{background:transparent;border:0;border-radius:0;box-shadow:none;padding:0;margin:24px 0}
+.handbook-build-page .card-title{border-bottom:1px solid var(--line-light);padding-bottom:9px;margin-bottom:16px}
+.handbook-build-page .card-title h2{font-family:var(--serif);font-size:29px;color:var(--accent)}
+.progression-page .timeline,.progression-page .table{border-collapse:collapse;width:100%}
+.progression-page table th{background:var(--surface-2);border-bottom:2px solid var(--accent-2);padding:10px;text-align:left}
+.progression-page table td{padding:12px 10px;border-bottom:1px solid var(--line);vertical-align:middle}
+.progression-page .timeline td:first-child{font-family:var(--serif);font-size:25px;font-weight:700;color:var(--accent);text-align:center}
+.progression-page .timeline .features a{font-family:var(--serif);font-size:19px;line-height:1.5}
+.progression-page details summary{padding:12px 0;font-family:var(--serif);font-size:20px;border-top:1px solid var(--line)}
+.abilities-page .ability-grid{gap:12px;grid-template-columns:repeat(auto-fit,minmax(125px,1fr))}
+.abilities-page .ability-card{background:transparent;border:3px double var(--line-light);border-radius:2px;box-shadow:none;padding:12px 8px}
+.abilities-page .ability-card h3{font-family:var(--serif);font-size:19px;color:var(--accent)}
+.abilities-page .ability-card .ability-mod{font-family:var(--serif);font-size:38px;line-height:1.15;color:var(--accent);margin:8px 0}
+.abilities-page .ability-card .ability-score{display:block;font-size:17px;line-height:1.3;border-top:1px solid var(--line-light);width:65%;margin:0 auto 10px;padding:5px}
+.abilities-page .ability-editor{gap:6px}
+.abilities-page .skills-grid{gap:0 20px}
+.abilities-page .skill-row{background:transparent;border:0;border-bottom:1px solid var(--line);border-radius:0;min-height:52px;padding:8px 4px;gap:8px}
+.abilities-page .skill-row .check{appearance:auto;width:16px;height:16px;min-width:16px;accent-color:var(--accent-2);margin:0}
+.abilities-page .skill-row .grow b{font-size:15px}
+.abilities-page .skill-row .score{font-family:var(--serif);font-size:23px}
+.abilities-page .skill-row.is-proficient .score{color:var(--accent)}
+.abilities-page .skill-row .expertise{border-radius:3px}
+.feats-page .feat-row{border:0;border-bottom:1px solid var(--line-light);border-radius:0;background:transparent;padding:16px 0;gap:14px}
+.feats-page .feat-label b{font-family:var(--serif);font-size:23px;color:var(--accent)}
+.feats-page .choice-current,.feats-page .choice-option{border:0;border-bottom:1px solid var(--line-light);border-radius:0;background:transparent;padding:12px 8px}
+.feats-page .choice-current b a,.feats-page .choice-option b a,.feats-page .compendium-item h3 a{font-family:var(--serif);font-size:23px;line-height:1.2}
+.feats-page .choice-option.is-selected,.feats-page .compendium-item.highlight{background:var(--surface-2);box-shadow:inset 2px 0 var(--accent-2)}
+.feats-page .compendium-cards{gap:0 24px}
+.feats-page .compendium-item{border:0;border-bottom:1px solid var(--line-light);border-radius:0;background:transparent;box-shadow:none;padding:15px 8px}
+html[data-theme="light"] .handbook-build-page .card-title h2,html[data-theme="light"] .abilities-page .ability-card .ability-mod,html[data-theme="light"] .progression-page .timeline td:first-child{color:#793b34}
+html[data-theme="light"] .progression-page table th{background:#e9dcc5}
+html[data-theme="light"] .abilities-page .ability-card{background:transparent;border-color:#bfa584}
+html[data-theme="light"] .feats-page .compendium-item.highlight,html[data-theme="light"] .feats-page .choice-option.is-selected{background:#efe2cd}
+@media(max-width:680px){.abilities-page .ability-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.abilities-page .skills-grid{grid-template-columns:1fr}.progression-page table td{padding:8px 6px}.handbook-build-page .card-title h2{font-size:25px}}
