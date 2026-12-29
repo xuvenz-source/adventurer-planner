@@ -487,3 +487,40 @@ html[data-theme="light"] .progression-page table th{background:#e9dcc5}
 html[data-theme="light"] .abilities-page .ability-card{background:transparent;border-color:#bfa584}
 html[data-theme="light"] .feats-page .compendium-item.highlight,html[data-theme="light"] .feats-page .choice-option.is-selected{background:#efe2cd}
 @media(max-width:680px){.abilities-page .ability-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.abilities-page .skills-grid{grid-template-columns:1fr}.progression-page table td{padding:8px 6px}.handbook-build-page .card-title h2{font-size:25px}}
+
+/* Pass 08: shared editorial foundations, after page-specific treatments. */
+:root{--control-radius:4px;--control-height:36px;--section-rule:var(--line-light)}
+.page-head{padding-bottom:14px;border-bottom:3px double var(--accent-2);margin-bottom:22px}
+.page-head h1{line-height:1.08}
+.page-head p{color:var(--muted);line-height:1.5}
+html[data-theme="light"] .page-head{border-bottom:3px double var(--accent-2)}
+html[data-theme="light"] .page-head::after{content:none}
+.card-title h2{line-height:1.15}
+html[data-theme="light"] .card-title::after{content:none}
+.btn,.control,.field input:not([type="checkbox"]):not([type="radio"]),.field select,.field textarea{border-radius:var(--control-radius)}
+.btn{font-weight:600;line-height:1.25;box-shadow:none}
+.btn:not(.tiny){min-height:var(--control-height)}
+.btn.tiny{min-height:28px}
+.field input:not([type="checkbox"]):not([type="radio"]),.field select,.control:not([type="checkbox"]):not([type="radio"]){min-height:var(--control-height)}
+.field label,.label{font-weight:600;letter-spacing:.015em}
+input::placeholder,textarea::placeholder{color:var(--muted);opacity:.85}
+input[type="checkbox"],input[type="radio"]{accent-color:var(--accent-2)}
+.topbar{box-shadow:none;border-bottom:3px double var(--accent-2)}
+html[data-theme="light"] .topbar{box-shadow:none;border-bottom:3px double var(--accent-2)}
+.wordmark b{font-size:24px;line-height:1.1}
+.theme-toggle{border-radius:4px}
+.reference-title{border-bottom:3px double var(--accent-2);padding-bottom:9px;margin-bottom:9px}
+.reference-title strong{font-family:var(--serif);font-size:25px;line-height:1.1;color:var(--accent)}
+.reference-subtitle{color:var(--muted);font-size:13px}
+.reference-description{font-size:14px;line-height:1.6;border-top:0;padding-top:0}
+.reference-description strong,.reference-description em{color:var(--text)}
+.reference-description .reference-subheading{font-family:var(--serif);font-size:19px;color:var(--accent)}
+html[data-theme="light"] .reference-title strong{color:var(--accent)}
+.dialog-item{border:0;border-bottom:1px solid var(--line-light);border-radius:0;background:transparent;box-shadow:none;padding:16px 4px;gap:14px;flex-wrap:wrap}
+.dialog-item h3{font-family:var(--serif);font-size:25px;color:var(--accent)}
+.dialog-item .row{flex-wrap:wrap;gap:6px}
+.dialog-item .btn{font-size:12px}
+html[data-theme="light"] .dialog-item{background:transparent;border-bottom-color:var(--line-light)}
+html[data-theme="light"] .abilities-page .skill-row{background:transparent}
+html[data-theme="light"] .abilities-page .ability-card{box-shadow:none;border-radius:2px}
+@media(max-width:680px){.wordmark b{font-size:21px}.page-head{margin-bottom:16px}.dialog-item h3{font-size:22px}}
