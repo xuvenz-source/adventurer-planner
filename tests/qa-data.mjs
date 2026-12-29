@@ -61,4 +61,10 @@ assert.ok(html.includes('if(/^feature:[^:]+:\\d+:/.test(key)'), 'Contextual feat
 assert.ok(html.includes("main:['','Wooden Staff','Club'"), 'Wooden Staff missing from main-hand equipment');
 assert.ok(html.includes('"Wooden Staff":{"mastery":"Topple","category":"simple","melee":true,"props":["V"]}'), 'Wooden Staff not classified as a melee weapon');
 assert.ok(html.includes('function ownedGearOptions(slot)'), 'Owned equipment filter missing');
+// Regression guards for feat prerequisites and chronological armor-training chains.
+assert.ok(html.includes('function checkFeatPrereq(feat,at,scores,armor=null)'), 'Shared prerequisite checker missing');
+assert.ok(html.includes('if(armor&&g.proficiency?.some(p=>p.armor&&!armor.has(p.armor)))return false;'), 'Armor prerequisites are not enforced');
+assert.ok(html.includes('if(!checkFeatPrereq(prior.feat,prior.slot.i,abilityTotals(prior.slot.i-1),training))continue;'), 'Earlier invalid armor feats can affect later ability bonuses');
+assert.ok(html.includes('if(!checkFeatPrereq(feat,slot.i,abilityTotals(slot.i-1),profs))continue;'), 'Invalid feats can grant armor training');
+assert.ok(html.includes('if(allowed.includes(a)&&A.includes(a)&&scores[a]<(increase.max||20))scores[a]++'), 'ASI selections are not capped and validated');
 console.log('PASS: 12 classes, 48 subclasses, 16 reference-backed subclasses, Assassin features, Ritual Caster integration, Wooden Staff equipment, tooltip key pattern.');
