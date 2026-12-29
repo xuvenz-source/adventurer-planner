@@ -221,3 +221,15 @@ html[data-theme="light"] .character-menu-action:hover,html[data-theme="light"] .
 html[data-theme="light"] .choice-card>input[data-change="language-choice"]{accent-color:#853d38}
 html[data-theme="light"] .choice-card:has(>input[data-change="language-choice"]:checked){background:#f0dfce;border-color:#a57456}
 @media(max-width:680px){.choice-card:has(>input[data-change="language-choice"]){min-height:44px;padding:9px 10px}}
+
+/* Stable custom language checkbox: hide native control visually but retain keyboard and form behaviour. */
+.language-choice{position:relative!important;display:flex!important;align-items:center!important;justify-content:flex-start!important;gap:10px!important;min-height:42px!important;padding:9px 12px!important;cursor:pointer}
+.language-choice .language-native-check{position:absolute!important;opacity:0!important;width:1px!important;height:1px!important;min-width:0!important;min-height:0!important;margin:0!important;padding:0!important;pointer-events:none!important;appearance:none!important}
+.language-choice .language-check-icon{display:inline-grid!important;place-items:center!important;flex:0 0 17px!important;width:17px!important;height:17px!important;min-width:17px!important;min-height:17px!important;max-width:17px!important;max-height:17px!important;border:1px solid var(--line-light);border-radius:4px;background:var(--surface);color:transparent;line-height:1;box-shadow:none!important}
+.language-choice .language-native-check:checked+.language-check-icon{background:var(--accent-2);border-color:var(--accent-2);color:#1b1715}
+.language-choice .language-native-check:checked+.language-check-icon::after{content:"✓";font-family:Arial,sans-serif;font-size:13px;font-weight:800}
+.language-choice .language-native-check:focus-visible+.language-check-icon{outline:2px solid var(--accent);outline-offset:3px}
+.language-choice .language-choice-name{font-size:13px;font-weight:600;line-height:1.35}
+.language-choice:has(.language-native-check:disabled){opacity:.65;cursor:not-allowed}
+html[data-theme="light"] .language-choice .language-check-icon{background:#fffaf0;border-color:#a99072}
+html[data-theme="light"] .language-choice .language-native-check:checked+.language-check-icon{background:#88453a;border-color:#88453a;color:#fffaf0}
