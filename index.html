@@ -403,7 +403,8 @@ function featAbilitySummary(f){
  if(fixed.length)return 'Ability score increase: '+fixed.join(', ');
  return 'No ability score increase';
 }
-function featBrowserItems(feats){return feats.map(f=>({name:f.name,page:f.page,summary:featAbilitySummary(f)+' · '+(prereqText(f.prerequisite)||'No listed prerequisite')}));}
+function featCategoryLabel(category){return ({O:'Origin feat',G:'General feat',FS:'Fighting Style feat','FS:P':'Paladin Fighting Style feat','FS:R':'Ranger Fighting Style feat',EB:'Epic Boon feat'})[category]||'Class feat';}
+function featBrowserItems(feats){return feats.map(f=>({name:f.name,page:f.page,summary:featCategoryLabel(f.category)+' · '+featAbilitySummary(f)+' · '+(prereqText(f.prerequisite)||'No listed prerequisite')}));}
 function renderFeats(){let fs=featSlots(),sf=selectedFeats(),orig=originFeatName(),origins=D.feats.filter(f=>f.category==='O');
 let top=card('Origin feats','<div class="row space"><div><div class="label">Background origin feat</div>'+(orig?referenceLink('feat',orig,'',orig,'','pill gold'):'<span class="muted">Choose a background first.</span>')+'</div>'+(background()?sourceLink('background',background().name,background().page):'')+'</div>'+(state.species==='Human'?'<div class="divider"></div>'+choiceBrowser('humanFeat','humanFeat',featBrowserItems(origins),state.humanFeat,'Human — additional origin feat'):''));
 const mi=magicInitiateSources();if(mi.length)top+=card('Magic Initiate spell choices','<div class="grid-2">'+mi.map(m=>'<div class="choice-card"><b>'+esc(m.name)+'</b><div class="small">2 cantrips · 1 first-level spell</div><div style="margin-top:10px">'+btn('Configure spells','spell-source','data-id="'+esc(m.id)+'"','tiny')+'</div></div>').join('')+'</div>',sourceLink('feat','Magic Initiate',201));
