@@ -449,9 +449,27 @@ function featAbilitySummary(f){
  return 'No ability score increase';
 }
 function featCategoryLabel(category){return ({O:'Origin feat',G:'General feat',FS:'Fighting Style feat','FS:P':'Paladin Fighting Style feat','FS:R':'Ranger Fighting Style feat',EB:'Epic Boon feat'})[category]||'Class feat';}
+function featUnmetDetails(feat,level){
+ const scores=abilityTotals(level-1),features=new Set(timeline().filter(t=>t.i<=level).flatMap(t=>t.features));
+ const casting=timeline().some(t=>t.i<=level&&t.c&&(t.c.caster||t.sub?.caster));
+ const armor=armorProficienciesAtLevel(level);
+ const alternatives=(feat.prerequisite||[]).map(group=>{
+  const missing=[];
+  if(group.level){const required=Number(typeof group.level==='object'?group.level.level:group.level);if(level<required)missing.push('Level '+required);}
+  if(group.ability&&!group.ability.some(option=>Object.entries(option).every(([a,n])=>!A.includes(a)||scores[a]>=n))){
+   missing.push('Ability '+group.ability.map(option=>Object.entries(option).filter(([a])=>A.includes(a)).map(([a,n])=>a.toUpperCase()+' '+n+'+').join(' and ')).join(' or '));
+  }
+  for(const feature of group.feature||[])if(!features.has(feature))missing.push('Feature: '+feature);
+  if((group.spellcasting2020||group.spellcasting)&&!casting)missing.push('Spellcasting');
+  for(const p of group.proficiency||[])if(p.armor&&!armor.has(p.armor))missing.push(p.armor==='shield'?'Shield Training':p.armor[0].toUpperCase()+p.armor.slice(1)+' Armor Training');
+  return missing;
+ });
+ const unsatisfied=alternatives.filter(x=>x.length);
+ return unsatisfied.length===alternatives.length?unsatisfied.map(x=>x.join(' and ')).join(' OR '):'';
+}
 function featBrowserItems(feats,level=0){return feats.map(f=>{
  const review=level?featPrerequisiteReview(f,level):null;
- const status=!review?'':!review.valid?'Prerequisites unmet · ':review.manual?'Review prerequisites manually · ':'Prerequisites met · ';
+ const status=!review?'':!review.valid?'Prerequisites unmet: '+(featUnmetDetails(f,level)||'see handbook')+' · ':review.manual?'Review prerequisites manually · ':'Prerequisites met · ';
  return {name:f.name,page:f.page,summary:status+featCategoryLabel(f.category)+' · '+featAbilitySummary(f)+' · '+(prereqText(f.prerequisite)||'No listed prerequisite')};
 });}
 function renderFeats(){let fs=featSlots(),sf=selectedFeats(),orig=originFeatName(),origins=D.feats.filter(f=>f.category==='O');
