@@ -343,9 +343,11 @@ function armorProficienciesAtLevel(level){
   seen.add(t.id);
  }
  for(const {slot,feat} of selectedFeats(level-1)){
+  // A proficiency gained from a feat only counts after that feat's own prerequisites are met.
+  if(!checkFeatPrereq(feat,slot.i,abilityTotals(slot.i-1)))continue;
   if(feat.name==='Lightly Armored')profs.add('light');
-  if(feat.name==='Moderately Armored')profs.add('medium');
-  if(feat.name==='Heavily Armored')profs.add('heavy');
+  if(feat.name==='Moderately Armored'&&profs.has('light'))profs.add('medium');
+  if(feat.name==='Heavily Armored'&&profs.has('medium'))profs.add('heavy');
  }
  return profs;
 }
