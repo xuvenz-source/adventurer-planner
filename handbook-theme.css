@@ -376,3 +376,27 @@ html[data-theme="light"] .summary-panel .top-stats .stat,html[data-theme="light"
 html[data-theme="light"] .summary-panel .ability-mini .ability-modifier{color:#793b34}
 html[data-theme="light"] .summary-panel .top-stats .stat-hp,html[data-theme="light"] .summary-panel .top-stats .stat-ac{border-color:#a98966}
 @media(min-width:681px) and (max-width:1050px){.summary-panel .top-stats{grid-template-columns:repeat(4,minmax(0,1fr))}.summary-panel .summary-block{margin-top:0}}
+
+/* Handbook editorial pass 05: spell tables and reference index. */
+main:has(#spell-results)>.card,main:has(#comp-results)>.card{background:transparent;border:0;border-radius:0;box-shadow:none;padding:0;margin:24px 0}
+main:has(#spell-results) .card-title,main:has(#comp-results) .card-title{border-bottom:1px solid var(--line-light);padding-bottom:9px}
+main:has(#spell-results) .card-title h2,main:has(#comp-results) .card-title h2{font-family:var(--serif);font-size:29px;color:var(--accent)}
+.spell-table{border-collapse:collapse}
+.spell-table thead th{background:var(--surface-2);border-bottom:2px solid var(--accent-2);font-size:11px;letter-spacing:.04em}
+.spell-table .spell-level-heading th{font-family:var(--serif);font-size:24px;line-height:1.2;text-align:left;color:var(--accent);background:var(--surface-2);padding:12px 10px 7px;border-bottom:1px solid var(--accent-2);text-transform:none;letter-spacing:0}
+.spell-table td{padding:9px 7px;border-bottom:1px solid var(--line)}
+.spell-table a.spell-name{font-family:var(--serif);font-size:19px;font-weight:700;line-height:1.15;color:var(--accent);white-space:normal}
+.spell-table td .muted{font-size:11px;margin-top:3px}
+.spell-table .iconbtn{border-radius:3px;min-width:28px}
+#spell-results .spell-header{padding:8px 0 12px}
+#comp-results .compendium-cards{gap:0 24px}
+#comp-results .compendium-item{background:transparent;border:0;border-bottom:1px solid var(--line-light);border-radius:0;box-shadow:none;padding:15px 3px}
+#comp-results .compendium-item:hover{background:var(--surface-2)}
+#comp-results .compendium-item h3 a.compendium-entry-name{font-size:25px!important;font-family:var(--serif);line-height:1.12}
+#comp-results .compendium-item p{font-size:13px;line-height:1.55}
+#comp-results .compendium-item p:first-of-type{font-weight:600;color:var(--text)}
+html[data-theme="light"] .spell-table .spell-level-heading th{background:#e9dcc5;color:#793b34;border-bottom-color:#ad8961}
+html[data-theme="light"] .spell-table a.spell-name{color:#793b34}
+html[data-theme="light"] #comp-results .compendium-item{background:transparent;border-bottom-color:#cbb69a}
+html[data-theme="light"] #comp-results .compendium-item:hover{background:#f1e5d1}
+@media(max-width:680px){#comp-results .compendium-item h3 a.compendium-entry-name{font-size:22px!important}.spell-table .spell-level-heading th{font-size:21px}}
