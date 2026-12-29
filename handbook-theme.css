@@ -275,3 +275,44 @@ html[data-theme="light"] .summary-panel .ability-mini>div{background:#f8edda;bor
 .modal h3 {
   text-transform: capitalize;
 }
+
+/* Handbook editorial pass 01: Character Creation only.
+   Use typographic hierarchy and open sections instead of dashboard tiles. */
+.creation-page{--creation-rule:var(--line-light);max-width:1120px;margin:0 auto}
+.creation-page .page-head{display:block;position:relative;padding:0 0 23px;margin-bottom:24px;border-bottom:1px solid var(--creation-rule)}
+.creation-page .page-head::after{content:"";display:block;position:absolute;bottom:4px;left:0;right:0;border-bottom:1px solid var(--line);pointer-events:none}
+.creation-page .page-head .eyebrow{font-size:11px;letter-spacing:.14em;font-weight:700;color:var(--accent-2);margin-bottom:8px}
+.creation-page .page-head h1{font-family:var(--serif);font-size:clamp(39px,4vw,54px);font-weight:600;letter-spacing:-.015em;line-height:1.02}
+.creation-page .page-head p{max-width:64ch;font-size:14px;line-height:1.65;margin-top:10px}
+.creation-page>.card{background:transparent;border:0;border-radius:0;box-shadow:none;padding:0;margin:25px 0 0}
+.creation-page>.card+.card{margin-top:29px}
+.creation-page>.card>.card-title{border:0;border-bottom:1px solid var(--creation-rule);padding:0 0 9px;margin-bottom:16px;min-height:0}
+.creation-page>.card>.card-title::after{content:"✦";font-size:12px;color:var(--accent-2);margin-left:auto;opacity:.8}
+.creation-page>.card>.card-title h2{font-family:var(--serif);font-size:clamp(26px,2.4vw,32px);font-weight:700;line-height:1.1;color:var(--accent);letter-spacing:-.01em}
+.creation-page .identity-fields{gap:14px}
+.creation-page .field label,.creation-page .label{font-size:12px;font-weight:700;letter-spacing:.015em}
+.creation-page .field input,.creation-page .field select,.creation-page .field textarea{border-radius:5px}
+.creation-page .class-picker{gap:9px}
+.creation-page .class-button{border-radius:5px;padding:13px 14px;text-align:left;min-height:76px}
+.creation-page .class-button b{font-family:var(--serif);font-size:23px;font-weight:700;line-height:1.1;letter-spacing:0;color:var(--text)}
+.creation-page .class-button small{font-size:12px;line-height:1.4;margin-top:5px}
+.creation-page .class-button.selected{box-shadow:inset 3px 0 var(--accent-2)}
+.creation-page .creation-origins{gap:24px;align-items:start;margin-top:29px!important}
+.creation-page .creation-origins>.card{padding:0;background:transparent;border:0;box-shadow:none;border-radius:0;min-width:0}
+.creation-page .creation-origins>.card>.card-title{padding-bottom:9px;margin-bottom:15px;border-bottom:1px solid var(--creation-rule)}
+.creation-page .creation-origins>.card>.card-title h2{font-family:var(--serif);font-size:29px;color:var(--accent);font-weight:700}
+.creation-page .creation-origins .info-grid>div{border-radius:4px}
+.creation-page .creation-origins .choice-grid{gap:7px}
+.creation-page .creation-origins .choice-card{border-radius:5px}
+.creation-page .language-choice{border-radius:5px!important;min-height:41px!important}
+.creation-page .language-choice-name{font-weight:600}
+.creation-page .stack{gap:14px}
+.creation-page .divider{opacity:.65}
+html[data-theme="light"] .creation-page .page-head{border-bottom-color:#a98966}
+html[data-theme="light"] .creation-page>.card>.card-title h2,html[data-theme="light"] .creation-page .creation-origins>.card>.card-title h2{color:#793b34}
+html[data-theme="light"] .creation-page .class-button{background:#fbf5e9;border-color:#c5af8f;box-shadow:none}
+html[data-theme="light"] .creation-page .class-button.selected{background:#f1dfcb;border-color:#a16b4d;box-shadow:inset 3px 0 #8b453a}
+html[data-theme="light"] .creation-page .class-button b{color:#683a32}
+@media(max-width:1050px){.creation-page .creation-origins{gap:18px}}
+@media(max-width:750px){.creation-page .creation-origins{grid-template-columns:1fr;gap:24px}.creation-page .page-head h1{font-size:40px}.creation-page>.card+.card{margin-top:24px}}
+@media(max-width:480px){.creation-page .page-head h1{font-size:36px}.creation-page .class-button b{font-size:21px}.creation-page .creation-origins>.card>.card-title h2{font-size:26px}}
