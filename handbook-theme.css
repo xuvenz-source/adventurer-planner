@@ -524,3 +524,25 @@ html[data-theme="light"] .dialog-item{background:transparent;border-bottom-color
 html[data-theme="light"] .abilities-page .skill-row{background:transparent}
 html[data-theme="light"] .abilities-page .ability-card{box-shadow:none;border-radius:2px}
 @media(max-width:680px){.wordmark b{font-size:21px}.page-head{margin-bottom:16px}.dialog-item h3{font-size:22px}}
+
+/* Light-theme contrast audit: legacy fixed dark surfaces and foregrounds. */
+html[data-theme="light"] .expertise-summary{background:var(--surface-2);border-color:var(--line);color:var(--text)}
+html[data-theme="light"] .expertise-summary h3{color:var(--accent)}
+html[data-theme="light"] .expertise.active{background:var(--accent-bg);border-color:var(--accent-2);color:var(--accent)}
+html[data-theme="light"] .reference-preview{background:var(--surface);color:var(--text);border-color:var(--line-light);border-top-color:var(--accent);box-shadow:0 12px 32px #59422c35}
+html[data-theme="light"] .reference-row b{color:var(--text)}
+html[data-theme="light"] .reference-extra .reference-row span{color:var(--accent)}
+html[data-theme="light"] .reference-subheading{color:var(--accent);border-bottom-color:var(--line)}
+html[data-theme="light"] .choice-panel{background:var(--surface-2);border-color:var(--line)}
+html[data-theme="light"] .creation-page .choice-browser .choice-panel{background:transparent;border:0;border-top:1px solid var(--line-light)}
+html[data-theme="light"] .choice-option{border-color:var(--line)}
+html[data-theme="light"] .shop-tab{color:var(--text);border-color:var(--line)}
+html[data-theme="light"] .shop-tab.active{color:var(--accent);background:var(--surface-3);border-color:var(--accent-2)}
+html[data-theme="light"] .shop-card-bottom{color:var(--muted)}
+html[data-theme="light"] .shop-checkout{border-color:var(--line)}
+html[data-theme="light"] .weight-track{background:var(--surface-3)}
+html[data-theme="light"] .summary-warning{color:var(--warn)}
+html[data-theme="light"] .highlight{background:var(--accent-bg);color:var(--text);border-color:var(--accent-2)}
+html[data-theme="light"] .dialog h2{color:var(--accent)}
+html[data-theme="light"] dialog{background:var(--surface);color:var(--text);border-color:var(--line-light)}
+html[data-theme="light"] .spell-table .iconbtn.remove{border-color:var(--red);color:var(--red)}
