@@ -263,3 +263,15 @@ html[data-theme="light"] .summary-panel .stat strong,html[data-theme="light"] .s
 html[data-theme="light"] .summary-panel .ability-mini>div{background:#f8edda;border-color:#cbb18c}
 @media(min-width:681px) and (max-width:1050px){.summary-panel .top-stats{grid-template-columns:repeat(4,minmax(0,1fr))}.summary-panel .summary-block{margin-top:0}.summary-panel .summary-block h3{font-size:21px}}
 @media(max-width:680px){.summary-panel .top-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.summary-panel .summary-block{margin-top:16px}.summary-panel .stat{min-height:69px}}
+
+/* Consistent title case for UI headings in both handbook themes.
+   Visual only: character names, spell names, references and saved data stay unchanged. */
+.page-head h1,
+.card-title h2,
+.summary-panel .summary-block h3,
+.summary-panel .summary-title,
+.compendium-item h3,
+.modal h2,
+.modal h3 {
+  text-transform: capitalize;
+}
