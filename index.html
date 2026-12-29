@@ -757,11 +757,18 @@ Object.assign(BUNDLED_REFERENCE_ENTRIES, {
  'feature:Rogue:6:Expertise': ["Choose two additional eligible proficiencies to gain Expertise, following the Rogue feature rules."],
  'feature:Ranger:9:Expertise': ["Choose two of your skill proficiencies in which you lack Expertise. You gain Expertise in those skills."]
 });
+// Keep contextual keys consistent with refKey(), which lowercases feature names.
+for(const key of Object.keys(BUNDLED_REFERENCE_ENTRIES)){
+ if(/^feature:[^:]+:\\d+:/.test(key)&&key!==key.toLowerCase()){
+  BUNDLED_REFERENCE_ENTRIES[key.toLowerCase()]=BUNDLED_REFERENCE_ENTRIES[key];
+  delete BUNDLED_REFERENCE_ENTRIES[key];
+ }
+}
 function referencePreview(type,name,page){
  name=canonicalReferenceName(type,name);
  if(type==='feature'&&name.includes('|')){
   const [owner,level,feature]=name.split('|');
-  const matches=D.classes.flatMap(c=>[...c.features.filter(f=>!f.subclassGate&&f.name===feature).map(f=>[c.name,f.level]),...c.subclasses.flatMap(s=>s.features.filter(f=>f.name===feature).map(f=>[s.name,f.level]))]);
+  const matches=D.classes.flatMap(c=>[...c.features.filter(f=>!f.subclassGate&&f.name===feature).map(f=>[c.name,f.level]),...c.subclasses.flatMap(s=>Array.from({length:18},(_,i)=>i+3).flatMap(l=>subclassFeaturesAtLevel(s,l).filter(f=>f.name===feature).map(f=>[s.name,l])))]);
   const exact=BUNDLED_REFERENCE_ENTRIES[refKey('feature',owner+':'+level+':'+feature)];
   if(exact||matches.length>1){
    const description=exact?flattenEntry(exact):'The bundled description is shared by multiple class or level entries and cannot be reliably attributed to this feature. Open the class reference for the correct rules.';
