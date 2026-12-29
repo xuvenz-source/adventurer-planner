@@ -482,6 +482,19 @@ function featBrowserItems(feats,level=0){return feats.map(f=>{
  const status=!review?'':!review.valid?'Prerequisites unmet: '+(featUnmetDetails(f,level)||'see handbook')+' · ':review.manual?'Review prerequisites manually · ':'Prerequisites met · ';
  return {name:f.name,page:f.page,eligibility:!review?'':!review.valid?'unmet':review.manual?'review':'met',summary:status+featCategoryLabel(f.category)+' · '+featAbilitySummary(f)+' · '+(prereqText(f.prerequisite)||'No listed prerequisite')};
 });}
+function featAbilityChoiceWarning(feat,entry,level){
+ const increase=feat?.ability?.[0];if(!increase?.choose)return '';
+ const allowed=increase.choose.from||[],before=abilityTotals(level-1),cap=increase.max||20;
+ const picks=feat.name==='Ability Score Improvement'?[entry.a,entry.b]:[entry.a];
+ const issues=[];
+ for(const [index,a] of picks.entries()){
+  if(!a)continue;
+  if(!allowed.includes(a)){issues.push('Choice '+(index+1)+' is not available for this feat.');continue;}
+  const previous=picks.slice(0,index).filter(x=>x===a).length;
+  if(before[a]+previous>=cap)issues.push(a.toUpperCase()+' is already at its '+cap+'-point limit for this increase.');
+ }
+ return issues.join(' ');
+}
 function renderFeats(){let fs=featSlots(),sf=selectedFeats(),orig=originFeatName(),origins=D.feats.filter(f=>f.category==='O');
 let top=card('Origin feats','<div class="row space"><div><div class="label">Background origin feat</div>'+(orig?referenceLink('feat',orig,'',orig,'','pill gold'):'<span class="muted">Choose a background first.</span>')+'</div>'+(background()?sourceLink('background',background().name,background().page):'')+'</div>'+(state.species==='Human'?'<div class="divider"></div>'+choiceBrowser('humanFeat','humanFeat',featBrowserItems(origins),state.humanFeat,'Human — additional origin feat'):''));
 const mi=magicInitiateSources();if(mi.length)top+=card('Magic Initiate spell choices','<div class="grid-2">'+mi.map(m=>'<div class="choice-card"><b>'+esc(m.name)+'</b><div class="small">2 cantrips · 1 first-level spell</div><div style="margin-top:10px">'+btn('Configure spells','spell-source','data-id="'+esc(m.id)+'"','tiny')+'</div></div>').join('')+'</div>',sourceLink('feat','Magic Initiate',201));
@@ -489,6 +502,7 @@ let slots=card('Level-up feats & ability increases',fs.length?fs.map(s=>{let e=s
 let ab=f?.ability?.[0],extra='';
 if(f?.name==='Ability Score Improvement')extra='<div class="grid-2">'+select('Increase +1',A.map(a=>({value:a,label:a.toUpperCase()})),e.a||'','feat-a:'+s.key,'Ability')+select('Increase +1',A.map(a=>({value:a,label:a.toUpperCase()})),e.b||'','feat-b:'+s.key,'Ability')+'</div>';
 else if(ab?.choose)extra=select('Ability increase',ab.choose.from.map(a=>({value:a,label:a.toUpperCase()})),e.a||'','feat-a:'+s.key,'Choose');
+if(f&&ab?.choose){const warning=featAbilityChoiceWarning(f,e,s.i);if(warning)extra+='<p class="small" role="alert" style="margin-top:6px;color:var(--warn,#c78b56)">'+esc(warning)+'</p>';}
 else if(ab)extra='<span class="small">'+Object.entries(ab).filter(([a])=>A.includes(a)).map(([a,v])=>a.toUpperCase()+' +'+v).join(', ')+'</span>';
 return '<div class="feat-row"><div class="feat-label"><b>LVL '+s.i+'</b><span class="small">'+esc(cl(s.id).name)+' '+s.l+'</span></div><div>'+choiceBrowser('feat',s.key,featBrowserItems(D.feats.filter(x=>s.cat.includes(x.category)),s.i),e.name||'',s.label)+(f?'<div class="small" style="margin-top:5px">'+esc(prereqText(f.prerequisite))+' '+sourceLink('feat',f.name,f.page)+'</div>':'')+'</div><div>'+extra+'</div></div>';}).join(''):'<div class="empty">Add more character levels to unlock feat and Ability Score Improvement choices.</div>');
 let optGroups=optionGroups(),opts=optGroups.map(g=>{let taken=state.options[g.key]||[];return card(g.title,'<div class="row space" style="margin-bottom:10px"><span class="small">Class level '+g.level+' · Choose from 2024 options</span>'+pill(taken.length+' / '+g.limit,taken.length===g.limit?'green':'gold')+'</div><div class="compendium-cards">'+D.optional.filter(x=>x.types.includes(g.key)).map(o=>'<div class="compendium-item '+(taken.includes(o.name)?'highlight':'')+'"><div class="row space"><h3>'+referenceLink('option',o.name,o.page,o.name)+'</h3>'+btn(taken.includes(o.name)?'Remove':'+ Add','toggle-option','data-group="'+esc(g.key)+'" data-name="'+esc(o.name)+'"','tiny')+'</div><p>'+esc(prereqText(o.prerequisite)||'No listed prerequisite')+'</p>'+sourceLink('option',o.name,o.page)+'</div>').join('')+'</div><p class="small" style="margin-top:12px">Review feature-specific prerequisites in the source reference.</p>');}).join('');
