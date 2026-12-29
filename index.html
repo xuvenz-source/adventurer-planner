@@ -333,6 +333,22 @@ function prereqText(p){if(!p?.length)return '';return p.map(group=>{const bits=[
 function checkFeatPrereq(feat,at,scores){if(!feat.prerequisite?.length)return true;return feat.prerequisite.some(g=>{if(g.level&&Number(typeof g.level==='object'?g.level.level:g.level)>at)return false;if(g.ability&&!g.ability.some(obj=>Object.entries(obj).every(([a,v])=>!A.includes(a)||scores[a]>=v)))return false;return true;});}
 // Evaluate prerequisites against the build at the level the feat is acquired.
 // Unsupported prerequisite types remain review items rather than being treated as satisfied.
+function armorProficienciesAtLevel(level){
+ const profs=new Set();const seen=new Set();
+ for(const t of timeline().filter(t=>t.i<=level)){
+  if(!t.c||seen.has(t.id))continue;
+  const source=seen.size?t.c.mcProfs:t.c.profs;
+  for(const name of source?.armor||[])profs.add(name);
+  for(const group of source?.armorProficiencies||[])for(const [name,yes] of Object.entries(group))if(yes)profs.add(name);
+  seen.add(t.id);
+ }
+ for(const {slot,feat} of selectedFeats(level-1)){
+  if(feat.name==='Lightly Armored')profs.add('light');
+  if(feat.name==='Moderately Armored')profs.add('medium');
+  if(feat.name==='Heavily Armored')profs.add('heavy');
+ }
+ return profs;
+}
 function featPrerequisiteReview(feat,level){
  const groups=feat.prerequisite||[];
  if(!groups.length)return {valid:true,manual:false};
@@ -344,7 +360,8 @@ function featPrerequisiteReview(feat,level){
   if(g.ability&&!g.ability.some(a=>Object.entries(a).every(([key,value])=>!A.includes(key)||abilityTotals(level-1)[key]>=value)))return {valid:false,manual:false};
   if(g.feature&&g.feature.some(name=>!features.has(name)))return {valid:false,manual:false};
   if((g.spellcasting2020||g.spellcasting)&&!spellcasting)return {valid:false,manual:false};
-  return {valid:true,manual:Object.keys(g).some(k=>!['level','ability','feature','spellcasting2020','spellcasting'].includes(k))};
+  if(g.proficiency&&g.proficiency.some(p=>p.armor&&!armorProficienciesAtLevel(level).has(p.armor)))return {valid:false,manual:false};
+  return {valid:true,manual:Object.keys(g).some(k=>!['level','ability','feature','spellcasting2020','spellcasting','proficiency'].includes(k))};
  });
  const good=checks.filter(x=>x.valid);
  return {valid:good.length>0,manual:good.length>0&&good.every(x=>x.manual)};
@@ -367,7 +384,7 @@ function warnings(){const w=[],counts=levelCount(),d=derived(),r=species(),bg=ba
  }
  for(const {slot,entry,feat} of selectedFeats()){
   if(!checkFeatPrereq(feat,slot.i,abilityTotals(slot.i-1)))w.push('Level '+slot.i+': '+feat.name+' ability/level prerequisite.');
-  const review=featPrerequisiteReview(feat,slot.i);if(!review.valid)w.push('Level '+slot.i+': '+feat.name+' requires a feature or spellcasting not present in the build at this level.');else if(review.manual)w.push('Level '+slot.i+': verify '+feat.name+' additional prerequisites against the handbook.');
+  const review=featPrerequisiteReview(feat,slot.i);if(!review.valid)w.push('Level '+slot.i+': '+feat.name+' requires a feature, spellcasting or armor proficiency not present in the build at this level.');else if(review.manual)w.push('Level '+slot.i+': verify '+feat.name+' additional prerequisites against the handbook.');
   if(feat.ability?.[0]?.choose&&(!entry.a||(feat.name==='Ability Score Improvement'&&!entry.b)))w.push('Choose the ability increase for '+feat.name+'.');
  }
  if(state.species==='Human'&&!state.humanFeat)w.push('Select the additional Human origin feat.');
