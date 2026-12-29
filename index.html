@@ -707,7 +707,11 @@ const ITEM_PREVIEW_METADATA={"alchemist's supplies":{"name":"Alchemist's Supplie
 // These contextual keys deliberately do not overwrite the shared name-only entries.
 Object.assign(BUNDLED_REFERENCE_ENTRIES, {
  'feature:Monk:1:Unarmored Defense': ['While wearing no armor and wielding no Shield, your base Armor Class equals 10 plus your Dexterity modifier and Wisdom modifier.'],
- 'feature:Barbarian:1:Unarmored Defense': ['While wearing no armor, your base Armor Class equals 10 plus your Dexterity modifier and Constitution modifier. You can still use a Shield.']
+ 'feature:Barbarian:1:Unarmored Defense': ['While wearing no armor, your base Armor Class equals 10 plus your Dexterity modifier and Constitution modifier. You can still use a Shield.'],
+ 'feature:Cleric:2:Channel Divinity': ['You can channel divine energy to produce magical effects. You initially gain Divine Spark and Turn Undead; your Cleric subclass can provide additional options. Channel Divinity uses and recovery follow your Cleric class progression.'],
+ 'feature:Paladin:3:Channel Divinity': ['You can channel divine energy to produce magical effects. Divine Sense is an initial option, and your Paladin subclass can provide additional options. Channel Divinity uses and recovery follow your Paladin class progression.'],
+ 'feature:Fighter:1:Weapon Mastery': ['You can use the mastery properties of three kinds of Simple or Martial weapons of your choice. After a Long Rest, you can change your chosen weapon kinds as described in the Fighter class feature.'],
+ 'feature:Barbarian:1:Weapon Mastery': ['You can use the mastery properties of two kinds of Simple or Martial melee weapons of your choice. After a Long Rest, you can change your chosen weapon kinds as described in the Barbarian class feature.']
 });
 function referencePreview(type,name,page){
  name=canonicalReferenceName(type,name);
