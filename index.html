@@ -198,20 +198,26 @@ function featureLink(name,c,sub,level){
 }
 function levelCount(plan=state.plan){const n={};for(const id of plan)if(cl(id))n[id]=(n[id]||0)+1;return n;}
 function subOf(id,level,includePlanned=false){const c=cl(id);return c&&(level>=3||includePlanned)?c.subclasses.find(s=>s.id===state.subclasses[id]):undefined;}
+// Index bundled subclass feature references once instead of walking the reference tree on every render or hover.
+const subclassFeatureIndex=new Map();
 function subclassFeaturesAtLevel(sub,level){
  if(!sub)return [];
- const direct=sub.features.filter(f=>f.level===level&&f.name!==sub.name);
- const source=BUNDLED_REFERENCE_ENTRIES[refKey('feature',sub.name)];
- const found=[];
- const walk=(node)=>{if(!node||typeof node!=='object')return;if(Array.isArray(node)){node.forEach(walk);return;}
-  if(node.type==='refSubclassFeature'&&typeof node.subclassFeature==='string'){
-   const parts=node.subclassFeature.split('|');
-   if(parts[3]===sub.name&&Number(parts[5])===level&&parts[0])found.push({name:parts[0],level});
-  }
-  Object.values(node).forEach(walk);
- };
- walk(source);
- return [...direct,...found].filter((f,i,a)=>a.findIndex(x=>x.name===f.name)===i);
+ if(!subclassFeatureIndex.has(sub)){
+  const found=[];
+  const walk=node=>{
+   if(!node||typeof node!=='object')return;
+   if(Array.isArray(node)){node.forEach(walk);return;}
+   if(node.type==='refSubclassFeature'&&typeof node.subclassFeature==='string'){
+    const parts=node.subclassFeature.split('|');
+    if(parts[3]===sub.name&&Number.isInteger(Number(parts[5]))&&Number(parts[5])>=3&&Number(parts[5])<=20&&parts[0])found.push({name:parts[0],level:Number(parts[5])});
+   }
+   Object.values(node).forEach(walk);
+  };
+  walk(BUNDLED_REFERENCE_ENTRIES[refKey('feature',sub.name)]);
+  const all=[...sub.features.filter(f=>f.name!==sub.name),...found];
+  subclassFeatureIndex.set(sub,all.filter((f,i,a)=>a.findIndex(x=>x.name===f.name&&x.level===f.level)===i));
+ }
+ return subclassFeatureIndex.get(sub).filter(f=>f.level===level);
 }
 function timeline(){const counts={};return state.plan.map((id,i)=>{const c=cl(id);const l=c?(counts[id]=(counts[id]||0)+1):0;const sub=subOf(id,l);return {i:i+1,id,c,l,sub,features:c?c.features.filter(f=>f.level===l).filter(f=>!f.subclassGate).map(f=>f.name).concat(l===3?[sub?.name||'Choose subclass']:[],subclassFeaturesAtLevel(sub,l).map(f=>f.name)):[]};});}
 function featSlots(){
