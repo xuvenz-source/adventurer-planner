@@ -390,13 +390,10 @@ function warnings(){const w=[],counts=levelCount(),d=derived(),r=species(),bg=ba
   if(!checkFeatPrereq(feat,slot.i,abilityTotals(slot.i-1)))w.push('Level '+slot.i+': '+feat.name+' ability/level prerequisite.');
   const review=featPrerequisiteReview(feat,slot.i);if(!review.valid)w.push('Level '+slot.i+': '+feat.name+' requires a feature, spellcasting or armor proficiency not present in the build at this level.');else if(review.manual)w.push('Level '+slot.i+': verify '+feat.name+' additional prerequisites against the handbook.');
   if(feat.ability?.[0]?.choose){
-   const options=feat.ability[0].choose.from||[];
-   if(!entry.a||(feat.name==='Ability Score Improvement'&&!entry.b))w.push('Choose the ability increase for '+feat.name+'.');
-   if(entry.a&&!options.includes(entry.a))w.push('Level '+slot.i+': '+feat.name+' has an invalid ability increase choice ('+entry.a+').');
-   if(feat.name==='Ability Score Improvement'&&entry.b&&!options.includes(entry.b))w.push('Level '+slot.i+': Ability Score Improvement has an invalid second ability choice.');
-   const before=abilityTotals(slot.i-1),cap=feat.ability[0].max||20;
-   if(entry.a&&options.includes(entry.a)&&before[entry.a]>=cap)w.push('Level '+slot.i+': '+feat.name+' cannot increase '+entry.a.toUpperCase()+' beyond '+cap+'.');
-   if(feat.name==='Ability Score Improvement'&&entry.b&&options.includes(entry.b)&&before[entry.b]+(entry.a===entry.b?1:0)>=20)w.push('Level '+slot.i+': Ability Score Improvement cannot increase '+entry.b.toUpperCase()+' beyond 20.');
+   const picks=feat.name==='Ability Score Improvement'?[entry.a,entry.b]:[entry.a];
+   if(picks.some(a=>!a))w.push('Level '+slot.i+': choose the ability increase for '+feat.name+'.');
+   const issue=featAbilityChoiceWarning(feat,entry,slot.i);
+   if(issue)w.push('Level '+slot.i+': '+feat.name+' — '+issue);
   }
  }
  if(state.species==='Human'&&!state.humanFeat)w.push('Select the additional Human origin feat.');
