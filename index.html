@@ -771,7 +771,7 @@ Object.assign(BUNDLED_REFERENCE_ENTRIES, {
 });
 // Keep contextual keys consistent with refKey(), which lowercases feature names.
 for(const key of Object.keys(BUNDLED_REFERENCE_ENTRIES)){
- if(/^feature:[^:]+:\\d+:/.test(key)&&key!==key.toLowerCase()){
+ if(/^feature:[^:]+:\d+:/.test(key)&&key!==key.toLowerCase()){
   BUNDLED_REFERENCE_ENTRIES[key.toLowerCase()]=BUNDLED_REFERENCE_ENTRIES[key];
   delete BUNDLED_REFERENCE_ENTRIES[key];
  }
