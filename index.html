@@ -343,7 +343,15 @@ function warnings(){const w=[],counts=levelCount(),d=derived(),r=species(),bg=ba
  const sk=classSkillRule(), selected=state.classSkills.filter(x=>sk.from.includes(x)&&!bgSkills().includes(x));if(selected.length!==sk.count&&cl(state.plan[0]))w.push('Select '+sk.count+' starting class skills ('+selected.length+' chosen).');
  const ex=expertiseAllocation();if(ex.remaining)w.push('Expertise: '+ex.remaining+' choice(s) remaining ('+ex.used+'/'+ex.total+' assigned).');if(ex.invalid.length)w.push('Review Expertise choices that exceed the current allowance or lack an eligible proficiency: '+ex.invalid.map(title).join(', ')+'.');
  const fs=featSlots();if(fs.some(s=>!state.feats[s.key]?.name))w.push(fs.filter(s=>!state.feats[s.key]?.name).length+' class feat / ASI choice(s) pending.');
- for(const {slot,entry,feat} of selectedFeats()){if(!checkFeatPrereq(feat,slot.i,abilityTotals(slot.i-1)))w.push('Level '+slot.i+': '+feat.name+' ability/level prerequisite.');if(feat.ability?.[0]?.choose&&(!entry.a||(feat.name==='Ability Score Improvement'&&!entry.b)))w.push('Choose the ability increase for '+feat.name+'.');}
+ for(const [key,entry] of Object.entries(state.feats||{})){
+  const slot=fs.find(s=>s.key===key),feat=findFeat(entry?.name);
+  if(entry?.name&&(!slot||!feat||!slot.cat.includes(feat.category)))w.push('A previously selected feat ('+entry.name+') no longer fits the current class progression or feat slot. Review your feat selections.');
+ }
+ for(const {slot,entry,feat} of selectedFeats()){
+  if(!checkFeatPrereq(feat,slot.i,abilityTotals(slot.i-1)))w.push('Level '+slot.i+': '+feat.name+' ability/level prerequisite.');
+  if(feat.prerequisite?.some(group=>Object.keys(group).some(k=>!['level','ability'].includes(k))))w.push('Level '+slot.i+': verify '+feat.name+' feature, proficiency or spellcasting prerequisites against the handbook.');
+  if(feat.ability?.[0]?.choose&&(!entry.a||(feat.name==='Ability Score Improvement'&&!entry.b)))w.push('Choose the ability increase for '+feat.name+'.');
+ }
  if(state.species==='Human'&&!state.humanFeat)w.push('Select the additional Human origin feat.');
  for(const source of spellSources()){let n=spellCounts(source.id),bad=spellPicks(source.id).filter(x=>!isLegalSpell(findSpell(x),source)),label=source.name;
  if(source.caster==='magic-initiate'){if(!source.list)w.push(label+': choose Cleric, Druid or Wizard.');if(!source.ability)w.push(label+': choose Intelligence, Wisdom or Charisma.');}
