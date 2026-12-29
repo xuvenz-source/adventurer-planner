@@ -345,6 +345,11 @@ function warnings(){const w=[],counts=levelCount(),d=derived(),r=species(),bg=ba
  const miLists=magicInitiateSources().map(x=>x.list).filter(Boolean);
  for(const list of uniq(miLists))if(miLists.filter(x=>x===list).length>1)w.push('Magic Initiate can be taken again only with a different spell list: review duplicate '+list+' choices.');
  const activeCasting=spellSources().map(s=>s.id);for(const [key,values] of Object.entries(state.spells))if(key!=='extra'&&key!=='arcanum'&&!activeCasting.includes(key)&&values.length)w.push('Review retained spells for '+sourceName(key)+'; the current build lacks that spellcasting source.');
+ for(const ritual of ritualCasterSources()){
+ const picks=spellPicks(ritual.id),invalid=picks.filter(name=>!isLegalSpell(findSpell(name),ritual));
+ if(picks.length>ritual.prepared)w.push(ritual.name+': '+picks.length+'/'+ritual.prepared+' Ritual spells selected; remove excess choices.');
+ if(invalid.length)w.push(ritual.name+': invalid Ritual spell selections: '+invalid.join(', ')+'.');
+}
  const nonRepeatable=selectedFeats().filter(x=>!x.feat.repeatable).map(x=>x.feat.name);for(const n of uniq(nonRepeatable))if(nonRepeatable.filter(x=>x===n).length>1)w.push(n+' is selected more than once; review repeatability.');
  for(const g of optionGroups()){let selected=state.options[g.key]||[];if(selected.length!==g.limit)w.push(g.title+': '+selected.length+'/'+g.limit+' selected.');}
  return w;}
