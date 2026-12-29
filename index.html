@@ -397,7 +397,7 @@ function featAbilitySummary(f){
   for(const a of entry.choose?.from||[])if(A.includes(a))choices.add(a);
   for(const [a,n] of Object.entries(entry))if(A.includes(a)&&typeof n==='number')fixed.push(a.toUpperCase()+' +'+n);
  }
- if(f.name==='Ability Score Improvement')return 'Ability score increase: +2 to one score or +1 to two scores';
+ if(f.name==='Ability Score Improvement')return 'Ability score increase: +2 to one score or +1 to two scores (choose STR / DEX / CON / INT / WIS / CHA)';
  if(choices.size===6)return 'Ability score increase: +1 to any ability score (STR DEX CON INT WIS CHA)';
  if(choices.size)return 'Ability score increase: +1 to '+[...choices].map(a=>a.toUpperCase()).join(' / ');
  if(fixed.length)return 'Ability score increase: '+fixed.join(', ');
