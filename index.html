@@ -612,11 +612,13 @@ function ownedGearCounts(){
  for(const p of state.purchases||[])add(p.item,p.qty);
  return counts;
 }
+function mainHandRequiresTwoHands(){return !!MASTERY_WEAPONS[state.gearSlots?.main]?.props?.includes('2H');}
 function ownedGearOptions(slot){
  const counts=ownedGearCounts();
- return GEAR_OPTIONS[slot].filter(name=>!name||(counts.get(name.toLowerCase())||0)>Object.entries(state.gearSlots||{}).filter(([k,v])=>k!==slot&&v?.toLowerCase()===name.toLowerCase()).length);
+ return GEAR_OPTIONS[slot].filter(name=>(slot!=='offhand'||!name||!mainHandRequiresTwoHands())&&(!name||(counts.get(name.toLowerCase())||0)>Object.entries(state.gearSlots||{}).filter(([k,v])=>k!==slot&&v?.toLowerCase()===name.toLowerCase()).length));
 }
 function reconcileOwnedGear(){
+ if(mainHandRequiresTwoHands())state.gearSlots.offhand='';
  const counts=ownedGearCounts();
  for(const slot of ['armor','main','offhand']){
   const name=state.gearSlots?.[slot];if(!name)continue;
