@@ -434,3 +434,15 @@ html[data-theme="light"] .gear-page .shop-card:hover,html[data-theme="light"] .g
 .gear-page .shop-card .btn.tiny{min-height:28px;padding:5px 10px;line-height:1.2}
 .gear-page .gear-shop-heading{padding:12px;grid-template-columns:minmax(0,1fr) minmax(65px,100px) 76px}
 @media(max-width:480px){.gear-page .gear-shop-heading,.gear-page .shop-grid .shop-card{grid-template-columns:minmax(0,1fr) 65px 65px;padding-left:6px;padding-right:6px}}
+
+/* Grouped direct-purchase catalogue. */
+.gear-page .shop-catalogue{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,370px),1fr));gap:24px;margin-top:16px;align-items:start}
+.gear-page .shop-group{min-width:0}
+.gear-page .shop-group[hidden]{display:none}
+.gear-page .shop-group h3{font-family:var(--serif);font-size:25px;color:var(--accent);border-bottom:2px solid var(--accent-2);padding:5px 0 8px;margin:0}
+.gear-page .shop-group .shop-grid{max-height:none;height:auto;overflow:visible;padding:0}
+.gear-page .shop-group .shop-grid .shop-card{grid-template-columns:minmax(0,1fr) 65px 52px 52px;gap:7px;padding:9px 4px;min-height:48px}
+.gear-page .shop-qty{width:100%;min-width:0;background:var(--surface);border:1px solid var(--line-light);border-radius:3px;padding:5px 3px;text-align:center}
+.gear-page .shop-price{font-size:12px;white-space:nowrap;text-align:right}
+.gear-page .shop-group .shop-card .btn.tiny{padding:5px 4px}
+@media(max-width:480px){.gear-page .shop-group .shop-grid .shop-card{grid-template-columns:minmax(0,1fr) 54px 45px 45px;gap:4px}}
