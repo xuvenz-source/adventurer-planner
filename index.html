@@ -266,6 +266,7 @@ function abilityTotals(max=20){let scores={...state.scores};for(const a of A)if(
    seen.add(t.id);
   }
   for(const prior of selectedFeats(slot.i-1)){
+   if(!checkFeatPrereq(prior.feat,prior.slot.i,abilityTotals(prior.slot.i-1),training))continue;
    if(prior.feat.name==='Lightly Armored')training.add('light');
    if(prior.feat.name==='Moderately Armored'&&training.has('light'))training.add('medium');
    if(prior.feat.name==='Heavily Armored'&&training.has('medium'))training.add('heavy');
