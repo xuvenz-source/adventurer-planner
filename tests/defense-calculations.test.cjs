@@ -50,3 +50,15 @@ assert.equal(stats(['wizard','wizard'],'Human',[],{},2).hp,3,'Minimum one HP per
 assert.equal(stats(['fighter'],'Human',['Alert']).initiative,4);
 assert.equal(stats(Array(5).fill('fighter')).prof,3);
 console.log('PASS: HP, multiclass hit dice, Tough, Dwarf, Draconic and initiative calculations');
+
+const sb=html.indexOf('function effectiveSavingThrows()'),se=html.indexOf('\nfunction derived()',sb);
+assert.ok(sb>=0&&se>sb);
+function saves(first,levels,subclass={},alternative=''){
+ const ctx=vm.createContext({state:{plan:[first],ironMindSave:alternative},cl:id=>({saves:({fighter:['str','con'],rogue:['dex','int'],cleric:['wis','cha'],ranger:['str','dex']})[id]}),levelCount:()=>levels,subOf:id=>subclass[id]?{id:subclass[id]}:null});
+ vm.runInContext(html.slice(sb,se),ctx);return Array.from(ctx.effectiveSavingThrows());
+}
+assert.deepEqual(saves('fighter',{fighter:1,rogue:1}),['str','con'],'Multiclass does not grant additional starting saves');
+assert.deepEqual(saves('rogue',{rogue:15}),['dex','int','wis','cha'],'Slippery Mind');
+assert.deepEqual(saves('ranger',{ranger:7},{ranger:'Gloom Stalker'}),['str','dex','wis'],'Iron Mind grants Wisdom');
+assert.deepEqual(saves('cleric',{cleric:1,ranger:7},{ranger:'Gloom Stalker'},'int'),['wis','cha','int'],'Iron Mind alternative when Wisdom already proficient');
+console.log('PASS: starting class and subclass saving throw proficiencies');
