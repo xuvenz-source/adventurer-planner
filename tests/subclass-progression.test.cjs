@@ -27,7 +27,7 @@ assert.deepEqual(at(9),['Infiltration Expertise'],'Include higher-level subclass
 assert.deepEqual(at(6),[],'Do not invent subclass features');
 assert.deepEqual(at(3),['Assassinate','Assassin’s Tools'],'Cached lookup remains stable');
 // Exercise the real bundled 2024 class and reference data, not only fixtures.
-function bundledJSON(prefix){const start=source.indexOf(prefix);assert.ok(start>=0,'Missing bundled data: '+prefix);const from=start+prefix.length;const end=source.indexOf(';',from);assert.ok(end>from);return JSON.parse(source.slice(from,end));}
+function bundledJSON(prefix){const start=source.indexOf(prefix);assert.ok(start>=0,'Missing bundled data: '+prefix);const from=start+prefix.length;const end=source.indexOf(';\n',from);assert.ok(end>from);return JSON.parse(source.slice(from,end));}
 const data=bundledJSON('window.PLANNER_DATA = ');
 const refs=bundledJSON('const BUNDLED_REFERENCE_ENTRIES=');
 const real=vm.createContext({subclassFeatureIndex:new Map(),BUNDLED_REFERENCE_ENTRIES:refs,refKey:(kind,name)=>kind+':'+name.toLowerCase()});
