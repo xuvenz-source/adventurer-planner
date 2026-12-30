@@ -517,7 +517,7 @@ function isLegalSpell(sp,source){if(!source)return true;if(!sp)return false;if(s
  if(source.id==='bard'&&source.level>=10&&sp.level>0&&sp.classes.some(n=>['Cleric','Druid','Wizard'].includes(n)))return true;
  return false;}
 function spellPicks(key){return Array.isArray(state.spells[key])?state.spells[key]:[];}
-function spellCounts(key){const selected=spellPicks(key).map(findSpell).filter(Boolean);return {can:selected.filter(s=>s.level===0).length,prep:selected.filter(s=>s.level>0).length};}
+function spellCounts(key){const selected=spellPicks(key).map(findSpell).filter(Boolean).filter(sp=>!(key==='rogue'&&subOf('rogue',levelCount().rogue)?.name==='Arcane Trickster'&&sp.name==='Mage Hand'));return {can:selected.filter(s=>s.level===0).length,prep:selected.filter(s=>s.level>0).length};}
 function optionGroups(){const counts=levelCount(),groups=[];if(counts.warlock){let n=cl('warlock').tables[0].rows[counts.warlock-1]?.[0]||0;groups.push({key:'EI',title:'Eldritch Invocations',limit:n,level:counts.warlock,class:'Warlock'});}
  if(counts.sorcerer>=2)groups.push({key:'MM',title:'Metamagic',limit:counts.sorcerer>=17?6:counts.sorcerer>=10?4:2,level:counts.sorcerer,class:'Sorcerer'});
  if(counts.fighter>=3&&subOf('fighter',counts.fighter)?.name==='Battle Master')groups.push({key:'MV:B',title:'Battle Master Maneuvers',limit:3+(counts.fighter>=7?2:0)+(counts.fighter>=10?2:0)+(counts.fighter>=15?2:0),level:counts.fighter,class:'Fighter'});return groups;}
@@ -2057,7 +2057,7 @@ if(action==='spell-toggle'){const k=spellView.source,sp=findSpell(name);if(!sp)r
  const mi=magicInitiateSources().find(x=>x.id===k);if(mi){if(!isLegalSpell(sp,mi)){notify('Choose spells from the selected Magic Initiate list.');return;}const counts=spellCounts(k);if((sp.level===0&&counts.can>=2)||(sp.level===1&&counts.prep>=1)){notify('Remove one of the existing choices before adding another.');return;}}
  const wizardPrep=wizardPreparedSources().find(x=>x.id===k);if(wizardPrep&&(!isLegalSpell(sp,wizardPrep)||spellCounts(k).prep>=wizardPrep.prepared)){notify('Choose an eligible spell from your spellbook within the preparation allowance.');return;}
  const classSource=castingSources().find(x=>x.id===k);
- if(classSource){if(!isLegalSpell(sp,classSource)){notify('Choose a spell available to this class at its current level.');return;}const counts=spellCounts(k);if(sp.level===0&&counts.can>=classSource.cantrips){notify('Remove an existing cantrip before choosing another.');return;}if(sp.level>0&&k!=='wizard'&&counts.prep>=classSource.prepared){notify('Remove an existing prepared spell before choosing another.');return;}}
+ if(classSource){if(classSource.s?.name==='Arcane Trickster'&&sp.name==='Mage Hand'){notify('Mage Hand is already granted by Arcane Trickster and does not use a cantrip choice.');return;}if(!isLegalSpell(sp,classSource)){notify('Choose a spell available to this class at its current level.');return;}const counts=spellCounts(k);if(sp.level===0&&counts.can>=classSource.cantrips){notify('Remove an existing cantrip before choosing another.');return;}if(sp.level>0&&k!=='wizard'&&counts.prep>=classSource.prepared){notify('Remove an existing prepared spell before choosing another.');return;}}
  next=[...next,name];}state.spells[k]=next;save();render();if(active==='spells'){// Refresh the resource cards without losing current filters.
 const source=spellSources().find(x=>x.id===k);if(source){let c=spellCounts(k);if(c.can>source.cantrips||(k!=='wizard'&&c.prep>source.prepared))notify('Selection exceeds the listed allowance.');}}
 return;}
