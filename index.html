@@ -1721,12 +1721,12 @@ function reconnectRecoveryNeeded(b,disk,sameFolder,synced){
 }
 async function connectCharacterFolder(mode='choose'){
  if(folderConnecting)return;
- if(!window.showDirectoryPicker){const help=document.getElementById('folder-storage-help');if(help){help.open=true;help.scrollIntoView({block:'nearest'});}notify('Folder access is unavailable. See How to enable folder storage below.');return;}
+ if(mode==='choose'&&!window.showDirectoryPicker){const help=document.getElementById('folder-storage-help');if(help){help.open=true;help.scrollIntoView({block:'nearest'});}notify('Folder access is unavailable. See How to enable folder storage below.');return;}
  folderConnecting=true;
  try{
   const folder=mode==='choose'?await window.showDirectoryPicker({mode:'readwrite',id:'adventurer-characters'}):rememberedFolder;
-  if(!folder)return;
-  if(mode!=='choose'&&!await folderPermissionGranted(folder,mode==='reconnect')){if(characterFolder===folder)characterFolder=null;folderSaveError='';notify('Folder permission not granted; browser recovery library retained.');return;}
+  if(!folder){if(mode!=='choose')throw Error('Remembered folder is unavailable. Choose a storage folder to reconnect.');return;}
+  if(mode!=='choose'&&!await folderPermissionGranted(folder,mode==='reconnect')){if(characterFolder===folder)characterFolder=null;folderSaveError='Folder permission required — browser recovery only';notify('Folder permission not granted; browser recovery library retained.');return;}
   if(characterAutosaveTimer){clearTimeout(characterAutosaveTimer);characterAutosaveTimer=null;queueFolderBuilds(getBuilds());}
   await folderWriteQueue;
   await withLibraryWriteLock(()=>withFolderWriteLock(async()=>{
