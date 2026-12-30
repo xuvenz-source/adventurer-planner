@@ -1768,7 +1768,16 @@ function guardEditorSave(current){
  notify(folderSaveError);refreshStorageHealth();return false;
 }
 window.addEventListener('storage',e=>{if(e.key===LIBRARY){const current=getBuilds().find(b=>b.id===state.buildId);if(editorHasConflict(current,editorBaseline,state)){folderSaveError='Another tab changed this character. Your open draft is retained.';notify(folderSaveError);}refreshStorageHealth();}});
+function withLibraryWriteLock(run){
+ return navigator.locks?navigator.locks.request('adventurer-planner-library-write',run):Promise.resolve().then(run);
+}
+let editorWriteQueue=Promise.resolve();
 function scheduleCharacterAutosave(){
+ if((!characterFolder&&!rememberedFolder)||folderConnecting||!state.buildId)return;
+ const id=state.buildId;
+ editorWriteQueue=editorWriteQueue.catch(()=>{}).then(()=>withLibraryWriteLock(()=>{if(state.buildId===id)commitCharacterAutosave();})).catch(e=>{folderSaveError=e.message;notify('Browser recovery save failed: '+e.message);refreshStorageHealth();});
+}
+function commitCharacterAutosave(){
  if((!characterFolder&&!rememberedFolder)||folderConnecting||!state.buildId)return;
  const builds=getBuilds(),index=builds.findIndex(b=>b.id===state.buildId);
  if(!guardEditorSave(builds[index]))return;
@@ -1891,7 +1900,8 @@ function downloadLibraryJSON(data,name){const url=URL.createObjectURL(new Blob([
 function libraryId(){return 'b-'+Date.now()+'-'+Math.random().toString(36).slice(2,10);}
 function hasUnsavedCharacter(){const saved=getBuilds().find(b=>b.id===state.buildId);return saved?!sameCharacterState(saved.state,state):JSON.stringify(state)!==JSON.stringify(defaults());}
 function allowCharacterSwitch(){return !hasUnsavedCharacter()||confirm('Your current character has unsaved changes. Continue without saving them to the library?');}
-function saveBuild(){let builds=getBuilds(),id=state.buildId||('b-'+Date.now()+'-'+Math.random().toString(36).slice(2,7));const snapshot={id,updated:new Date().toISOString(),state:{...state,buildId:id}};let index=builds.findIndex(x=>x.id===id);if(!guardEditorSave(builds[index]))return;if(index>=0)builds[index]=snapshot;else builds.unshift(snapshot);if(putBuilds(builds)){state.buildId=id;rememberEditorBaseline();save();notify('Build saved locally.');if(active==='library')render();}}
+function saveBuild(){const draft=state;editorWriteQueue=editorWriteQueue.catch(()=>{}).then(()=>withLibraryWriteLock(()=>{if(state===draft)commitSaveBuild();})).catch(e=>{folderSaveError=e.message;notify('Save failed: '+e.message);refreshStorageHealth();});}
+function commitSaveBuild(){let builds=getBuilds(),id=state.buildId||('b-'+Date.now()+'-'+Math.random().toString(36).slice(2,7));const snapshot={id,updated:new Date().toISOString(),state:{...state,buildId:id}};let index=builds.findIndex(x=>x.id===id);if(!guardEditorSave(builds[index]))return;if(index>=0)builds[index]=snapshot;else builds.unshift(snapshot);if(putBuilds(builds)){state.buildId=id;rememberEditorBaseline();save();notify('Build saved locally.');if(active==='library')render();}}
 function setTab(tab){if(!TABS.some(x=>x[0]===tab))return;active=tab;render();window.scrollTo({top:0,behavior:'instant'});}
 function toggle(list,value){return list.includes(value)?list.filter(v=>v!==value):[...list,value];}
 document.addEventListener('input',e=>{if(e.target.id!=='shop-search')return;const q=e.target.value.trim().toLowerCase();document.querySelectorAll('.shop-card').forEach(card=>{card.hidden=!card.dataset.search.includes(q);});document.querySelectorAll('.shop-group').forEach(group=>{group.hidden=!group.querySelector('.shop-card:not([hidden])');});});
