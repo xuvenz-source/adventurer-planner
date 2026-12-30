@@ -1752,8 +1752,14 @@ async function connectCharacterFolder(mode='choose'){
    }else return;
   }else for(const b of recovery)merged.set(b.id,b);
   const all=[...merged.values()];
+  const openBefore=builds.find(b=>b.id===state.buildId);
+  const openAfter=all.find(b=>b.id===state.buildId);
   await writeFolderBuilds(folder,all,{reconnecting:true});
   localStorage.setItem(LIBRARY,JSON.stringify(all));recordFolderSync(all);
+  if(openBefore&&sameCharacterState(openBefore.state,state)){
+   if(openAfter){state=loadState(openAfter.state);state.buildId=openAfter.id;}else delete state.buildId;
+   rememberEditorBaseline();try{localStorage.setItem(STORAGE,JSON.stringify(state));}catch(e){storageOK=false;}
+  }
   characterFolder=folder;rememberedFolder=folder;folderSaveError='';let persisted=true;try{await folderHandleStore('readwrite',folder);}catch(e){persisted=false;}render();notify(persisted?'Folder connected; location remembered.':'Folder connected for this session; location could not be remembered.');
   }));
  }catch(e){if(e.name!=='AbortError'){folderSaveError=e.message;notify('Folder connection failed: '+e.message);}}finally{folderConnecting=false;refreshStorageHealth();}
@@ -2042,7 +2048,7 @@ function mergeLibraryImport(builds,prepared){
 $('#library-input').addEventListener('change',async e=>{const f=e.target.files?.[0];if(!f)return;try{const prepared=prepareLibraryImport(JSON.parse(await f.text()));await withLibraryWriteLock(()=>{if(putBuilds(mergeLibraryImport(getBuilds(),prepared))){render();notify(prepared.length+' characters imported as new copies.');}});}catch(err){alert('Library import failed: '+err.message);}finally{e.target.value='';}});
 $('#file-input').addEventListener('change',async e=>{let f=e.target.files?.[0];if(!f)return;try{let data=JSON.parse(await f.text());if(!data||!Array.isArray(data.plan)||data.version!==1)throw Error('This is not a supported planner build.');if(!allowCharacterSwitch())return;state=loadState(data);delete state.buildId;active='character';updateUI();notify('Character imported.');}catch(err){alert('Import failed: '+err.message);}finally{e.target.value='';}});
 $('#reference-input').addEventListener('change',async e=>{const files=Array.from(e.target.files||[]);let count=0,failed=0;for(const f of files){try{if(f.size>25000000)throw Error('File too large');count+=importReferenceData(JSON.parse(await f.text()));}catch(err){failed++;}}e.target.value='';const persisted=persistReferences();render();notify(count+' XPHB reference descriptions imported'+(failed?' · '+failed+' file(s) could not be read':'')+(!persisted?' · kept for this session only':''));});
-try{let raw=localStorage.getItem(STORAGE);if(raw)state=loadState(JSON.parse(raw));rememberEditorBaseline();}catch(e){storageOK=false;}
+try{let raw=localStorage.getItem(STORAGE);if(raw)state=loadState(JSON.parse(raw));rememberEditorBaseline();if(editorBaseline&&!sameCharacterState(editorBaseline.state,state)){editorBaseline={id:state.buildId,state:JSON.parse(JSON.stringify(state))};}}catch(e){storageOK=false;}
 render();save();detectStorageBrowser();restoreCharacterFolder();
 // Expose read-only test snapshots; the planner itself uses local state and does not require a server.
 window.AdventurerPlanner={getState:()=>JSON.parse(JSON.stringify(state)),previewReference:(type,name,page)=>referencePreview(type,name,page),getDataCounts:()=>({classes:D.classes.length,subclasses:D.classes.reduce((n,c)=>n+c.subclasses.length,0),species:D.species.length,backgrounds:D.backgrounds.length,feats:D.feats.length,spells:D.spells.length,options:D.optional.length}),getSummary:()=>JSON.parse(JSON.stringify({derived:derived(),casting:castingSources(),magicInitiates:magicInitiateSources(),slots:slotTotals(),warnings:warnings(),grants:autoGrants(),expertise:expertiseAllocation(),weight:carryingWeight(),mastery:masteryGroups()}))};
