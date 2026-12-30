@@ -12,7 +12,7 @@ function extract(name){
  return source.slice(start,end);
 }
 const ctx=vm.createContext({state:{invocationLevels:[]},normalizeInvocationLevels:null});
-for(const name of ['repeatableCantripInvocation','normalizeInvocationLevels','editInvocationLevels','lessonFeatSlots','pruneLessonFeatChoices','removeInvocationChoice'])vm.runInContext(extract(name),ctx);
+for(const name of ['repeatableCantripInvocation','normalizeInvocationLevels','editInvocationLevels','lessonFeatSlots','pruneLessonFeatChoices','removeInvocationChoice','canonicalCharacterValue','folderFilename','matchesCharacterFilename'])vm.runInContext(extract(name),ctx);
 const norm=(levels,names)=>Array.from(ctx.normalizeInvocationLevels(levels,names));
 const edit=(levels,names,index,adding)=>Array.from(ctx.editInvocationLevels(levels,names,index,adding));
 const names=['Lessons of the First Ones','Agonizing Blast','Lessons of the First Ones'];
@@ -76,4 +76,14 @@ assert.equal(imported.feats['invocation:lesson:1'],undefined);
 assert.equal(imported.magicInitiate['invocation:lesson:1'],undefined);
 assert.equal(imported.skilledChoices['Skilled|invocation:lesson:1'],undefined);
 assert.match(source,/pruneLessonFeatChoices\(result\.options\.EI\|\|\[\],result\)/,'Saved character loading must invoke cleanup');
+// Character-folder conflict detection must ignore object key order but retain array order.
+const a={name:'Test',options:{EI:['Agonizing Blast','Lessons of the First Ones']},feats:{'invocation:lesson:0':{name:'Alert'}},invocationLevels:[2,3]};
+const b={invocationLevels:[2,3],feats:{'invocation:lesson:0':{name:'Alert'}},options:{EI:['Agonizing Blast','Lessons of the First Ones']},name:'Test'};
+assert.equal(JSON.stringify(ctx.canonicalCharacterValue(a)),JSON.stringify(ctx.canonicalCharacterValue(b)),'Ignore object key ordering');
+assert.notEqual(JSON.stringify(ctx.canonicalCharacterValue(a)),JSON.stringify(ctx.canonicalCharacterValue({...b,invocationLevels:[3,2]})),'Detect reordered invocation levels');
+const file=ctx.folderFilename('hero:1');
+assert.equal(file,'character-hero%3A1.json');
+assert.equal(ctx.matchesCharacterFilename(file,'hero:1'),true);
+assert.equal(ctx.matchesCharacterFilename('character-hero%3A1--Test Hero.json','hero:1'),true);
+assert.equal(ctx.matchesCharacterFilename('character-hero%3A12--Test Hero.json','hero:1'),false,'Avoid prefix collisions');
 console.log('PASS: invocation storage and progression regression assertions');
