@@ -1756,13 +1756,26 @@ async function connectCharacterFolder(mode='choose'){
   characterFolder=folder;rememberedFolder=folder;folderSaveError='';let persisted=true;try{await folderHandleStore('readwrite',folder);}catch(e){persisted=false;}render();notify(persisted?'Folder connected; location remembered.':'Folder connected for this session; location could not be remembered.');
  }catch(e){if(e.name!=='AbortError'){folderSaveError=e.message;notify('Folder connection failed: '+e.message);}}finally{folderConnecting=false;refreshStorageHealth();}
 }
-let characterAutosaveTimer=null;
+let characterAutosaveTimer=null,editorBaseline=null;
+function rememberEditorBaseline(){const b=getBuilds().find(x=>x.id===state.buildId);editorBaseline=b?JSON.parse(JSON.stringify(b)):null;}
+function editorHasConflict(current,baseline,draft){
+ if(!baseline||baseline.id!==draft.buildId)return false;
+ return !current||(!sameCharacterState(current.state,baseline.state)&&!sameCharacterState(current.state,draft));
+}
+function guardEditorSave(current){
+ if(!editorHasConflict(current,editorBaseline,state))return true;
+ folderSaveError='Another tab changed or removed this character. Export your draft or reopen the saved character before saving.';
+ notify(folderSaveError);refreshStorageHealth();return false;
+}
+window.addEventListener('storage',e=>{if(e.key===LIBRARY){const current=getBuilds().find(b=>b.id===state.buildId);if(editorHasConflict(current,editorBaseline,state)){folderSaveError='Another tab changed this character. Your open draft is retained.';notify(folderSaveError);}refreshStorageHealth();}});
 function scheduleCharacterAutosave(){
  if((!characterFolder&&!rememberedFolder)||folderConnecting||!state.buildId)return;
  const builds=getBuilds(),index=builds.findIndex(b=>b.id===state.buildId);
+ if(!guardEditorSave(builds[index]))return;
  if(index<0||sameCharacterState(builds[index].state,state))return;
  builds[index]={id:state.buildId,updated:new Date().toISOString(),state:JSON.parse(JSON.stringify(state))};
  try{localStorage.setItem(LIBRARY,JSON.stringify(builds));}catch(e){notify('Browser recovery save failed; use Save build.');return;}
+ rememberEditorBaseline();
  clearTimeout(characterAutosaveTimer);
  characterAutosaveTimer=setTimeout(()=>{characterAutosaveTimer=null;queueFolderBuilds(getBuilds());},1000);
 }
@@ -1862,7 +1875,7 @@ async function restoreCharacterVersion(id){
   const restored=loadState(entry.state);restored.buildId=id;
   builds[i]={id,updated:new Date().toISOString(),state:restored};
   if(!putBuilds(builds))return;
-  if(state.buildId===id){state=restored;save();}
+  if(state.buildId===id){state=restored;rememberEditorBaseline();save();}
   render();notify('Version restored to recovery library; folder write queued.');
  }catch(e){notify(e.name==='NotFoundError'?'No backups found yet.':'Restore failed: '+e.message);}
 }
@@ -1878,7 +1891,7 @@ function downloadLibraryJSON(data,name){const url=URL.createObjectURL(new Blob([
 function libraryId(){return 'b-'+Date.now()+'-'+Math.random().toString(36).slice(2,10);}
 function hasUnsavedCharacter(){const saved=getBuilds().find(b=>b.id===state.buildId);return saved?!sameCharacterState(saved.state,state):JSON.stringify(state)!==JSON.stringify(defaults());}
 function allowCharacterSwitch(){return !hasUnsavedCharacter()||confirm('Your current character has unsaved changes. Continue without saving them to the library?');}
-function saveBuild(){let builds=getBuilds(),id=state.buildId||('b-'+Date.now()+'-'+Math.random().toString(36).slice(2,7));const snapshot={id,updated:new Date().toISOString(),state:{...state,buildId:id}};let index=builds.findIndex(x=>x.id===id);if(index>=0)builds[index]=snapshot;else builds.unshift(snapshot);if(putBuilds(builds)){state.buildId=id;save();notify('Build saved locally.');if(active==='library')render();}}
+function saveBuild(){let builds=getBuilds(),id=state.buildId||('b-'+Date.now()+'-'+Math.random().toString(36).slice(2,7));const snapshot={id,updated:new Date().toISOString(),state:{...state,buildId:id}};let index=builds.findIndex(x=>x.id===id);if(!guardEditorSave(builds[index]))return;if(index>=0)builds[index]=snapshot;else builds.unshift(snapshot);if(putBuilds(builds)){state.buildId=id;rememberEditorBaseline();save();notify('Build saved locally.');if(active==='library')render();}}
 function setTab(tab){if(!TABS.some(x=>x[0]===tab))return;active=tab;render();window.scrollTo({top:0,behavior:'instant'});}
 function toggle(list,value){return list.includes(value)?list.filter(v=>v!==value):[...list,value];}
 document.addEventListener('input',e=>{if(e.target.id!=='shop-search')return;const q=e.target.value.trim().toLowerCase();document.querySelectorAll('.shop-card').forEach(card=>{card.hidden=!card.dataset.search.includes(q);});document.querySelectorAll('.shop-group').forEach(group=>{group.hidden=!group.querySelector('.shop-card:not([hidden])');});});
@@ -1909,7 +1922,7 @@ if(action==='restore-character-version'){restoreCharacterVersion(id);return;}
 if(action==='retry-folder-save'){if(characterFolder&&!folderConnecting){folderSaveError='';queueFolderBuilds(getBuilds());}return;}
 if(action==='save-build'){saveBuild();return;}
 if(action==='open'){openLibrary();return;}
-if(action==='load-build'){let x=getBuilds().find(b=>b.id===id);if(x&&allowCharacterSwitch()){state=loadState(x.state);state.buildId=x.id;if($('#dialog').open)$('#dialog').close();active='character';updateUI();notify('Build opened.');}return;}
+if(action==='load-build'){let x=getBuilds().find(b=>b.id===id);if(x&&allowCharacterSwitch()){state=loadState(x.state);state.buildId=x.id;rememberEditorBaseline();if($('#dialog').open)$('#dialog').close();active='character';updateUI();notify('Build opened.');}return;}
 if(action==='show-deleted-characters'){showDeletedCharacters();return;}
 if(action==='delete-build'){deleteCharacterBuild(id);return;}
 if(action==='rename-build'){const builds=getBuilds(),x=builds.find(b=>b.id===id);if(!x)return;const n=prompt('Character name',x.state.name||'Untitled adventurer');if(n===null||!n.trim())return;x.state.name=n.trim().slice(0,200);x.updated=new Date().toISOString();if(putBuilds(builds)){if(state.buildId===id){state.name=x.state.name;save();}render();}return;}
@@ -1996,7 +2009,7 @@ document.addEventListener('input',e=>{if(e.target.id==='spell-search'){spellView
 $('#library-input').addEventListener('change',async e=>{const f=e.target.files?.[0];if(!f)return;try{const data=JSON.parse(await f.text());if(data.format!=='AdventurerPlannerLibrary2024'||data.version!==1||!Array.isArray(data.builds))throw Error('Invalid character library.');const builds=getBuilds();let count=0;for(const x of data.builds){if(!x?.state||x.state.version!==1||!Array.isArray(x.state.plan))throw Error('Invalid character in backup.');const st=loadState(x.state),id=libraryId();st.buildId=id;builds.push({id,updated:new Date().toISOString(),state:st});count++;}if(putBuilds(builds)){render();notify(count+' characters imported as new copies.');}}catch(err){alert('Library import failed: '+err.message);}finally{e.target.value='';}});
 $('#file-input').addEventListener('change',async e=>{let f=e.target.files?.[0];if(!f)return;try{let data=JSON.parse(await f.text());if(!data||!Array.isArray(data.plan)||data.version!==1)throw Error('This is not a supported planner build.');if(!allowCharacterSwitch())return;state=loadState(data);delete state.buildId;active='character';updateUI();notify('Character imported.');}catch(err){alert('Import failed: '+err.message);}finally{e.target.value='';}});
 $('#reference-input').addEventListener('change',async e=>{const files=Array.from(e.target.files||[]);let count=0,failed=0;for(const f of files){try{if(f.size>25000000)throw Error('File too large');count+=importReferenceData(JSON.parse(await f.text()));}catch(err){failed++;}}e.target.value='';const persisted=persistReferences();render();notify(count+' XPHB reference descriptions imported'+(failed?' · '+failed+' file(s) could not be read':'')+(!persisted?' · kept for this session only':''));});
-try{let raw=localStorage.getItem(STORAGE);if(raw)state=loadState(JSON.parse(raw));}catch(e){storageOK=false;}
+try{let raw=localStorage.getItem(STORAGE);if(raw)state=loadState(JSON.parse(raw));rememberEditorBaseline();}catch(e){storageOK=false;}
 render();save();detectStorageBrowser();restoreCharacterFolder();
 // Expose read-only test snapshots; the planner itself uses local state and does not require a server.
 window.AdventurerPlanner={getState:()=>JSON.parse(JSON.stringify(state)),previewReference:(type,name,page)=>referencePreview(type,name,page),getDataCounts:()=>({classes:D.classes.length,subclasses:D.classes.reduce((n,c)=>n+c.subclasses.length,0),species:D.species.length,backgrounds:D.backgrounds.length,feats:D.feats.length,spells:D.spells.length,options:D.optional.length}),getSummary:()=>JSON.parse(JSON.stringify({derived:derived(),casting:castingSources(),magicInitiates:magicInitiateSources(),slots:slotTotals(),warnings:warnings(),grants:autoGrants(),expertise:expertiseAllocation(),weight:carryingWeight(),mastery:masteryGroups()}))};
