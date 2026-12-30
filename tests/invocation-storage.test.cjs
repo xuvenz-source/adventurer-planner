@@ -12,7 +12,7 @@ function extract(name){
  return source.slice(start,end);
 }
 const ctx=vm.createContext({state:{invocationLevels:[]},normalizeInvocationLevels:null});
-for(const name of ['normalizeInvocationLevels','editInvocationLevels','lessonFeatSlots'])vm.runInContext(extract(name),ctx);
+for(const name of ['normalizeInvocationLevels','editInvocationLevels','lessonFeatSlots','pruneLessonFeatChoices'])vm.runInContext(extract(name),ctx);
 const norm=(levels,names)=>Array.from(ctx.normalizeInvocationLevels(levels,names));
 const edit=(levels,names,index,adding)=>Array.from(ctx.editInvocationLevels(levels,names,index,adding));
 const names=['Lessons of the First Ones','Agonizing Blast','Lessons of the First Ones'];
@@ -30,4 +30,12 @@ ctx.state.invocationLevels=[0,3,5];
 slots=Array.from(ctx.lessonFeatSlots(names,warlock));
 assert.equal(slots[0].key,'invocation:lesson:0','Stable feat slot key on legacy load');
 assert.match(slots[0].label,/review acquisition level/);
-console.log('PASS: 9 invocation storage and progression regression assertions');
+ctx.state.feats={'invocation:lesson:0':{name:'Alert'},'invocation:lesson:1':{name:'Lucky'}};
+ctx.state.magicInitiate={'invocation:lesson:1':{list:'Wizard'}};
+ctx.state.skilledChoices={'invocation:lesson:1':['skill:arcana']};
+ctx.pruneLessonFeatChoices(['Lessons of the First Ones']);
+assert.equal(ctx.state.feats['invocation:lesson:0'].name,'Alert','Keep surviving lesson feat');
+assert.equal(ctx.state.feats['invocation:lesson:1'],undefined,'Remove orphaned feat');
+assert.equal(ctx.state.magicInitiate['invocation:lesson:1'],undefined,'Remove orphaned Magic Initiate choices');
+assert.equal(ctx.state.skilledChoices['invocation:lesson:1'],undefined,'Remove orphaned Skilled choices');
+console.log('PASS: invocation storage and progression regression assertions');
