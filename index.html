@@ -1576,6 +1576,23 @@ async function restoreCharacterFolder(){
  try{rememberedFolder=await folderHandleStore('readonly');if(!rememberedFolder)return;if(await rememberedFolder.queryPermission({mode:'readwrite'})==='granted')await connectCharacterFolder('restore');else if(active==='library')render();}catch(e){if(active==='library')render();}
 }
 function folderFilename(id){return 'character-'+encodeURIComponent(String(id))+'.json';}
+function readableCharacterFilename(b){
+ const label=String(b.state.name||'Untitled adventurer').replace(/[^a-zA-Z0-9 _-]/g,'_').trim().slice(0,60)||'Untitled';
+ return folderFilename(b.id).slice(0,-5)+'--'+label+'.json';
+}
+function matchesCharacterFilename(name,id){
+ const base=folderFilename(id);
+ return name===base||name.startsWith(base.slice(0,-5)+'--')&&name.endsWith('.json');
+}
+async function characterDiskFiles(folder,id){
+ const files=[];
+ for await(const [name,h] of folder.entries())if(h.kind==='file'&&matchesCharacterFilename(name,id)){
+  const raw=await (await h.getFile()).text(),b=JSON.parse(raw);
+  if(b.id!==id||b.format!=='AdventurerPlannerLibraryEntry2024'||!b.state)throw Error('Conflicting character file: '+name);
+  files.push({name,raw,b});
+ }
+ return files;
+}
 async function backupCharacterFile(folder,filename,previous){
  const dir=await folder.getDirectoryHandle('Backups',{create:true});
  const prefix=filename.slice(0,-5)+'--';
@@ -1587,15 +1604,17 @@ async function backupCharacterFile(folder,filename,previous){
 }
 async function writeFolderBuilds(folder,builds){
  for(const b of builds){
-  const filename=folderFilename(b.id);
+  const filename=readableCharacterFilename(b);
   const next=JSON.stringify({format:'AdventurerPlannerLibraryEntry2024',...b},null,2);
-  let previous=null;try{previous=await (await (await folder.getFileHandle(filename)).getFile()).text();}catch(e){if(e.name!=='NotFoundError')throw e;}
-  if(previous===next)continue;
-  if(previous!==null)await backupCharacterFile(folder,filename,previous);
-  const handle=await folder.getFileHandle(filename,{create:true});
-  const writer=await handle.createWritable();
-  await writer.write(next);
-  await writer.close();
+  const files=await characterDiskFiles(folder,b.id);
+  for(const f of files)if(f.raw!==next)await backupCharacterFile(folder,folderFilename(b.id),f.raw);
+  if(!files.some(f=>f.name===filename&&f.raw===next)){
+   const handle=await folder.getFileHandle(filename,{create:true});
+   const writer=await handle.createWritable();
+   await writer.write(next);await writer.close();
+   if(await (await handle.getFile()).text()!==next)throw Error('Character write verification failed.');
+  }
+  for(const f of files)if(f.name!==filename)await folder.removeEntry(f.name);
  }
 }
 function queueFolderBuilds(builds){
@@ -1617,7 +1636,7 @@ async function connectCharacterFolder(mode='choose'){
   for await(const [name,handle] of folder.entries()){
    if(handle.kind!=='file'||!name.startsWith('character-')||!name.endsWith('.json'))continue;
    const b=JSON.parse(await (await handle.getFile()).text());
-   if(b.format!=='AdventurerPlannerLibraryEntry2024'||typeof b.id!=='string'||!b.state||typeof b.state!=='object'||folderFilename(b.id)!==name)throw Error('Invalid character file: '+name);
+   if(b.format!=='AdventurerPlannerLibraryEntry2024'||typeof b.id!=='string'||!b.state||typeof b.state!=='object'||!matchesCharacterFilename(name,b.id))throw Error('Invalid character file: '+name);
    const local=merged.get(b.id);
    if(!local||String(b.updated)>String(local.updated))merged.set(b.id,{id:b.id,updated:b.updated,state:loadState(b.state)});
   }
@@ -1682,7 +1701,7 @@ async function deleteCharacterBuild(id){
    const writer=await h.createWritable();await writer.write(JSON.stringify({format:'AdventurerPlannerLibraryEntry2024',...latest},null,2));await writer.close();
    const remaining=getBuilds().filter(b=>b.id!==id);
    localStorage.setItem(LIBRARY,JSON.stringify(remaining));
-   try{await folder.removeEntry(filename);}catch(e){if(e.name!=='NotFoundError'){localStorage.setItem(LIBRARY,JSON.stringify([...remaining,latest]));throw e;}}
+   try{for(const f of await characterDiskFiles(folder,id))await folder.removeEntry(f.name);}catch(e){if(e.name!=='NotFoundError'){localStorage.setItem(LIBRARY,JSON.stringify([...remaining,latest]));throw e;}}
   }else if(!putBuilds(getBuilds().filter(b=>b.id!==id)))return;
   if(state.buildId===id){delete state.buildId;save();}
   openLibrary();notify(folder?'Character archived.':'Character removed from browser library.');
