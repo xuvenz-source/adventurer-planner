@@ -1802,13 +1802,16 @@ async function connectCharacterFolder(mode='choose'){
   if(currentDisk.size!==diskSnapshot.size||[...diskSnapshot].some(([name,raw])=>currentDisk.get(name)!==raw))throw Error('Character folder changed while reconnecting. Retry to review the latest versions.');
   const openBefore=builds.find(b=>b.id===state.buildId);
   const openAfter=all.find(b=>b.id===state.buildId);
-  try{await writeFolderBuilds(folder,all,{reconnecting:true});}
+  try{
+   await writeFolderBuilds(folder,all,{reconnecting:true});
+   localStorage.setItem(LIBRARY,JSON.stringify(all));
+  }
   catch(error){
    try{await rollbackReconnectFiles(folder,diskSnapshot);}
    catch(rollbackError){throw Error('Reconnection failed and folder rollback was incomplete. Browser library retained. Inspect the Backups folder before retrying. Original error: '+error.message+'; rollback error: '+rollbackError.message);}
    throw Error('Reconnection failed; original character files restored and browser library retained. '+error.message);
   }
-  localStorage.setItem(LIBRARY,JSON.stringify(all));recordFolderSync(all);
+  recordFolderSync(all);
   if(openBefore&&sameCharacterState(openBefore.state,state)){
    if(openAfter){state=loadState(openAfter.state);state.buildId=openAfter.id;}else delete state.buildId;
    rememberEditorBaseline();try{localStorage.setItem(STORAGE,JSON.stringify(state));}catch(e){storageOK=false;}
