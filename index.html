@@ -850,11 +850,13 @@ function flattenEntry(node,depth=0,seen=new Set()){
  }
  let sections=[];
  if(typeof node.name==='string')sections.push('§§HEADING§§'+cleanEntryText(node.name));
+ if(node.type==='options'&&Number.isInteger(node.count))sections.push('Choose '+node.count+' from the following options:');
  if(node.entry!=null)sections.push(flattenEntry(node.entry,depth+1,seen));
  if(node.entries!=null)sections.push(flattenEntry(node.entries,depth+1,seen));
  if(node.items!=null)sections.push(node.items.map(v=>{const item=flattenEntry(v,depth+1,seen).replace(/:\s*\n+/g,': ');return '• '+item;}).join('\n'));
  if(Array.isArray(node.colLabels)&&Array.isArray(node.rows)){
-  sections.push(node.rows.map(row=>Array.isArray(row)?row.map((v,i)=>cleanEntryText(node.colLabels[i])+': '+flattenEntry(v,depth+1,seen)).join(' · '):flattenEntry(row,depth+1,seen)).join('\n'));
+  const table={caption:cleanEntryText(node.caption||''),headers:node.colLabels.map(cleanEntryText),rows:node.rows.map(row=>(Array.isArray(row)?row:[row]).map(v=>flattenEntry(v,depth+1,seen)))};
+  sections.push('§§TABLE§§'+JSON.stringify(table));
  }else if(Array.isArray(node.rows))sections.push(node.rows.map(v=>flattenEntry(v,depth+1,seen)).join('\n'));
  if(node.entriesHigherLevel!=null)sections.push('At Higher Levels:\n'+flattenEntry(node.entriesHigherLevel,depth+1,seen));
  return sections.filter(Boolean).join(node.type==='item'?' ':'\n\n');
@@ -874,9 +876,12 @@ function referenceDescriptionHtml(text){
  }
  const blocks=formatted.replace(/\r/g,'').split(/\n{2,}/).map(x=>x.trim()).filter(Boolean);
  return blocks.map(block=>{
+  if(block.startsWith('§§TABLE§§')){
+   try{const t=JSON.parse(block.slice('§§TABLE§§'.length));return '<div class="reference-table-wrap" style="overflow-x:auto"><table class="reference-table" style="width:100%;border-collapse:collapse">'+(t.caption?'<caption>'+esc(t.caption)+'</caption>':'')+'<thead><tr>'+t.headers.map(h=>'<th scope="col">'+richReferenceText(h)+'</th>').join('')+'</tr></thead><tbody>'+t.rows.map(row=>'<tr>'+row.map(v=>'<td>'+richReferenceText(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';}catch(e){return '<p>See the original reference for table details.</p>';}
+  }
   const lines=block.split('\n').map(x=>x.trim()).filter(Boolean);
   if(lines.length===1&&lines[0].startsWith('§§HEADING§§'))return '<h4 class="reference-subheading">'+esc(lines[0].slice(11))+'</h4>';
-  if(lines.length>1&&lines.every(x=>x.startsWith('• ')))return '<ul>'+lines.map(x=>'<li>'+richReferenceText(x.slice(2))+'</li>').join('')+'</ul>';
+  if(lines.length&&lines.every(x=>x.startsWith('• ')))return '<ul>'+lines.map(x=>'<li>'+richReferenceText(x.slice(2))+'</li>').join('')+'</ul>';
   return lines.map(line=>line.startsWith('• ')?'<p class="reference-bullet">• '+esc(line.slice(2))+'</p>':'<p>'+richReferenceText(line.replace(/^§§HEADING§§/,''))+'</p>').join('');
  }).join('');
 }
