@@ -1620,9 +1620,24 @@ async function writeFolderBuilds(folder,builds,{reconnecting=false}={}){
   for(const f of files)if(f.raw!==next)await backupCharacterFile(folder,folderFilename(b.id),f.raw);
   if(!files.some(f=>f.name===filename&&f.raw===next)){
    const handle=await folder.getFileHandle(filename,{create:true});
-   const writer=await handle.createWritable();
-   await writer.write(next);await writer.close();
-   if(await (await handle.getFile()).text()!==next)throw Error('Character write verification failed.');
+   const previous=files.find(f=>f.name===filename);
+   let writer;
+   try{
+    writer=await handle.createWritable();
+    await writer.write(next);await writer.close();
+    if(await (await handle.getFile()).text()!==next)throw Error('Character write verification failed.');
+   }catch(error){
+    try{if(writer&&typeof writer.abort==='function')await writer.abort();}catch(e){}
+    try{
+     const actual=await (await handle.getFile()).text();
+     if(previous&&actual!==previous.raw){
+      const repair=await handle.createWritable();
+      await repair.write(previous.raw);await repair.close();
+      if(await (await handle.getFile()).text()!==previous.raw)throw Error('Repair verification failed.');
+     }else if(!previous&&(actual===''||actual===next))await folder.removeEntry(filename);
+    }catch(repairError){throw Error(error.message+' Automatic repair failed; inspect the Backups folder and export the browser recovery copy. '+repairError.message);}
+    throw error;
+   }
   }
   for(const f of files)if(f.name!==filename)await folder.removeEntry(f.name);
  }
