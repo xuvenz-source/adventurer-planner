@@ -1640,7 +1640,7 @@ async function backupCharacterFile(folder,filename,previous){
  const names=[];for await(const [n,h] of dir.entries())if(h.kind==='file'&&n.startsWith(prefix)&&n.endsWith('.json'))names.push(n);
  names.sort().reverse();for(const n of names.slice(5))await dir.removeEntry(n);
 }
-async function writeFolderBuilds(folder,builds,{reconnecting=false}={}){
+async function writeFolderBuilds(folder,builds,{reconnecting=false,changes=null}={}){
  for(const b of builds){
   const filename=readableCharacterFilename(b);
   const next=JSON.stringify({format:'AdventurerPlannerLibraryEntry2024',...b},null,2);
@@ -1657,8 +1657,9 @@ async function writeFolderBuilds(folder,builds,{reconnecting=false}={}){
   }
   for(const f of files)if(f.raw!==next)await backupCharacterFile(folder,folderFilename(b.id),f.raw);
   if(!files.some(f=>f.name===filename&&f.raw===next)){
-   const handle=await folder.getFileHandle(filename,{create:true});
    const previous=files.find(f=>f.name===filename);
+   if(changes)changes.set(filename,next);
+   const handle=await folder.getFileHandle(filename,{create:true});
    let writer;
    try{
     writer=await handle.createWritable();
@@ -1677,7 +1678,7 @@ async function writeFolderBuilds(folder,builds,{reconnecting=false}={}){
     throw error;
    }
   }
-  for(const f of files)if(f.name!==filename)await folder.removeEntry(f.name);
+  for(const f of files)if(f.name!==filename){if(changes)changes.set(f.name,undefined);await folder.removeEntry(f.name);}
  }
 }
 const FOLDER_SYNC_KEY=LIBRARY+'-folder-sync-v1';
@@ -1719,10 +1720,14 @@ function reconnectRecoveryNeeded(b,disk,sameFolder,synced){
  }
  return !sameFolder||!Object.hasOwn(synced,b.id)||b.updated!==synced[b.id];
 }
-async function rollbackReconnectFiles(folder,snapshot){
+async function rollbackReconnectFiles(folder,snapshot,changes){
  const current=new Map();
  for await(const [name,handle] of folder.entries()){
   if(handle.kind==='file'&&name.startsWith('character-')&&name.endsWith('.json'))current.set(name,await (await handle.getFile()).text());
+ }
+ for(const name of new Set([...current.keys(),...snapshot.keys()])){
+  if(current.get(name)===snapshot.get(name))continue;
+  if(!changes.has(name)||current.get(name)!==changes.get(name))throw Error('Unexpected external change preserved: '+name);
  }
  // Restore previous files before deleting newly created files.
  for(const [name,raw] of snapshot){
@@ -1802,12 +1807,13 @@ async function connectCharacterFolder(mode='choose'){
   if(currentDisk.size!==diskSnapshot.size||[...diskSnapshot].some(([name,raw])=>currentDisk.get(name)!==raw))throw Error('Character folder changed while reconnecting. Retry to review the latest versions.');
   const openBefore=builds.find(b=>b.id===state.buildId);
   const openAfter=all.find(b=>b.id===state.buildId);
+  const changes=new Map();
   try{
-   await writeFolderBuilds(folder,all,{reconnecting:true});
+   await writeFolderBuilds(folder,all,{reconnecting:true,changes});
    localStorage.setItem(LIBRARY,JSON.stringify(all));
   }
   catch(error){
-   try{await rollbackReconnectFiles(folder,diskSnapshot);}
+   try{await rollbackReconnectFiles(folder,diskSnapshot,changes);}
    catch(rollbackError){throw Error('Reconnection failed and folder rollback was incomplete. Browser library retained. Inspect the Backups folder before retrying. Original error: '+error.message+'; rollback error: '+rollbackError.message);}
    throw Error('Reconnection failed; original character files restored and browser library retained. '+error.message);
   }
