@@ -1638,11 +1638,35 @@ function scheduleCharacterAutosave(){
  characterAutosaveTimer=setTimeout(()=>{characterAutosaveTimer=null;queueFolderBuilds(getBuilds());},1000);
 }
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&characterAutosaveTimer){clearTimeout(characterAutosaveTimer);characterAutosaveTimer=null;queueFolderBuilds(getBuilds());}});
+async function restoreCharacterVersion(id){
+ if(!characterFolder){notify('Connect your character folder first.');return;}
+ try{
+  await folderWriteQueue;
+  const folder=characterFolder,dir=await folder.getDirectoryHandle('Backups'),prefix=folderFilename(id).slice(0,-5)+'--',versions=[];
+  for await(const [name,h] of dir.entries())if(h.kind==='file'&&name.startsWith(prefix)&&name.endsWith('.json'))versions.push({name,h});
+  versions.sort((a,b)=>b.name.localeCompare(a.name));
+  if(!versions.length){notify('No previous versions found.');return;}
+  const choices=versions.map((v,i)=>(i+1)+'. '+new Date(Number(v.name.slice(prefix.length).split('-')[0])).toLocaleString()).join('\n');
+  const pick=prompt('Choose a previous version by number:\n'+choices,'1');
+  if(pick===null)return;
+  const index=Number(pick)-1;if(!Number.isInteger(index)||!versions[index]){notify('Invalid version selection.');return;}
+  const entry=JSON.parse(await (await versions[index].h.getFile()).text());
+  if(entry.format!=='AdventurerPlannerLibraryEntry2024'||entry.id!==id||!entry.state||typeof entry.state!=='object'||Array.isArray(entry.state))throw Error('Invalid backup file.');
+  if(!confirm('Restore this version? The current saved version will be backed up.'))return;
+  if(characterFolder!==folder)throw Error('Storage folder changed.');
+  const builds=getBuilds(),i=builds.findIndex(b=>b.id===id);if(i<0)throw Error('Character no longer exists.');
+  const restored=loadState(entry.state);restored.buildId=id;
+  builds[i]={id,updated:new Date().toISOString(),state:restored};
+  if(!putBuilds(builds))return;
+  if(state.buildId===id){state=restored;save();}
+  render();notify('Version restored to recovery library; folder write queued.');
+ }catch(e){notify(e.name==='NotFoundError'?'No backups found yet.':'Restore failed: '+e.message);}
+}
 function getBuilds(){try{let l=JSON.parse(localStorage.getItem(LIBRARY)||'[]');return Array.isArray(l)?l.filter(x=>x&&x.id&&x.state):[];}catch(e){return [];}}
 function putBuilds(v){try{localStorage.setItem(LIBRARY,JSON.stringify(v));queueFolderBuilds(v);return true;}catch(e){notify('Local build storage unavailable. Export JSON instead.');return false;}}
 function renderLibrary(){
  const builds=getBuilds().sort((a,b)=>String(b.updated).localeCompare(String(a.updated)));
- const rows=builds.map(b=>{const id='data-id="'+esc(b.id)+'"',st=b.state;const classes=[...new Set((st.plan||[]).filter(Boolean))].map(x=>cl(x)?.name||x).join(' / ');return '<div class="dialog-item"><div class="grow"><h3>'+esc(st.name||'Untitled adventurer')+(state.buildId===b.id?' · Current':'')+'</h3><div class="small">'+esc('Level '+(st.plan?.length||1)+' · '+(classes||'No class')+' · '+(st.species||'No species')+' · '+new Date(b.updated).toLocaleDateString())+'</div></div><div class="row">'+btn('Open','load-build',id,'primary')+btn('Rename','rename-build',id)+btn('Duplicate','duplicate-build',id)+btn('Export','export-saved',id)+btn('Delete','delete-build',id,'tiny')+'</div></div>';}).join('');
+ const rows=builds.map(b=>{const id='data-id="'+esc(b.id)+'"',st=b.state;const classes=[...new Set((st.plan||[]).filter(Boolean))].map(x=>cl(x)?.name||x).join(' / ');return '<div class="dialog-item"><div class="grow"><h3>'+esc(st.name||'Untitled adventurer')+(state.buildId===b.id?' · Current':'')+'</h3><div class="small">'+esc('Level '+(st.plan?.length||1)+' · '+(classes||'No class')+' · '+(st.species||'No species')+' · '+new Date(b.updated).toLocaleDateString())+'</div></div><div class="row">'+btn('Open','load-build',id,'primary')+btn('Rename','rename-build',id)+btn('Duplicate','duplicate-build',id)+btn('Export','export-saved',id)+(characterFolder?btn('Restore version','restore-character-version',id):'')+btn('Delete','delete-build',id,'tiny')+'</div></div>';}).join('');
  return head('Characters','Character library','Save and manage multiple characters. Connect a permanent folder to save individual JSON files.')+card('Character storage','<p class="small">'+esc(characterFolder?'Connected folder: '+characterFolder.name:rememberedFolder?'Remembered folder: '+rememberedFolder.name+' · Permission required':'Browser recovery library · No folder connected')+'</p><div class="row">'+(rememberedFolder&&!characterFolder?btn('Reconnect folder','reconnect-character-folder','','primary'):'')+btn(characterFolder||rememberedFolder?'Change folder':'Choose storage folder','connect-character-folder','','primary')+'</div><p class="small">Folder files are retained even if browser data is cleared. The folder location is remembered; your browser may ask you to reconnect after reopening. Saved characters autosave after edits while connected. Up to five previous versions per character are retained in Backups. Deleting a browser entry does not delete its folder file in this initial version.</p>'+folderStorageHelp()+'')+card('Saved characters ('+builds.length+')','<div class="row">'+btn('Save current character','save-build','','primary')+btn('New character','new')+btn('Import character','import')+btn('Export all','export-library')+btn('Import library','import-library')+'</div>'+ (rows||'<div class="empty">No saved characters yet.</div>'));
 }
 function openLibrary(){setTab('library');}
@@ -1677,6 +1701,7 @@ if(action==='clear-reference'){if(confirm('Remove locally imported reference des
 if(action==='copy-folder-flag'){navigator.clipboard.writeText('brave://flags/#file-system-access-api').then(()=>notify('Address copied. Paste into Brave’s address bar.')).catch(()=>notify('Copy the address shown in the instructions manually.'));return;}
 if(action==='reconnect-character-folder'){connectCharacterFolder('reconnect');return;}
 if(action==='connect-character-folder'){connectCharacterFolder();return;}
+if(action==='restore-character-version'){restoreCharacterVersion(id);return;}
 if(action==='save-build'){saveBuild();return;}
 if(action==='open'){openLibrary();return;}
 if(action==='load-build'){let x=getBuilds().find(b=>b.id===id);if(x&&allowCharacterSwitch()){state=loadState(x.state);state.buildId=x.id;if($('#dialog').open)$('#dialog').close();active='character';updateUI();notify('Build opened.');}return;}
