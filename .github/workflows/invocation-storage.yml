@@ -4,11 +4,13 @@ on:
     paths:
       - 'index.html'
       - 'tests/invocation-storage.test.cjs'
+      - 'tests/subclass-progression.test.cjs'
       - '.github/workflows/invocation-storage.yml'
   pull_request:
     paths:
       - 'index.html'
       - 'tests/invocation-storage.test.cjs'
+      - 'tests/subclass-progression.test.cjs'
       - '.github/workflows/invocation-storage.yml'
   workflow_dispatch:
 jobs:
@@ -18,4 +20,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Run dependency-free invocation storage tests
-        run: node tests/invocation-storage.test.cjs
+        run: |
+          node tests/invocation-storage.test.cjs
+          node tests/subclass-progression.test.cjs
