@@ -1597,6 +1597,14 @@ async function folderHandleStore(mode,handle){
 async function restoreCharacterFolder(){
  try{rememberedFolder=await folderHandleStore('readonly');if(!rememberedFolder)return;if(await rememberedFolder.queryPermission({mode:'readwrite'})==='granted')await connectCharacterFolder('restore');else if(active==='library')render();}catch(e){if(active==='library')render();}
 }
+function canonicalCharacterValue(value){
+ if(Array.isArray(value))return value.map(canonicalCharacterValue);
+ if(value&&typeof value==='object')return Object.fromEntries(Object.keys(value).sort().map(k=>[k,canonicalCharacterValue(value[k])]));
+ return value;
+}
+function sameCharacterState(a,b){
+ return JSON.stringify(canonicalCharacterValue(loadState(a)))===JSON.stringify(canonicalCharacterValue(loadState(b)));
+}
 function folderFilename(id){return 'character-'+encodeURIComponent(String(id))+'.json';}
 function readableCharacterFilename(b){
  const label=String(b.state.name||'Untitled adventurer').replace(/[^a-zA-Z0-9 _-]/g,'_').trim().slice(0,60)||'Untitled';
@@ -1633,7 +1641,7 @@ async function writeFolderBuilds(folder,builds,{reconnecting=false}={}){
    const synced=folderSyncRecord()[b.id];
    for(const f of files){
     if(f.raw===next)continue;
-    if(String(f.b.updated)>String(b.updated)||(f.b.updated===b.updated&&JSON.stringify(f.b.state)!==JSON.stringify(b.state))||(synced&&f.b.updated!==synced)){
+    if(String(f.b.updated)>String(b.updated)||(f.b.updated===b.updated&&!sameCharacterState(f.b.state,b.state))||(synced&&f.b.updated!==synced)){
      throw Error('Storage conflict for '+(b.state.name||b.id)+'. Disk copy preserved. Export your browser version before reconnecting.');
     }
    }
@@ -1691,7 +1699,7 @@ function queueFolderBuilds(builds){
  if(!characterFolder)return;
  const folder=characterFolder,snapshot=JSON.parse(JSON.stringify(builds));
  folderPendingWrites++;refreshStorageHealth();
- folderWriteQueue=folderWriteQueue.catch(()=>{}).then(async()=>{const run=async()=>{if(characterFolder!==folder)throw Error('Storage folder changed.');const current=getBuilds();const fresh=snapshot.filter(b=>current.some(c=>c.id===b.id&&c.updated===b.updated&&JSON.stringify(c.state)===JSON.stringify(b.state)));await writeFolderBuilds(folder,fresh);if(characterFolder===folder){const synced=folderSyncRecord();for(const b of fresh)synced[b.id]=b.updated;localStorage.setItem(FOLDER_SYNC_KEY,JSON.stringify(synced));}};if(navigator.locks)await navigator.locks.request('adventurer-planner-folder-write',run);else await run();}).then(()=>{if(characterFolder===folder){folderSaveError='';}}).catch(e=>{folderSaveError=e.message;notify('Folder save failed; browser copy retained. '+e.message);}).finally(()=>{folderPendingWrites--;refreshStorageHealth();});
+ folderWriteQueue=folderWriteQueue.catch(()=>{}).then(async()=>{const run=async()=>{if(characterFolder!==folder)throw Error('Storage folder changed.');const current=getBuilds();const fresh=snapshot.filter(b=>current.some(c=>c.id===b.id&&c.updated===b.updated&&sameCharacterState(c.state,b.state)));await writeFolderBuilds(folder,fresh);if(characterFolder===folder){const synced=folderSyncRecord();for(const b of fresh)synced[b.id]=b.updated;localStorage.setItem(FOLDER_SYNC_KEY,JSON.stringify(synced));}};if(navigator.locks)await navigator.locks.request('adventurer-planner-folder-write',run);else await run();}).then(()=>{if(characterFolder===folder){folderSaveError='';}}).catch(e=>{folderSaveError=e.message;notify('Folder save failed; browser copy retained. '+e.message);}).finally(()=>{folderPendingWrites--;refreshStorageHealth();});
 }
 async function connectCharacterFolder(mode='choose'){
  if(folderConnecting)return;
@@ -1718,7 +1726,7 @@ async function connectCharacterFolder(mode='choose'){
   const resolved=new Set();
   for(const b of builds){
    const disk=merged.get(b.id);
-   if(!disk||JSON.stringify(disk.state)===JSON.stringify(b.state))continue;
+   if(!disk||sameCharacterState(disk.state,b.state))continue;
    if(sameFolder&&synced[b.id]===b.updated&&disk.updated!==b.updated)continue;
    if(sameFolder&&synced[b.id]===disk.updated&&disk.updated!==b.updated)continue;
    const pick=await chooseRecoveryEntry('Character storage conflict','Choose which version to retain. Existing disk versions are backed up before replacement.',[
@@ -1752,7 +1760,7 @@ let characterAutosaveTimer=null;
 function scheduleCharacterAutosave(){
  if((!characterFolder&&!rememberedFolder)||folderConnecting||!state.buildId)return;
  const builds=getBuilds(),index=builds.findIndex(b=>b.id===state.buildId);
- if(index<0||JSON.stringify(builds[index].state)===JSON.stringify(state))return;
+ if(index<0||sameCharacterState(builds[index].state,state))return;
  builds[index]={id:state.buildId,updated:new Date().toISOString(),state:JSON.parse(JSON.stringify(state))};
  try{localStorage.setItem(LIBRARY,JSON.stringify(builds));}catch(e){notify('Browser recovery save failed; use Save build.');return;}
  clearTimeout(characterAutosaveTimer);
@@ -1818,7 +1826,7 @@ async function deleteCharacterBuild(id){
    const filename=folderFilename(id),archive=await folder.getDirectoryHandle('Deleted Characters',{create:true});
    const h=await archive.getFileHandle(filename.slice(0,-5)+'--'+Date.now()+'-'+Math.random().toString(36).slice(2,8)+'.json',{create:true});
    const diskFiles=await characterDiskFiles(folder,id);
-   for(const f of diskFiles)if(f.b.updated!==latest.updated||JSON.stringify(f.b.state)!==JSON.stringify(latest.state))throw Error('Disk and browser versions differ. Resolve the storage conflict before deleting.');
+   for(const f of diskFiles)if(f.b.updated!==latest.updated||!sameCharacterState(f.b.state,latest.state))throw Error('Disk and browser versions differ. Resolve the storage conflict before deleting.');
    const archiveRaw=JSON.stringify({format:'AdventurerPlannerLibraryEntry2024',...latest},null,2);
    const writer=await h.createWritable();await writer.write(archiveRaw);await writer.close();
    if(await (await h.getFile()).text()!==archiveRaw)throw Error('Archive verification failed; original character retained.');
@@ -1868,7 +1876,7 @@ function renderLibrary(){
 function openLibrary(){setTab('library');}
 function downloadLibraryJSON(data,name){const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 function libraryId(){return 'b-'+Date.now()+'-'+Math.random().toString(36).slice(2,10);}
-function hasUnsavedCharacter(){const saved=getBuilds().find(b=>b.id===state.buildId);return saved?JSON.stringify(saved.state)!==JSON.stringify(state):JSON.stringify(state)!==JSON.stringify(defaults());}
+function hasUnsavedCharacter(){const saved=getBuilds().find(b=>b.id===state.buildId);return saved?!sameCharacterState(saved.state,state):JSON.stringify(state)!==JSON.stringify(defaults());}
 function allowCharacterSwitch(){return !hasUnsavedCharacter()||confirm('Your current character has unsaved changes. Continue without saving them to the library?');}
 function saveBuild(){let builds=getBuilds(),id=state.buildId||('b-'+Date.now()+'-'+Math.random().toString(36).slice(2,7));const snapshot={id,updated:new Date().toISOString(),state:{...state,buildId:id}};let index=builds.findIndex(x=>x.id===id);if(index>=0)builds[index]=snapshot;else builds.unshift(snapshot);if(putBuilds(builds)){state.buildId=id;save();notify('Build saved locally.');if(active==='library')render();}}
 function setTab(tab){if(!TABS.some(x=>x[0]===tab))return;active=tab;render();window.scrollTo({top:0,behavior:'instant'});}
