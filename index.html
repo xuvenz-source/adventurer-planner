@@ -1701,7 +1701,7 @@ function chooseRecoveryEntry(titleText,description,entries,actionText){
   dialog.setAttribute('aria-label',titleText);
   dialog.style.width='min(680px, 92vw)';
   dialog.style.maxHeight='85vh';
-  dialog.innerHTML='<div style="padding:16px"><div class="row space"><h2>'+esc(titleText)+'</h2><button type="button" data-recovery-close>Close</button></div><p class="small">'+esc(description)+'</p><div style="max-height:55vh;overflow:auto">'+entries.map((x,i)=>'<div class="dialog-item"><div class="grow"><h3>'+esc(x.name)+'</h3><div class="small">'+esc(x.detail)+'</div></div><button type="button" class="primary" data-recovery-index="'+i+'">'+esc(actionText)+'</button></div>').join('')+'</div></div>';
+  dialog.innerHTML='<div style="padding:16px"><div class="row space"><h2>'+esc(titleText)+'</h2><button type="button" class="btn ghost" data-recovery-close>Close</button></div><p class="small">'+esc(description)+'</p><div style="max-height:55vh;overflow:auto">'+entries.map((x,i)=>'<div class="dialog-item"><div class="grow"><h3>'+esc(x.name)+'</h3><div class="small">'+esc(x.detail)+'</div></div><button type="button" class="btn primary" data-recovery-index="'+i+'">'+esc(actionText)+'</button></div>').join('')+'</div></div>';
   document.body.append(dialog);
   let selected=null;
   dialog.addEventListener('click',e=>{const button=e.target.closest('button');if(!button)return;if(button.hasAttribute('data-recovery-close'))dialog.close();else if(button.hasAttribute('data-recovery-index')){selected=Number(button.dataset.recoveryIndex);dialog.close();}});
@@ -1710,8 +1710,10 @@ function chooseRecoveryEntry(titleText,description,entries,actionText){
  });
 }
 function recoveryEntryLabel(b,date){
- const st=b.state||{},classes=[...new Set((st.plan||[]).filter(Boolean))].map(x=>cl(x)?.name||x).join(' / ');
- return {name:st.name||'Untitled adventurer',detail:'Level '+(st.plan?.length||1)+' · '+(classes||'No class')+' · '+new Date(date).toLocaleString()};
+ const st=b.state||{},plan=Array.isArray(st.plan)?st.plan.filter(x=>typeof x==='string'&&x):[],counts=new Map();
+ for(const id of plan)counts.set(id,(counts.get(id)||0)+1);
+ const classes=[...counts].map(([id,n])=>(cl(id)?.name||id)+' '+n).join(' / '),stamp=new Date(date);
+ return {name:st.name||'Untitled adventurer',detail:'Level '+plan.length+' · '+(classes||'No class')+' · '+(Number.isFinite(stamp.getTime())?stamp.toLocaleString():'Unknown date')};
 }
 async function showDeletedCharacters(){
  if(!characterFolder||folderConnecting){notify('Connect your character folder first.');return;}
@@ -1725,7 +1727,7 @@ async function showDeletedCharacters(){
   }
   entries.sort((a,b)=>b.name.localeCompare(a.name));
   if(!entries.length){notify('No archived characters found.');return;}
-  const pick=await chooseRecoveryEntry('Deleted Characters','Recover an archived character as a new build. The original archive is retained.',entries.map(x=>recoveryEntryLabel(x.b,x.b.updated)),'Recover');
+  const pick=await chooseRecoveryEntry('Deleted Characters','Recover an archived character as a new build. The original archive is retained.',entries.map(x=>{const stamp=x.name.match(/--(\d{13})-[^.]+\.json$/);return recoveryEntryLabel(x.b,stamp?Number(stamp[1]):x.b.updated);}),'Recover');
   if(pick===null)return;
   const selected=entries[pick];if(!selected)return;
   if(!confirm('Recover '+(selected.b.state.name||'this character')+' as a new saved character? The archived copy will be retained.'))return;
