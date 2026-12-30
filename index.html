@@ -246,7 +246,15 @@ function magicInitiateSources(){
  return out;
 }
 function ritualCasterSources(){return selectedFeats().filter(x=>x.feat.name==='Ritual Caster').map(({slot,entry})=>({id:'ritual-feat:'+slot.key,name:'Ritual Caster · Level '+slot.i,caster:'ritual-caster',ability:['int','wis','cha'].includes(entry.a)?entry.a:'wis',level:getLevel(),cantrips:0,prepared:pb(),max:1}));}
-const spellSources=()=>[...castingSources(),...magicInitiateSources(),...ritualCasterSources()];
+function warriorCantripSources(){
+ const rules={'Blessed Warrior':{id:'paladin',list:'Cleric',ability:'cha'},'Druidic Warrior':{id:'ranger',list:'Druid',ability:'wis'}};
+ return selectedFeats().flatMap(({slot,feat})=>{
+  const rule=rules[feat.name];
+  if(!rule||slot.id!==rule.id||slot.l<2)return [];
+  return [{id:'warrior-cantrips:'+slot.key,name:feat.name+' · '+rule.list,caster:'warrior-cantrips',list:rule.list,ability:rule.ability,level:slot.l,cantrips:2,prepared:0,max:0}];
+ });
+}
+const spellSources=()=>[...castingSources(),...magicInitiateSources(),...ritualCasterSources(),...warriorCantripSources()];
 const sourceName=k=>spellSources().find(s=>s.id===k)?.name||cl(k)?.name||({extra:'Other / bonus spells',arcanum:'Mystic Arcanum'}[k])||(k.startsWith('mi-')?'Magic Initiate (inactive)':k);
 function hasFeat(name){let n=name.toLowerCase();return originFeatName().toLowerCase().split(' ·')[0]===n||state.humanFeat.toLowerCase()===n&&state.species==='Human'||selectedFeats().some(x=>x.feat.name.toLowerCase()===n);}
 function abilityTotals(max=20){let scores={...state.scores};for(const a of A)if(background()?.ability.includes(a))scores[a]+=Number(state.bonuses[a]||0);
@@ -348,7 +356,7 @@ function autoGrants(){let grants=[];const spellMap=new Map(D.spells.map(s=>[s.na
  // The same option may grant multiple casting modes; display once per source.
  return grants.filter((g,i,arr)=>arr.findIndex(x=>x.name===g.name&&x.source===g.source)===i);
 }
-function isLegalSpell(sp,source){if(!source)return true;if(!sp)return false;if(source.caster==='ritual-caster')return sp.level===1&&!!sp.ritual;if(source.caster==='magic-initiate')return !!source.list&&sp.level<=1&&sp.classes.includes(source.list);if(sp.level>source.max||sp.level===0&&source.cantrips===0)return false;
+function isLegalSpell(sp,source){if(!source)return true;if(!sp)return false;if(source.caster==='ritual-caster')return sp.level===1&&!!sp.ritual;if(source.caster==='warrior-cantrips')return sp.level===0&&sp.classes.includes(source.list);if(source.caster==='magic-initiate')return !!source.list&&sp.level<=1&&sp.classes.includes(source.list);if(sp.level>source.max||sp.level===0&&source.cantrips===0)return false;
  if(sp.classes.includes(source.c.name))return true;
  if(['Eldritch Knight','Arcane Trickster'].includes(source.s?.name)&&sp.classes.includes('Wizard'))return true;
  if(source.id==='bard'&&source.level>=10&&sp.level>0&&sp.classes.some(n=>['Cleric','Druid','Wizard'].includes(n)))return true;
