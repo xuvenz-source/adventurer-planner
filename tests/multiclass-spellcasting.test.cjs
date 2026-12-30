@@ -7,10 +7,11 @@ const html=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
 const begin=html.indexOf('function castingSources()'),end=html.indexOf('\nfunction speciesSpellProfile()',begin);
 assert.ok(begin>=0&&end>begin,'Missing casting source/slot calculation functions');
 const script=html.slice(begin,end);
-const start=html.indexOf('const SLOTS=');
-assert.ok(start>=0,'Missing multiclass spell slot table');
-const stop=html.indexOf(';',start);
-const slots=vm.runInNewContext(html.slice(start,stop)+';SLOTS');
+const prefix='window.PLANNER_DATA = ';
+const at=html.indexOf(prefix)+prefix.length;
+assert.ok(at>=prefix.length,'Missing PHB data');
+const data=JSON.parse(html.slice(at,html.indexOf(';\n',at)));
+const slots=data.classes.find(c=>c.id==='wizard').tables.find(t=>t.slots).rows;
 const rows=(max,levels=20)=>Array.from({length:levels},()=>Array.from({length:9},(_,i)=>i<max?2:0));
 const fixtures={
  wizard:{id:'wizard',name:'Wizard',caster:'full',spellcastingAbility:'int',tables:[{slots:true,rows:rows(3)}],cantrips:Array(20).fill(3),prepared:Array(20).fill(4)},
