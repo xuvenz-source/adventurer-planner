@@ -55,6 +55,8 @@ a[data-ref-type]{cursor:help}a[data-ref-type]:hover{text-decoration:underline}
 <script>
 (function(){try{document.documentElement.dataset.theme=localStorage.getItem('adventurer-planner-theme')==='light'?'light':'dark'}catch(e){document.documentElement.dataset.theme='dark'}})();
 </script>
+
+<style>.reference-inline-term{color:var(--reference-link-color,#83b8e5);font-weight:500} @media (prefers-color-scheme:light){.reference-inline-term{color:var(--reference-link-color,#28618e)}} .reference-description .reference-inline-term{ text-decoration:none }</style>
 </head>
 <body>
 <div id="app">
@@ -818,7 +820,8 @@ function cleanEntryText(value){
    if(tag==='recharge')return 'Recharge '+(first||'6');
    if(tag==='scaledice'||tag==='scaledamage')return first;
    if(tag==='quickref')return parts[2]||first;
-   if(tag==='filter')return first;
+   if(tag==='filter')return '§§REF§§'+first+'§§/REF§§';
+   if(['variantrule','spell','condition','item','action','skill','sense','status','creature','hazard','race','feat','itemProperty','itemMastery','optfeature','book','table'].includes(tag))return '§§REF§§'+(parts[2]||first)+'§§/REF§§';
    if(tag==='b'||tag==='i')return (tag==='b'?'§§B§§':'§§I§§')+first+(tag==='b'?'§§/B§§':'§§/I§§');
    if(tag==='u'||tag==='s'||tag==='note')return first;
    return parts[2]||first;
@@ -864,7 +867,7 @@ function flattenEntry(node,depth=0,seen=new Set()){
 function richReferenceText(text){
  let safe=esc(String(text||''));
  // Formatting markers originate only from supported reference markup, never arbitrary HTML.
- return safe.replace(/§§HEADING§§/g,'').replace(/§§B§§/g,'<strong>').replace(/§§\/B§§/g,'</strong>')
+ return safe.replace(/§§REF§§/g,'<span class="reference-inline-term">').replace(/§§\/REF§§/g,'</span>').replace(/§§HEADING§§/g,'').replace(/§§B§§/g,'<strong>').replace(/§§\/B§§/g,'</strong>')
   .replace(/§§I§§/g,'<em>').replace(/§§\/I§§/g,'</em>')
   .replace(/^(Ability|Utilize|Craft|Damage|Properties|Mastery|Range|Weight|Cost|Armor Class|Strength|Stealth|Prerequisite|At Higher Levels):/i,'<strong>$1:</strong>');
 }
