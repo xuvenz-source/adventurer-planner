@@ -1594,8 +1594,16 @@ async function folderHandleStore(mode,handle){
  const db=await new Promise((resolve,reject)=>{const req=indexedDB.open('AdventurerPlannerFolder',1);req.onupgradeneeded=()=>req.result.createObjectStore('handles');req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});
  try{return await new Promise((resolve,reject)=>{const tx=db.transaction('handles',mode),store=tx.objectStore('handles'),req=mode==='readwrite'?store.put(handle,'characters'):store.get('characters');tx.oncomplete=()=>resolve(req.result);tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);});}finally{db.close();}
 }
+async function folderPermissionGranted(folder,request=false){
+ return (await (request?folder.requestPermission({mode:'readwrite'}):folder.queryPermission({mode:'readwrite'})))==='granted';
+}
 async function restoreCharacterFolder(){
- try{rememberedFolder=await folderHandleStore('readonly');if(!rememberedFolder)return;if(await rememberedFolder.queryPermission({mode:'readwrite'})==='granted')await connectCharacterFolder('restore');else if(active==='library')render();}catch(e){if(active==='library')render();}
+ try{
+  rememberedFolder=await folderHandleStore('readonly');
+  if(!rememberedFolder)return;
+  if(await folderPermissionGranted(rememberedFolder))await connectCharacterFolder('restore');
+ }catch(e){folderSaveError='Remembered folder could not be restored: '+(e.message||e.name||'Unknown error');}
+ finally{if(active==='library')render();refreshStorageHealth();}
 }
 function canonicalCharacterValue(value){
  if(Array.isArray(value))return value.map(canonicalCharacterValue);
@@ -1718,7 +1726,7 @@ async function connectCharacterFolder(mode='choose'){
  try{
   const folder=mode==='choose'?await window.showDirectoryPicker({mode:'readwrite',id:'adventurer-characters'}):rememberedFolder;
   if(!folder)return;
-  if(mode==='reconnect'&&await folder.requestPermission({mode:'readwrite'})!=='granted'){notify('Folder permission not granted; browser recovery library retained.');return;}
+  if(mode!=='choose'&&!await folderPermissionGranted(folder,mode==='reconnect')){if(characterFolder===folder)characterFolder=null;folderSaveError='';notify('Folder permission not granted; browser recovery library retained.');return;}
   if(characterAutosaveTimer){clearTimeout(characterAutosaveTimer);characterAutosaveTimer=null;queueFolderBuilds(getBuilds());}
   await folderWriteQueue;
   await withLibraryWriteLock(()=>withFolderWriteLock(async()=>{
