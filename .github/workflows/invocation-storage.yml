@@ -1,0 +1,21 @@
+name: Invocation storage regression
+on:
+  push:
+    paths:
+      - 'index.html'
+      - 'tests/invocation-storage.test.cjs'
+      - '.github/workflows/invocation-storage.yml'
+  pull_request:
+    paths:
+      - 'index.html'
+      - 'tests/invocation-storage.test.cjs'
+      - '.github/workflows/invocation-storage.yml'
+  workflow_dispatch:
+jobs:
+  invocation-storage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run dependency-free invocation storage tests
+        run: node tests/invocation-storage.test.cjs
