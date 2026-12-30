@@ -818,6 +818,7 @@ function cleanEntryText(value){
    if(tag==='recharge')return 'Recharge '+(first||'6');
    if(tag==='scaledice'||tag==='scaledamage')return first;
    if(tag==='quickref')return parts[2]||first;
+   if(tag==='filter')return first;
    if(tag==='b'||tag==='i')return (tag==='b'?'§§B§§':'§§I§§')+first+(tag==='b'?'§§/B§§':'§§/I§§');
    if(tag==='u'||tag==='s'||tag==='note')return first;
    return parts[2]||first;
@@ -1205,6 +1206,20 @@ Object.assign(BUNDLED_REFERENCE_ENTRIES, {
   "Brutal Strike now adds 2d10 damage and you can apply two distinct Brutal Strike effects each time you use it."
  ]
 });
+function featAbilityReference(entry){
+ if(!entry||entry.category==='O'||!entry.ability?.length)return '';
+ const alternatives=entry.ability.map(rule=>{
+  const max=rule.max||20,choice=rule.choose;
+  if(choice){
+   const names=choice.from.map(a=>AL[a]||a);
+   const amount=choice.amount||1,count=choice.count||1;
+   const options=names.length===6?'any ability score':names.length===1?names[0]:names.slice(0,-1).join(', ')+(names.length>2?', or ':' or ')+names.at(-1);
+   return 'Increase '+(count>1?count+' different ability scores of your choice':options)+' by '+amount+', to a maximum of '+max+'.';
+  }
+  return Object.entries(rule).filter(([a])=>A.includes(a)).map(([a,n])=>'Increase your '+AL[a]+' by '+n+', to a maximum of '+max+'.').join(' ');
+ }).filter(Boolean);
+ return alternatives.length?'§§HEADING§§Ability Score Increase\n\n'+alternatives.join(' Alternatively, '):'';
+}
 function referencePreview(type,name,page){
  name=canonicalReferenceName(type,name);
  if(type==='feature'&&name.includes('|')){
@@ -1263,7 +1278,11 @@ function referencePreview(type,name,page){
  // A short functional paraphrase of the Misty Step entry provided in the user's screenshot.
  const sample=type==='spell'&&name==='Misty Step'?'Teleport up to 30 feet to a visible, unoccupied space.':'';
  const itemStats=(type==='item'||type==='tool')?(EQUIPMENT_REFERENCE_STATS[name.toLowerCase()]||[]).filter(x=>!entry||!(/^(Cost|Weight):/.test(x))):[];
- const description=[itemStats.join('\n'),imported||sample].filter(Boolean).join('\n\n');
+ const abilityText=type==='feat'&&!/Ability Score Increase/i.test(imported||'')?featAbilityReference(entry):'';
+ const body=imported||sample;
+ const headingAt=body.indexOf('§§HEADING§§');
+ const withAbility=abilityText?(headingAt>=0?body.slice(0,headingAt).trim()+'\n\n'+abilityText+'\n\n'+body.slice(headingAt):[body,abilityText].filter(Boolean).join('\n\n')):body;
+ const description=[itemStats.join('\n'),withAbility].filter(Boolean).join('\n\n');
  return '<div class="reference-title"><strong>'+esc(title(name))+'</strong><span>PHB’24'+(page||entry?.page?' · p. '+esc(page||entry.page):'')+'</span></div>'+metadata+(description?'<div class="reference-description">'+referenceDescriptionHtml(description)+'</div>':'')+(extra?'<div class="reference-extra">'+extra+'</div>':'')+'<div class="reference-footer">'+(bundled?'Bundled 2024 reference · ':imported?'Imported reference · ':'')+'Open the link for the original entry.</div>';
 }
 let referenceCloseTimer=null;
