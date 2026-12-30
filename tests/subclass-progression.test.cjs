@@ -40,4 +40,28 @@ assert.ok(assassin.includes("Assassin's Tools"),"Assassin must grant Assassin's 
 const shadow=realAt(findSub('monk','Warrior of Shadow'),3);
 assert.ok(shadow.includes('Shadow Arts'),'Warrior of Shadow must grant Shadow Arts at level 3');
 assert.equal(new Set(assassin).size,assassin.length,'Assassin feature names must be unique');
+// Bulk audit: all bundled 2024 subclasses, not just known regressions.
+let audited=0,missingLevel3=[],invalidLevels=[],duplicateFeatures=[],missingReferences=[];
+for(const cls of data.classes){
+ assert.ok(cls.id&&cls.name,'Class metadata must have id and name');
+ for(const sub of cls.subclasses||[]){
+  audited++;
+  const features=Array.from({length:18},(_,i)=>({level:i+3,names:realAt(sub,i+3)}));
+  if(!features[0].names.length)missingLevel3.push(cls.name+' / '+sub.name);
+  for(const {level,names} of features){
+   if(new Set(names).size!==names.length)duplicateFeatures.push(cls.name+' / '+sub.name+' @ '+level);
+  }
+  for(const feature of sub.features||[]){
+   if(!Number.isInteger(feature.level)||feature.level<3||feature.level>20)invalidLevels.push(cls.name+' / '+sub.name+' / '+feature.name);
+  }
+  const key='feature:'+sub.name.toLowerCase();
+  if(!Object.hasOwn(refs,key))missingReferences.push(cls.name+' / '+sub.name);
+ }
+}
+assert.ok(audited>=40,'Expected comprehensive 2024 PHB subclass coverage; found '+audited);
+assert.deepEqual(missingLevel3,[],'Subclasses missing level 3 features');
+assert.deepEqual(invalidLevels,[],'Subclass features outside levels 3-20');
+assert.deepEqual(duplicateFeatures,[],'Duplicate subclass features');
+assert.deepEqual(missingReferences,[],'Missing bundled subclass reference entries');
+console.log('Audited '+audited+' subclasses across '+data.classes.length+' classes');
 console.log('PASS: subclass feature reference and progression checks');
