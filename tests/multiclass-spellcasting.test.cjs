@@ -1,0 +1,28 @@
+// Dependency-free multiclass spell slot calculation regression tests.
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const vm=require('node:vm');
+const path=require('node:path');
+const html=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
+const begin=html.indexOf('function castingSources()'),end=html.indexOf('\nfunction speciesSpellProfile()',begin);
+assert.ok(begin>=0&&end>begin,'Missing casting source/slot calculation functions');
+const script=html.slice(begin,end);
+const start=html.indexOf('const SLOTS=');
+assert.ok(start>=0,'Missing multiclass spell slot table');
+const stop=html.indexOf(';',start);
+const slots=vm.runInNewContext(html.slice(start,stop)+';SLOTS');
+const rows=(max,levels=20)=>Array.from({length:levels},()=>Array.from({length:9},(_,i)=>i<max?2:0));
+const fixtures={
+ wizard:{id:'wizard',name:'Wizard',caster:'full',spellcastingAbility:'int',tables:[{slots:true,rows:rows(3)}],cantrips:Array(20).fill(3),prepared:Array(20).fill(4)},
+ cleric:{id:'cleric',name:'Cleric',caster:'full',spellcastingAbility:'wis',tables:[{slots:true,rows:rows(3)}]},
+ paladin:{id:'paladin',name:'Paladin',caster:'1/2',spellcastingAbility:'cha',tables:[{slots:true,rows:rows(2)}]},
+ fighter:{id:'fighter',name:'Fighter',tables:[]},
+ warlock:{id:'warlock',name:'Warlock',caster:'pact',spellcastingAbility:'cha',tables:[{rows:Array.from({length:20},()=>[0,0,0,2,2])}]}
+};
+function run(levels){const context=vm.createContext({levelCount:()=>levels,cl:id=>fixtures[id],subOf:()=>null,SLOTS:slots});vm.runInContext(script,context);return {sources:Array.from(context.castingSources()),totals:context.slotTotals()};}
+let one=run({wizard:3});assert.equal(one.sources.length,1);assert.equal(one.totals.lvl,3);assert.equal(one.totals.slots.length,9);
+let multi=run({wizard:3,cleric:2});assert.equal(multi.totals.lvl,5);assert.deepEqual(Array.from(multi.totals.slots),Array.from(slots[4]));
+let half=run({wizard:3,paladin:3});assert.equal(half.totals.lvl,5,'Half caster rounds up for multiclass slots under 2024 rules');
+let pact=run({wizard:3,warlock:2});assert.equal(pact.totals.lvl,3,'Pact Magic does not add to regular multiclass caster level');assert.equal(pact.totals.pact.count,2);assert.equal(pact.totals.pact.level,2);
+let martial=run({fighter:4});assert.equal(martial.sources.length,0);assert.equal(martial.totals.lvl,0);
+console.log('PASS: single, multiclass, half-caster, pact and noncaster slot calculations');
