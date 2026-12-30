@@ -479,7 +479,7 @@ function derived(){const score=abilityTotals(), m=Object.fromEntries(A.map(a=>[a
 function castingSources(){let sources=[];for(const [id,l] of Object.entries(levelCount())){let c=cl(id),s=subOf(id,l),cast=c.caster?c:s?.caster?s:null;if(!cast)continue;let caster=cast.caster, tables=cast.tables||[], row=tables.find(t=>t.slots)?.rows?.[l-1]||[];let pact=caster==='pact'?c.tables[0].rows[l-1]:null, max=pact?pact[4]:row.reduce((n,v,i)=>v>0?i+1:n,0);
  sources.push({id,name:c.name+(cast===s?' · '+s.name:''),c,s,level:l,caster,ability:cast.spellcastingAbility,cantrips:cast.cantrips?.[l-1]||0,prepared:cast.prepared?.[l-1]||0,max,pact:pact?{count:pact[3],level:pact[4]}:null,slots:row});
  }return sources;}
-function slotTotals(){const cast=castingSources(), regular=cast.filter(x=>x.caster!=='pact');let lvl=0;for(const x of regular)lvl+=x.caster==='full'?x.level:x.caster==='artificer'?Math.ceil(x.level/2):x.caster==='1/3'?Math.floor(x.level/3):Math.floor(x.level/2);
+function slotTotals(){const cast=castingSources(), regular=cast.filter(x=>x.caster!=='pact');let lvl=0;for(const x of regular)lvl+=x.caster==='full'?x.level:x.caster==='artificer'?Math.ceil(x.level/2):x.caster==='1/3'?Math.floor(x.level/3):Math.ceil(x.level/2);
  const slots=regular.length===1?regular[0].slots:(SLOTS[Math.min(lvl,20)-1]||[]);return {lvl,slots,pact:cast.find(x=>x.pact)?.pact};}
 function speciesSpellProfile(){
  const r=species();if(!r?.additionalSpells?.length)return null;
