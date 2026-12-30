@@ -12,7 +12,7 @@ function extract(name){
  return source.slice(start,end);
 }
 const ctx=vm.createContext({state:{invocationLevels:[]},normalizeInvocationLevels:null});
-for(const name of ['normalizeInvocationLevels','editInvocationLevels','lessonFeatSlots','pruneLessonFeatChoices','removeInvocationChoice'])vm.runInContext(extract(name),ctx);
+for(const name of ['repeatableCantripInvocation','normalizeInvocationLevels','editInvocationLevels','lessonFeatSlots','pruneLessonFeatChoices','removeInvocationChoice'])vm.runInContext(extract(name),ctx);
 const norm=(levels,names)=>Array.from(ctx.normalizeInvocationLevels(levels,names));
 const edit=(levels,names,index,adding)=>Array.from(ctx.editInvocationLevels(levels,names,index,adding));
 const names=['Lessons of the First Ones','Agonizing Blast','Lessons of the First Ones'];
