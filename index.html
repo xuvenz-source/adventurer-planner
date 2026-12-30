@@ -924,6 +924,271 @@ for(const key of Object.keys(BUNDLED_REFERENCE_ENTRIES)){
   delete BUNDLED_REFERENCE_ENTRIES[key];
  }
 }
+// QA: contextual summaries for remaining duplicated class and subclass feature names.
+// Explicit owner-level keys also prevent Fighter-only ASI recommendations from leaking into other classes.
+Object.assign(BUNDLED_REFERENCE_ENTRIES, {
+ "feature:paladin:1:weapon mastery": [
+  "Select two weapon types with which you are proficient. You can use their mastery properties, and may revise both choices after a Long Rest."
+ ],
+ "feature:ranger:1:weapon mastery": [
+  "Select two weapon types with which you are proficient. You can use their mastery properties, and may revise both choices after a Long Rest."
+ ],
+ "feature:rogue:1:weapon mastery": [
+  "Select two weapon types with which you are proficient. You can use their mastery properties, and may revise both choices after a Long Rest."
+ ],
+ "feature:fighter:1:weapon mastery": [
+  "Select three Simple or Martial weapon types whose mastery properties you can use. After a Long Rest you may replace one choice. Your maximum increases to four at Fighter level 4, five at level 10 and six at level 16."
+ ],
+ "feature:barbarian:1:weapon mastery": [
+  "Select two Simple or Martial melee weapon types whose mastery properties you can use. After a Long Rest you may replace one choice. Your maximum increases to three at Barbarian level 4 and four at level 10."
+ ],
+ "feature:fighter:1:fighting style": [
+  "Choose a Fighting Style feat. Each time you gain a Fighter level, you may exchange it for another Fighting Style feat."
+ ],
+ "feature:paladin:2:fighting style": [
+  "Choose a Fighting Style feat or Blessed Warrior. Blessed Warrior provides two Cleric cantrips that count as Paladin spells and use Charisma; you may exchange one for another Cleric cantrip at each Paladin level gained."
+ ],
+ "feature:ranger:2:fighting style": [
+  "Choose a Fighting Style feat or Druidic Warrior. Druidic Warrior provides two Druid cantrips that count as Ranger spells and use Wisdom; you may exchange one for another Druid cantrip at each Ranger level gained."
+ ],
+ "feature:barbarian:4:ability score improvement": [
+  "Choose the Ability Score Improvement feat or another feat whose prerequisites you meet."
+ ],
+ "feature:barbarian:8:ability score improvement": [
+  "Choose the Ability Score Improvement feat or another feat whose prerequisites you meet."
+ ],
+ "feature:barbarian:12:ability score improvement": [
+  "Choose the Ability Score Improvement feat or another feat whose prerequisites you meet."
+ ],
+ "feature:barbarian:16:ability score improvement": [
+  "Choose the Ability Score Improvement feat or another feat whose prerequisites you meet."
+ ],
+ "feature:barbarian:19:epic boon": [
+  "Choose an Epic Boon feat or another feat whose prerequisites you meet."
+ ],
+ "feature:bard:4:ability score improvement": [
+  "Choose the Ability Score Improvement feat or another feat whose prerequisites you meet."
+ ],
+ "feature:bard:8:ability score improvement": [
+  "Choose the Ability Score Improvement feat or another feat whose prerequisites you meet."
+ ],
+ "feature:bard:12:ability score improvement": [
+  "Choose the Ability Score Improvement feat or another feat whose prerequisites you meet."
+ ],
+ "feature:bard:16:ability score improvement": [
+  "Choose the Ability Score Improvement feat or another feat whose prerequisites you meet."
+ ],
+ "feature:bard:19:epic boon": [
+  "Choose an Epic Boon feat or another feat whose prerequisites you meet."
+ ],
+ "feature:cleric:4:ability score improvement": [
+  "Choose the Ability Score Improvement feat or another feat whose prerequisites you meet."
+ ],
+ "feature:cleric:8:ability score improvement": [
+  "Choose the Ability Score Improvement feat or another feat whose prerequisites you meet."
+ ],
+ "feature:cleric:12:ability score improvement": [
+  "Choose the Ability Score Improvement feat or another feat whose prerequisites you meet."
+ ],
+ "feature:cleric:16:ability score improvement": [
+  "Choose the Ability Score Improvement feat or another feat whose prerequisites you meet."
+ ],
+ "feature:cleric:19:epic boon": [
+  "Choose an Epic Boon feat or another feat whose prerequisites you meet."
+ ],
+ "feature:druid:4:ability score improvement": [
+  "Choose the Ability Score Improvement feat or another feat whose prerequisites you meet."
+ ],
+ "feature:druid:8:ability score improvement": [
+  "Choose the Ability Score Improvement feat or another feat whose prerequisites you meet."
+ ],
+ "feature:druid:12:ability score improvement": [
+  "Choose the Ability Score Improvement feat or another feat whose prerequisites you meet."
+ ],
+ "feature:druid:16:ability score improvement": [
+  "Choose the Ability Score Improvement feat or another feat whose prerequisites you meet."
+ ],
+ "feature:druid:19:epic boon": [
+  "Choose an Epic Boon feat or another feat whose prerequisites you meet."
+ ],
+ "feature:fighter:4:ability score improvement": [
+  "Choose the Ability Score Improvement feat or another feat whose prerequisites you meet."
+ ],
+ "feature:fighter:6:ability score improvement": [
+  "Choose the Ability Score Improvement feat or another feat whose prerequisites you meet."
+ ],
+ "feature:fighter:8:ability score improvement": [
+  "Choose the Ability Score Improvement feat or another feat whose prerequisites you meet."
+ ],
+ "feature:fighter:12:ability score improvement": [
+  "Choose the Ability Score Improvement feat or another feat whose prerequisites you meet."
+ ],
+ "feature:fighter:14:ability score improvement": [
+  "Choose the Ability Score Improvement feat or another feat whose prerequisites you meet."
+ ],
+ "feature:fighter:16:ability score improvement": [
+  "Choose the Ability Score Improvement feat or another feat whose prerequisites you meet."
+ ],
+ "feature:fighter:19:epic boon": [
+  "Choose an Epic Boon feat or another feat whose prerequisites you meet."
+ ],
+ "feature:monk:4:ability score improvement": [
+  "Choose the Ability Score Improvement feat or another feat whose prerequisites you meet."
+ ],
+ "feature:monk:8:ability score improvement": [
+  "Choose the Ability Score Improvement feat or another feat whose prerequisites you meet."
+ ],
+ "feature:monk:12:ability score improvement": [
+  "Choose the Ability Score Improvement feat or another feat whose prerequisites you meet."
+ ],
+ "feature:monk:16:ability score improvement": [
+  "Choose the Ability Score Improvement feat or another feat whose prerequisites you meet."
+ ],
+ "feature:monk:19:epic boon": [
+  "Choose an Epic Boon feat or another feat whose prerequisites you meet."
+ ],
+ "feature:paladin:4:ability score improvement": [
+  "Choose the Ability Score Improvement feat or another feat whose prerequisites you meet."
+ ],
+ "feature:paladin:8:ability score improvement": [
+  "Choose the Ability Score Improvement feat or another feat whose prerequisites you meet."
+ ],
+ "feature:paladin:12:ability score improvement": [
+  "Choose the Ability Score Improvement feat or another feat whose prerequisites you meet."
+ ],
+ "feature:paladin:16:ability score improvement": [
+  "Choose the Ability Score Improvement feat or another feat whose prerequisites you meet."
+ ],
+ "feature:paladin:19:epic boon": [
+  "Choose an Epic Boon feat or another feat whose prerequisites you meet."
+ ],
+ "feature:ranger:4:ability score improvement": [
+  "Choose the Ability Score Improvement feat or another feat whose prerequisites you meet."
+ ],
+ "feature:ranger:8:ability score improvement": [
+  "Choose the Ability Score Improvement feat or another feat whose prerequisites you meet."
+ ],
+ "feature:ranger:12:ability score improvement": [
+  "Choose the Ability Score Improvement feat or another feat whose prerequisites you meet."
+ ],
+ "feature:ranger:16:ability score improvement": [
+  "Choose the Ability Score Improvement feat or another feat whose prerequisites you meet."
+ ],
+ "feature:ranger:19:epic boon": [
+  "Choose an Epic Boon feat or another feat whose prerequisites you meet."
+ ],
+ "feature:rogue:4:ability score improvement": [
+  "Choose the Ability Score Improvement feat or another feat whose prerequisites you meet."
+ ],
+ "feature:rogue:8:ability score improvement": [
+  "Choose the Ability Score Improvement feat or another feat whose prerequisites you meet."
+ ],
+ "feature:rogue:10:ability score improvement": [
+  "Choose the Ability Score Improvement feat or another feat whose prerequisites you meet."
+ ],
+ "feature:rogue:12:ability score improvement": [
+  "Choose the Ability Score Improvement feat or another feat whose prerequisites you meet."
+ ],
+ "feature:rogue:16:ability score improvement": [
+  "Choose the Ability Score Improvement feat or another feat whose prerequisites you meet."
+ ],
+ "feature:rogue:19:epic boon": [
+  "Choose an Epic Boon feat or another feat whose prerequisites you meet."
+ ],
+ "feature:sorcerer:4:ability score improvement": [
+  "Choose the Ability Score Improvement feat or another feat whose prerequisites you meet."
+ ],
+ "feature:sorcerer:8:ability score improvement": [
+  "Choose the Ability Score Improvement feat or another feat whose prerequisites you meet."
+ ],
+ "feature:sorcerer:12:ability score improvement": [
+  "Choose the Ability Score Improvement feat or another feat whose prerequisites you meet."
+ ],
+ "feature:sorcerer:16:ability score improvement": [
+  "Choose the Ability Score Improvement feat or another feat whose prerequisites you meet."
+ ],
+ "feature:sorcerer:19:epic boon": [
+  "Choose an Epic Boon feat or another feat whose prerequisites you meet."
+ ],
+ "feature:warlock:4:ability score improvement": [
+  "Choose the Ability Score Improvement feat or another feat whose prerequisites you meet."
+ ],
+ "feature:warlock:8:ability score improvement": [
+  "Choose the Ability Score Improvement feat or another feat whose prerequisites you meet."
+ ],
+ "feature:warlock:12:ability score improvement": [
+  "Choose the Ability Score Improvement feat or another feat whose prerequisites you meet."
+ ],
+ "feature:warlock:16:ability score improvement": [
+  "Choose the Ability Score Improvement feat or another feat whose prerequisites you meet."
+ ],
+ "feature:warlock:19:epic boon": [
+  "Choose an Epic Boon feat or another feat whose prerequisites you meet."
+ ],
+ "feature:wizard:4:ability score improvement": [
+  "Choose the Ability Score Improvement feat or another feat whose prerequisites you meet."
+ ],
+ "feature:wizard:8:ability score improvement": [
+  "Choose the Ability Score Improvement feat or another feat whose prerequisites you meet."
+ ],
+ "feature:wizard:12:ability score improvement": [
+  "Choose the Ability Score Improvement feat or another feat whose prerequisites you meet."
+ ],
+ "feature:wizard:16:ability score improvement": [
+  "Choose the Ability Score Improvement feat or another feat whose prerequisites you meet."
+ ],
+ "feature:wizard:19:epic boon": [
+  "Choose an Epic Boon feat or another feat whose prerequisites you meet."
+ ],
+ "feature:barbarian:5:extra attack": [
+  "Taking the Attack action during your turn allows two attacks rather than one."
+ ],
+ "feature:fighter:5:extra attack": [
+  "Taking the Attack action during your turn allows two attacks rather than one."
+ ],
+ "feature:monk:5:extra attack": [
+  "Taking the Attack action during your turn allows two attacks rather than one."
+ ],
+ "feature:paladin:5:extra attack": [
+  "Taking the Attack action during your turn allows two attacks rather than one."
+ ],
+ "feature:ranger:5:extra attack": [
+  "Taking the Attack action during your turn allows two attacks rather than one."
+ ],
+ "feature:college of valor:6:extra attack": [
+  "Taking the Attack action during your turn allows two attacks rather than one. You may substitute one attack with a cantrip whose casting time is one action."
+ ],
+ "feature:monk:7:evasion": [
+  "Against effects that normally deal half damage on a successful Dexterity saving throw, a success instead deals no damage to you and a failure deals half. This protection does not work while you are Incapacitated."
+ ],
+ "feature:rogue:7:evasion": [
+  "Against effects that normally deal half damage on a successful Dexterity saving throw, a success instead deals no damage to you and a failure deals half. This protection does not work while you are Incapacitated."
+ ],
+ "feature:eldritch knight:3:spellcasting": [
+  "Use Intelligence for Wizard spells. Begin with two Wizard cantrips and three level-1 Wizard spells prepared, with additional choices and slots determined by your Fighter-level subclass table. Gain a third cantrip at Fighter level 10. At each Fighter level gained, you may swap one cantrip and one prepared spell for eligible Wizard spells. Expended slots return after a Long Rest; an Arcane Focus is permitted."
+ ],
+ "feature:arcane trickster:3:spellcasting": [
+  "Use Intelligence for Wizard spells. Begin with Mage Hand, two more Wizard cantrips and three prepared level-1 Wizard spells. Gain another cantrip at Rogue level 10. At each Rogue level gained, you may swap one cantrip other than Mage Hand and one prepared spell for eligible Wizard spells. Your subclass table determines slots and prepared-spell progression. Expended slots return after a Long Rest; an Arcane Focus is permitted."
+ ],
+ "feature:psi warrior:3:psionic power": [
+  "Start with four d6 Psionic Energy Dice, which increase with Fighter progression. They fuel Protective Field, Psionic Strike and Telekinetic Movement. Recover one expended die on a Short Rest or the whole pool on a Long Rest. These dice are separate from any other subclass's psionic dice."
+ ],
+ "feature:soulknife:3:psionic power": [
+  "Start with four d6 Psionic Energy Dice, which increase with Rogue progression. Psi-Bolstered Knack can rescue a failed proficient skill or tool check, spending a die only if the check succeeds. Psychic Whispers establishes telepathy with up to your proficiency bonus in creatures within its rules; the first use after a Long Rest costs no die. Recover one expended die on a Short Rest or all on a Long Rest. These dice are separate from any other subclass's psionic dice."
+ ],
+ "feature:rogue:1:expertise": [
+  "Select two skill proficiencies. Double the proficiency bonus for checks using the selected skills."
+ ],
+ "feature:rogue:6:expertise": [
+  "Select two further skill proficiencies. Double the proficiency bonus for checks using the selected skills."
+ ],
+ "feature:barbarian:13:improved brutal strike": [
+  "Add Staggering Blow (disadvantage on the target's next saving throw and no opportunity attacks until your next turn begins) and Sundering Blow (the next attack roll by another creature against that target gets +5 before your next turn begins; this bonus cannot stack)."
+ ],
+ "feature:barbarian:17:improved brutal strike": [
+  "Brutal Strike now adds 2d10 damage and you can apply two distinct Brutal Strike effects each time you use it."
+ ]
+});
 function referencePreview(type,name,page){
  name=canonicalReferenceName(type,name);
  if(type==='feature'&&name.includes('|')){
