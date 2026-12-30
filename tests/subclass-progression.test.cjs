@@ -36,7 +36,7 @@ const findSub=(classId,name)=>{const c=data.classes.find(c=>c.id===classId);asse
 const realAt=(sub,level)=>Array.from(real.subclassFeaturesAtLevel(sub,level),f=>f.name);
 const assassin=realAt(findSub('rogue','Assassin'),3);
 assert.ok(assassin.includes('Assassinate'),'Assassin must grant Assassinate at level 3');
-assert.ok(assassin.includes('Assassin’s Tools'),'Assassin must grant Assassin’s Tools at level 3');
+assert.ok(assassin.includes("Assassin's Tools"),'Assassin must grant Assassin's Tools at level 3');
 const shadow=realAt(findSub('monk','Warrior of Shadow'),3);
 assert.ok(shadow.includes('Shadow Arts'),'Warrior of Shadow must grant Shadow Arts at level 3');
 assert.equal(new Set(assassin).size,assassin.length,'Assassin feature names must be unique');
