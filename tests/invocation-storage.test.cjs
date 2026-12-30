@@ -12,7 +12,7 @@ function extract(name){
  return source.slice(start,end);
 }
 const ctx=vm.createContext({state:{invocationLevels:[]},normalizeInvocationLevels:null});
-for(const name of ['normalizeInvocationLevels','editInvocationLevels','lessonFeatSlots','pruneLessonFeatChoices'])vm.runInContext(extract(name),ctx);
+for(const name of ['normalizeInvocationLevels','editInvocationLevels','lessonFeatSlots','pruneLessonFeatChoices','removeInvocationChoice'])vm.runInContext(extract(name),ctx);
 const norm=(levels,names)=>Array.from(ctx.normalizeInvocationLevels(levels,names));
 const edit=(levels,names,index,adding)=>Array.from(ctx.editInvocationLevels(levels,names,index,adding));
 const names=['Lessons of the First Ones','Agonizing Blast','Lessons of the First Ones'];
@@ -38,4 +38,16 @@ assert.equal(ctx.state.feats['invocation:lesson:0'].name,'Alert','Keep surviving
 assert.equal(ctx.state.feats['invocation:lesson:1'],undefined,'Remove orphaned feat');
 assert.equal(ctx.state.magicInitiate['invocation:lesson:1'],undefined,'Remove orphaned Magic Initiate choices');
 assert.equal(ctx.state.skilledChoices['invocation:lesson:1'],undefined,'Remove orphaned Skilled choices');
+ctx.state.invocationLevels=[2,3,5];ctx.state.feats={'invocation:lesson:0':{name:'Alert'},'invocation:lesson:1':{name:'Lucky'}};
+ctx.state.magicInitiate={};ctx.state.skilledChoices={};ctx.state.invocationCantrips={};
+const removed=['Lessons of the First Ones','Agonizing Blast','Lessons of the First Ones'];
+ctx.removeInvocationChoice(0,removed);
+assert.deepEqual(Array.from(removed),['Agonizing Blast','Lessons of the First Ones'],'Remove first repeated lesson');
+assert.deepEqual(Array.from(ctx.state.invocationLevels),[3,5],'Shift acquisition levels');
+assert.equal(ctx.state.feats['invocation:lesson:0'].name,'Lucky','Shift remaining lesson feat');
+assert.equal(ctx.state.feats['invocation:lesson:1'],undefined,'Prune removed lesson feat');
+ctx.state.invocationLevels=[2,3,5];ctx.state.invocationCantrips={'Agonizing Blast':['Fire Bolt','Ray of Frost']};
+const cantrips=['Agonizing Blast','Lessons of the First Ones','Agonizing Blast'];
+ctx.removeInvocationChoice(0,cantrips);
+assert.deepEqual(Array.from(ctx.state.invocationCantrips['Agonizing Blast']),['Ray of Frost'],'Keep correct repeatable cantrip assignment');
 console.log('PASS: invocation storage and progression regression assertions');
