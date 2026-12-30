@@ -1729,14 +1729,17 @@ async function connectCharacterFolder(mode='choose'){
   if(mode!=='choose'&&!await folderPermissionGranted(folder,mode==='reconnect')){if(characterFolder===folder)characterFolder=null;folderSaveError='Folder permission required — browser recovery only';notify('Folder permission not granted; browser recovery library retained.');return;}
   if(characterAutosaveTimer){clearTimeout(characterAutosaveTimer);characterAutosaveTimer=null;queueFolderBuilds(getBuilds());}
   await folderWriteQueue;
-  await withLibraryWriteLock(()=>withFolderWriteLock(async()=>{
+  const librarySnapshot=localStorage.getItem(LIBRARY);
   const builds=getBuilds(),merged=new Map();
+  const diskSnapshot=new Map();
   const sameFolder=rememberedFolder?await folder.isSameEntry(rememberedFolder):false;
   const synced=sameFolder?folderSyncRecord():{};
   const diskIds=new Set();
   for await(const [name,handle] of folder.entries()){
    if(handle.kind!=='file'||!name.startsWith('character-')||!name.endsWith('.json'))continue;
-   const b=JSON.parse(await (await handle.getFile()).text());
+   const raw=await (await handle.getFile()).text();
+   diskSnapshot.set(name,raw);
+   const b=JSON.parse(raw);
    if(b.format!=='AdventurerPlannerLibraryEntry2024'||typeof b.id!=='string'||!b.state||typeof b.state!=='object'||!matchesCharacterFilename(name,b.id))throw Error('Invalid character file: '+name);
    diskIds.add(b.id);
    const existing=merged.get(b.id);
@@ -1769,6 +1772,13 @@ async function connectCharacterFolder(mode='choose'){
    }else return;
   }else for(const b of recovery)merged.set(b.id,b);
   const all=[...merged.values()];
+  await withLibraryWriteLock(()=>withFolderWriteLock(async()=>{
+  if(localStorage.getItem(LIBRARY)!==librarySnapshot)throw Error('Character library changed while reconnecting. Retry to review the latest versions.');
+  const currentDisk=new Map();
+  for await(const [name,handle] of folder.entries()){
+   if(handle.kind==='file'&&name.startsWith('character-')&&name.endsWith('.json'))currentDisk.set(name,await (await handle.getFile()).text());
+  }
+  if(currentDisk.size!==diskSnapshot.size||[...diskSnapshot].some(([name,raw])=>currentDisk.get(name)!==raw))throw Error('Character folder changed while reconnecting. Retry to review the latest versions.');
   const openBefore=builds.find(b=>b.id===state.buildId);
   const openAfter=all.find(b=>b.id===state.buildId);
   await writeFolderBuilds(folder,all,{reconnecting:true});
