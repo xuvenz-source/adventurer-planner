@@ -293,7 +293,21 @@ function abilityTotals(max=20){let scores={...state.scores};for(const a of A)if(
  }return scores;}
 function classSkillRule(){let c=cl(state.plan[0]),r=c?.skills?.[0];return r?.choose?{count:r.choose.count||1,from:r.choose.from}:r?.any?{count:r.any,from:Object.keys(SKILLS)}:{count:0,from:[]};}
 function bgSkills(){return Object.keys(background()?.skills?.[0]||{}).filter(x=>x in SKILLS);}
-function profSkills(){if(hasFeat('Boon of Skill'))return Object.keys(SKILLS);const rule=classSkillRule();return uniq([...bgSkills(),...state.classSkills.filter(s=>rule.from.includes(s)),...state.extraSkills]);}
+const CONDITIONAL_FEAT_SKILLS={'Observant':['insight','investigation','perception'],'Keen Mind':['arcana','history','investigation','nature','religion']};
+function baseProfSkills(){const rule=classSkillRule();return uniq([...bgSkills(),...state.classSkills.filter(s=>rule.from.includes(s)),...state.extraSkills]);}
+function conditionalFeatSkills(){
+ const proficient=new Set(baseProfSkills()),expert=new Set(),grants=[];
+ for(const {slot,entry,feat} of selectedFeats()){
+  if(feat.name==='Boon of Skill'){Object.keys(SKILLS).forEach(x=>proficient.add(x));continue;}
+  const allowed=CONDITIONAL_FEAT_SKILLS[feat.name],skill=entry.skill;
+  if(!allowed?.includes(skill))continue;
+  const kind=proficient.has(skill)?'expertise':'proficiency';
+  if(kind==='expertise')expert.add(skill);else proficient.add(skill);
+  grants.push({key:slot.key,skill,kind});
+ }
+ return {proficient:[...proficient],expert:[...expert],grants};
+}
+function profSkills(){return conditionalFeatSkills().proficient;}
 
 const SCHOLAR_SKILLS=['arcana','history','investigation','medicine','nature','religion'];
 function expertiseSources(){
@@ -311,18 +325,20 @@ function expertiseSources(){
 }
 function expertiseAllocation(picks=state.expertise){
  const sources=expertiseSources().map(x=>({...x,assigned:[]}));
- const proficient=new Set(profSkills()),valid=uniq(picks).filter(x=>proficient.has(x));
+ const fixed=conditionalFeatSkills().expert;
+ const proficient=new Set(profSkills()),valid=uniq(picks).filter(x=>proficient.has(x)&&!fixed.includes(x));
  const remaining=[...valid];
  for(const source of [...sources].sort((a,b)=>Number(!a.eligible)-Number(!b.eligible))){
   for(let i=0;i<remaining.length&&source.assigned.length<source.count;){
    if(!source.eligible||source.eligible.includes(remaining[i]))source.assigned.push(...remaining.splice(i,1));else i++;
   }
  }
- const applied=sources.flatMap(x=>x.assigned),total=sources.reduce((n,x)=>n+x.count,0);
+ for(const g of conditionalFeatSkills().grants.filter(x=>x.kind==='expertise'))if(!sources.some(x=>x.assigned.includes(g.skill)))sources.push({label:'Feat — '+title(g.skill),count:1,assigned:[g.skill]});
+ const applied=uniq(sources.flatMap(x=>x.assigned)),total=sources.reduce((n,x)=>n+x.count,0);
  return {sources,applied,total,used:applied.length,remaining:total-applied.length,invalid:uniq(picks).filter(x=>!applied.includes(x))};
 }
 function canAssignExpertise(skill,allocation=expertiseAllocation()){
- if(!profSkills().includes(skill)||state.expertise.includes(skill))return false;
+ if(!profSkills().includes(skill)||state.expertise.includes(skill)||conditionalFeatSkills().expert.includes(skill))return false;
  const next=expertiseAllocation([...state.expertise,skill]);
  return next.applied.includes(skill)&&allocation.applied.every(x=>next.applied.includes(x));
 }
@@ -422,7 +438,7 @@ function featPrerequisiteReview(feat,level){
  const good=checks.filter(x=>x.valid);
  return {valid:good.length>0,manual:good.length>0&&good.every(x=>x.manual)};
 }
-function warnings(){const w=[],counts=levelCount(),d=derived(),r=species(),bg=background();if(!state.name.trim())w.push('Name your character.');if(!r)w.push('Choose a species.');if(!bg)w.push('Choose a background.');if(state.plan.some(id=>!cl(id)))w.push('Choose a class for every planned level.');
+function warnings(){const w=[];for(const {entry,feat} of selectedFeats())if(CONDITIONAL_FEAT_SKILLS[feat.name]&&!CONDITIONAL_FEAT_SKILLS[feat.name].includes(entry.skill))w.push('Choose a skill for '+feat.name+'.');const counts=levelCount(),d=derived(),r=species(),bg=background();if(!state.name.trim())w.push('Name your character.');if(!r)w.push('Choose a species.');if(!bg)w.push('Choose a background.');if(state.plan.some(id=>!cl(id)))w.push('Choose a class for every planned level.');
  if(r?.variants.length&&!state.variant)w.push('Choose your species lineage or ancestry.');
  if(r?.size?.length>1&&!state.size)w.push('Choose a size for your species.');
  if(bg){let total=Object.values(state.bonuses).reduce((a,b)=>a+Number(b||0),0);if(total!==3||A.some(a=>state.bonuses[a]&&!bg.ability.includes(a)))w.push('Assign +3 background ability points.');}
@@ -552,6 +568,10 @@ let ab=f?.ability?.[0],extra='';
 if(f?.name==='Ability Score Improvement')extra='<div class="grid-2">'+select('Increase +1',A.map(a=>({value:a,label:a.toUpperCase()})),e.a||'','feat-a:'+s.key,'Ability')+select('Increase +1',A.map(a=>({value:a,label:a.toUpperCase()})),e.b||'','feat-b:'+s.key,'Ability')+'</div>';
 else if(ab?.choose)extra=select('Ability increase',ab.choose.from.map(a=>({value:a,label:a.toUpperCase()})),e.a||'','feat-a:'+s.key,'Choose');
 else if(ab)extra='<span class="small">'+Object.entries(ab).filter(([a])=>A.includes(a)).map(([a,v])=>a.toUpperCase()+' +'+v).join(', ')+'</span>';
+if(CONDITIONAL_FEAT_SKILLS[f?.name]){
+ const grant=conditionalFeatSkills().grants.find(g=>g.key===s.key);
+ extra+=select('Skill choice',CONDITIONAL_FEAT_SKILLS[f.name].map(x=>({value:x,label:title(x)})),e.skill||'','feat-skill:'+s.key,'Choose skill')+(grant?'<p class="small">'+esc(title(grant.kind)+' in '+title(grant.skill))+'</p>':'');
+}
 if(f&&ab?.choose){const warning=featAbilityChoiceWarning(f,e,s.i);if(warning)extra+='<p class="small" role="alert" style="margin-top:6px;color:var(--warn,#c78b56)">'+esc(warning)+'</p>';}
 return '<div class="feat-row"><div class="feat-label"><b>LVL '+s.i+'</b><span class="small">'+esc(cl(s.id).name)+' '+s.l+'</span></div><div>'+choiceBrowser('feat',s.key,featBrowserItems(D.feats.filter(x=>s.cat.includes(x.category)),s.i),e.name||'',s.label)+(f?'<div class="small" style="margin-top:5px">'+esc(prereqText(f.prerequisite))+' '+sourceLink('feat',f.name,f.page)+'</div>':'')+'</div><div>'+extra+'</div></div>';}).join(''):'<div class="empty">Add more character levels to unlock feat and Ability Score Improvement choices.</div>');
 let optGroups=optionGroups(),opts=optGroups.map(g=>{let taken=state.options[g.key]||[];return card(g.title,'<div class="row space" style="margin-bottom:10px"><span class="small">Class level '+g.level+' · Choose from 2024 options</span>'+pill(taken.length+' / '+g.limit,taken.length===g.limit?'green':'gold')+'</div><div class="compendium-cards">'+D.optional.filter(x=>x.types.includes(g.key)).map(o=>'<div class="compendium-item '+(taken.includes(o.name)?'highlight':'')+'"><div class="row space"><h3>'+referenceLink('option',o.name,o.page,o.name)+'</h3>'+btn(taken.includes(o.name)?'Remove':'+ Add','toggle-option','data-group="'+esc(g.key)+'" data-name="'+esc(o.name)+'"','tiny')+'</div><p>'+esc(prereqText(o.prerequisite)||'No listed prerequisite')+'</p>'+sourceLink('option',o.name,o.page)+'</div>').join('')+'</div><p class="small" style="margin-top:12px">Review feature-specific prerequisites in the source reference.</p>');}).join('');
@@ -1420,7 +1440,7 @@ document.addEventListener('input',e=>{if(e.target.id!=='shop-search')return;cons
 document.addEventListener('input',e=>{if(!e.target.matches('.choice-search'))return;const q=e.target.value.toLowerCase().trim();e.target.closest('.choice-panel')?.querySelectorAll('.choice-option').forEach(el=>{el.hidden=!el.dataset.search.includes(q);});});
 document.addEventListener('click',e=>{const b=e.target.closest('[data-action]');if(!b)return;if(b.tagName==='BUTTON')e.preventDefault();const {action,id,name,group,tab}=b.dataset;
 if(action==='toggle-chooser'){const panel=document.getElementById(b.dataset.target);if(panel){panel.hidden=!panel.hidden;if(!panel.hidden)panel.querySelector('input')?.focus();}return;}
-if(action==='pick-choice'){const kind=b.dataset.kind,key=b.dataset.key,name=b.dataset.name;if(kind==='background')state.background=name;else if(kind==='humanFeat')state.humanFeat=name;else if(kind==='feat')state.feats[key]={...(state.feats[key]||{}),name};updateUI();return;}
+if(action==='pick-choice'){const kind=b.dataset.kind,key=b.dataset.key,name=b.dataset.name;if(kind==='background')state.background=name;else if(kind==='humanFeat')state.humanFeat=name;else if(kind==='feat')state.feats[key]=state.feats[key]?.name===name?state.feats[key]:{name,a:'',b:'',skill:''};updateUI();return;}
 if(action==='shop-tab'){shopCategory=b.dataset.shop;updateUI();return;}
 if(action==='buy-item'){
  const item=b.dataset.item,qty=Number(b.closest('.shop-card')?.querySelector('.shop-qty')?.value);
@@ -1477,6 +1497,7 @@ else if(key==='score'){const prev=state.scores[arg],val=validInt(v,state.method=
 else if(key==='bonus')state.bonuses[arg]=validInt(v,0,2,0);
 else if(key==='skill'){state.classSkills=el.checked?uniq([...state.classSkills,arg]):state.classSkills.filter(x=>x!==arg);if(!profSkills().includes(arg))state.expertise=state.expertise.filter(x=>x!==arg);}
 else if(key==='feat'){if(v)state.feats[arg]={name:v,a:'',b:''};else delete state.feats[arg];}
+else if(key==='feat-skill'){const e=state.feats[arg];if(e&&(v===''||CONDITIONAL_FEAT_SKILLS[e.name]?.includes(v)))e.skill=v;}
 else if(key==='feat-a'||key==='feat-b'){if(state.feats[arg])state.feats[arg][key==='feat-a'?'a':'b']=v;}
 else if(key==='mi-list'||key==='mi-ability'){const mi=magicInitiateSources().find(x=>x.id===arg);if(!mi)return;
  if(key==='mi-list'&&!mi.fixedList){if(v&&magicInitiateSources().some(x=>x.id!==arg&&x.list===v)){notify('Magic Initiate must use a different list each time.');render();return;}state.magicInitiate[arg]={...state.magicInitiate[arg],list:['Cleric','Druid','Wizard'].includes(v)?v:''};spellView.source=arg;spellView.level='all';}
