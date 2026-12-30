@@ -2030,7 +2030,16 @@ updateUI();
 });
 document.addEventListener('change',e=>{if(e.target.id==='purchase-item'){const i=START_PACKAGES.items[e.target.value],el=document.querySelector('#shop-item-preview');if(i&&el)el.innerHTML='Hover for details: '+referenceLink('item',i.name,'',i.name);}});
 document.addEventListener('input',e=>{if(e.target.id==='spell-search'){spellView.search=e.target.value;renderSpellResults();}else if(e.target.id==='comp-search'){compView.query=e.target.value;renderCompResults();}});
-$('#library-input').addEventListener('change',async e=>{const f=e.target.files?.[0];if(!f)return;try{const data=JSON.parse(await f.text());if(data.format!=='AdventurerPlannerLibrary2024'||data.version!==1||!Array.isArray(data.builds))throw Error('Invalid character library.');const builds=getBuilds();let count=0;for(const x of data.builds){if(!x?.state||x.state.version!==1||!Array.isArray(x.state.plan))throw Error('Invalid character in backup.');const st=loadState(x.state),id=libraryId();st.buildId=id;builds.push({id,updated:new Date().toISOString(),state:st});count++;}if(putBuilds(builds)){render();notify(count+' characters imported as new copies.');}}catch(err){alert('Library import failed: '+err.message);}finally{e.target.value='';}});
+function prepareLibraryImport(data){
+ if(data?.format!=='AdventurerPlannerLibrary2024'||data.version!==1||!Array.isArray(data.builds))throw Error('Invalid character library.');
+ return data.builds.map(x=>{if(!x?.state||x.state.version!==1||!Array.isArray(x.state.plan))throw Error('Invalid character in backup.');return loadState(x.state);});
+}
+function mergeLibraryImport(builds,prepared){
+ const used=new Set(builds.map(b=>b.id)),added=[];
+ for(const st of prepared){let id;do{id=libraryId();}while(used.has(id));used.add(id);added.push({id,updated:new Date().toISOString(),state:{...st,buildId:id}});}
+ return [...builds,...added];
+}
+$('#library-input').addEventListener('change',async e=>{const f=e.target.files?.[0];if(!f)return;try{const prepared=prepareLibraryImport(JSON.parse(await f.text()));await withLibraryWriteLock(()=>{if(putBuilds(mergeLibraryImport(getBuilds(),prepared))){render();notify(prepared.length+' characters imported as new copies.');}});}catch(err){alert('Library import failed: '+err.message);}finally{e.target.value='';}});
 $('#file-input').addEventListener('change',async e=>{let f=e.target.files?.[0];if(!f)return;try{let data=JSON.parse(await f.text());if(!data||!Array.isArray(data.plan)||data.version!==1)throw Error('This is not a supported planner build.');if(!allowCharacterSwitch())return;state=loadState(data);delete state.buildId;active='character';updateUI();notify('Character imported.');}catch(err){alert('Import failed: '+err.message);}finally{e.target.value='';}});
 $('#reference-input').addEventListener('change',async e=>{const files=Array.from(e.target.files||[]);let count=0,failed=0;for(const f of files){try{if(f.size>25000000)throw Error('File too large');count+=importReferenceData(JSON.parse(await f.text()));}catch(err){failed++;}}e.target.value='';const persisted=persistReferences();render();notify(count+' XPHB reference descriptions imported'+(failed?' · '+failed+' file(s) could not be read':'')+(!persisted?' · kept for this session only':''));});
 try{let raw=localStorage.getItem(STORAGE);if(raw)state=loadState(JSON.parse(raw));rememberEditorBaseline();}catch(e){storageOK=false;}
