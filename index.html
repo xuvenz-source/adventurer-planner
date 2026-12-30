@@ -1695,6 +1695,24 @@ function scheduleCharacterAutosave(){
  characterAutosaveTimer=setTimeout(()=>{characterAutosaveTimer=null;queueFolderBuilds(getBuilds());},1000);
 }
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&characterAutosaveTimer){clearTimeout(characterAutosaveTimer);characterAutosaveTimer=null;queueFolderBuilds(getBuilds());}});
+function chooseRecoveryEntry(titleText,description,entries,actionText){
+ return new Promise(resolve=>{
+  const dialog=document.createElement('dialog');
+  dialog.setAttribute('aria-label',titleText);
+  dialog.style.width='min(680px, 92vw)';
+  dialog.style.maxHeight='85vh';
+  dialog.innerHTML='<div style="padding:16px"><div class="row space"><h2>'+esc(titleText)+'</h2><button type="button" data-recovery-close>Close</button></div><p class="small">'+esc(description)+'</p><div style="max-height:55vh;overflow:auto">'+entries.map((x,i)=>'<div class="dialog-item"><div class="grow"><h3>'+esc(x.name)+'</h3><div class="small">'+esc(x.detail)+'</div></div><button type="button" class="primary" data-recovery-index="'+i+'">'+esc(actionText)+'</button></div>').join('')+'</div></div>';
+  document.body.append(dialog);
+  let selected=null;
+  dialog.addEventListener('click',e=>{const button=e.target.closest('button');if(!button)return;if(button.hasAttribute('data-recovery-close'))dialog.close();else if(button.hasAttribute('data-recovery-index')){selected=Number(button.dataset.recoveryIndex);dialog.close();}});
+  dialog.addEventListener('close',()=>{dialog.remove();resolve(selected);},{once:true});
+  try{dialog.showModal();}catch(e){dialog.remove();resolve(null);}
+ });
+}
+function recoveryEntryLabel(b,date){
+ const st=b.state||{},classes=[...new Set((st.plan||[]).filter(Boolean))].map(x=>cl(x)?.name||x).join(' / ');
+ return {name:st.name||'Untitled adventurer',detail:'Level '+(st.plan?.length||1)+' · '+(classes||'No class')+' · '+new Date(date).toLocaleString()};
+}
 async function showDeletedCharacters(){
  if(!characterFolder||folderConnecting){notify('Connect your character folder first.');return;}
  const folder=characterFolder;
@@ -1707,12 +1725,9 @@ async function showDeletedCharacters(){
   }
   entries.sort((a,b)=>b.name.localeCompare(a.name));
   if(!entries.length){notify('No archived characters found.');return;}
-  const dialog=document.getElementById('dialog');
-  if(!dialog)throw Error('Character dialog unavailable.');
-  const list=entries.map((x,i)=>(i+1)+'. '+(x.b.state.name||'Untitled adventurer')+' — '+new Date(x.b.updated).toLocaleString()).join('\n');
-  const pick=prompt('Deleted characters — choose a number to recover:\n'+list,'1');
+  const pick=await chooseRecoveryEntry('Deleted Characters','Recover an archived character as a new build. The original archive is retained.',entries.map(x=>recoveryEntryLabel(x.b,x.b.updated)),'Recover');
   if(pick===null)return;
-  const selected=entries[Number(pick)-1];if(!selected){notify('Invalid character selection.');return;}
+  const selected=entries[pick];if(!selected)return;
   if(!confirm('Recover '+(selected.b.state.name||'this character')+' as a new saved character? The archived copy will be retained.'))return;
   if(characterFolder!==folder||folderConnecting)throw Error('Storage folder changed.');
   const id=libraryId(),restored=loadState(selected.b.state);restored.buildId=id;
@@ -1753,14 +1768,18 @@ async function restoreCharacterVersion(id){
   for await(const [name,h] of dir.entries())if(h.kind==='file'&&name.startsWith(prefix)&&name.endsWith('.json'))versions.push({name,h});
   versions.sort((a,b)=>b.name.localeCompare(a.name));
   if(!versions.length){notify('No previous versions found.');return;}
-  const choices=versions.map((v,i)=>(i+1)+'. '+new Date(Number(v.name.slice(prefix.length).split('-')[0])).toLocaleString()).join('\n');
-  const pick=prompt('Choose a previous version by number:\n'+choices,'1');
-  if(pick===null)return;
-  const index=Number(pick)-1;if(!Number.isInteger(index)||!versions[index]){notify('Invalid version selection.');return;}
-  const entry=JSON.parse(await (await versions[index].h.getFile()).text());
-  if(entry.format!=='AdventurerPlannerLibraryEntry2024'||entry.id!==id||!entry.state||typeof entry.state!=='object'||Array.isArray(entry.state))throw Error('Invalid backup file.');
+  const valid=[];
+  for(const v of versions){
+   try{const entry=JSON.parse(await (await v.h.getFile()).text());
+    if(entry.format==='AdventurerPlannerLibraryEntry2024'&&entry.id===id&&entry.state&&typeof entry.state==='object'&&!Array.isArray(entry.state))valid.push({entry,label:recoveryEntryLabel(entry,Number(v.name.slice(prefix.length).split('-')[0]))});
+   }catch(e){}
+  }
+  if(!valid.length){notify('No valid backup versions found.');return;}
+  const pick=await chooseRecoveryEntry('Previous character versions','Choose a version to restore. The current disk version will be backed up.',valid.map(v=>v.label),'Restore');
+  if(pick===null||!valid[pick])return;
+  const entry=valid[pick].entry;
   if(!confirm('Restore this version? The current saved version will be backed up.'))return;
-  if(characterFolder!==folder)throw Error('Storage folder changed.');
+  if(characterFolder!==folder||folderConnecting)throw Error('Storage folder changed.');
   const builds=getBuilds(),i=builds.findIndex(b=>b.id===id);if(i<0)throw Error('Character no longer exists.');
   const restored=loadState(entry.state);restored.buildId=id;
   builds[i]={id,updated:new Date().toISOString(),state:restored};
