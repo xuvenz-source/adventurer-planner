@@ -826,20 +826,36 @@ function cleanEntryText(value){
  }
  return t.replace(/\s+([,.;:!?])/g,'$1').replace(/ {2,}/g,' ').trim();
 }
-function flattenEntry(node,depth=0){
+function flattenEntry(node,depth=0,seen=new Set()){
  if(depth>24||node==null)return '';
  if(typeof node==='string'||typeof node==='number')return cleanEntryText(node);
- if(Array.isArray(node))return node.map(v=>flattenEntry(v,depth+1)).filter(Boolean).join('\n\n');
+ if(Array.isArray(node))return node.map(v=>flattenEntry(v,depth+1,seen)).filter(Boolean).join('\n\n');
  if(typeof node!=='object')return '';
+ if(['refClassFeature','refSubclassFeature','refOptionalfeature'].includes(node.type)){
+  const raw=node.classFeature||node.subclassFeature||node.optionalfeature||'';
+  const parts=raw.split('|'),name=parts[0];
+  if(!name)return '';
+  const optional=node.type==='refOptionalfeature';
+  if(optional?parts[1]!=='XPHB':parts[2]!=='XPHB'||(node.type==='refSubclassFeature'&&parts[4]!=='XPHB'))return '';
+  const owner=node.type==='refSubclassFeature'?D.classes.find(c=>c.name===parts[1])?.subclasses.find(sub=>sub.id===parts[3]||sub.name===parts[3])?.name:parts[1];
+  const level=node.type==='refSubclassFeature'?parts[5]:parts[3];
+  const key=refKey(optional?'option':'feature',name);
+  const exact=optional?null:BUNDLED_REFERENCE_ENTRIES[refKey('feature',owner+':'+level+':'+name)];
+  const identity=raw+'|'+node.type;
+  if(seen.has(identity))return '';
+  const next=new Set(seen);next.add(identity);
+  const target=exact||BUNDLED_REFERENCE_ENTRIES[key];
+  return '§§HEADING§§'+cleanEntryText(name)+'\n\n'+(target?flattenEntry(target,depth+1,next):'See the original reference for details.');
+ }
  let sections=[];
  if(typeof node.name==='string')sections.push('§§HEADING§§'+cleanEntryText(node.name));
- if(node.entry!=null)sections.push(flattenEntry(node.entry,depth+1));
- if(node.entries!=null)sections.push(flattenEntry(node.entries,depth+1));
- if(node.items!=null)sections.push(node.items.map(v=>{const item=flattenEntry(v,depth+1).replace(/:\s*\n+/g,': ');return '• '+item;}).join('\n'));
+ if(node.entry!=null)sections.push(flattenEntry(node.entry,depth+1,seen));
+ if(node.entries!=null)sections.push(flattenEntry(node.entries,depth+1,seen));
+ if(node.items!=null)sections.push(node.items.map(v=>{const item=flattenEntry(v,depth+1,seen).replace(/:\s*\n+/g,': ');return '• '+item;}).join('\n'));
  if(Array.isArray(node.colLabels)&&Array.isArray(node.rows)){
-  sections.push(node.rows.map(row=>Array.isArray(row)?row.map((v,i)=>cleanEntryText(node.colLabels[i])+': '+flattenEntry(v,depth+1)).join(' · '):flattenEntry(row,depth+1)).join('\n'));
- }else if(Array.isArray(node.rows))sections.push(node.rows.map(v=>flattenEntry(v,depth+1)).join('\n'));
- if(node.entriesHigherLevel!=null)sections.push('At Higher Levels:\n'+flattenEntry(node.entriesHigherLevel,depth+1));
+  sections.push(node.rows.map(row=>Array.isArray(row)?row.map((v,i)=>cleanEntryText(node.colLabels[i])+': '+flattenEntry(v,depth+1,seen)).join(' · '):flattenEntry(row,depth+1,seen)).join('\n'));
+ }else if(Array.isArray(node.rows))sections.push(node.rows.map(v=>flattenEntry(v,depth+1,seen)).join('\n'));
+ if(node.entriesHigherLevel!=null)sections.push('At Higher Levels:\n'+flattenEntry(node.entriesHigherLevel,depth+1,seen));
  return sections.filter(Boolean).join(node.type==='item'?' ':'\n\n');
 }
 function richReferenceText(text){
