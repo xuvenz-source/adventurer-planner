@@ -179,7 +179,7 @@ function loadState(raw){
   return result;
 }
 
-function save(){scheduleCharacterAutosave();try{localStorage.setItem(STORAGE,JSON.stringify(state));storageOK=true;}catch(e){storageOK=false;}const i=$('#save-indicator');if(i)i.innerHTML=storageOK?'<i></i> Local autosave':'<span class="warn">Autosave unavailable</span>';}
+function save(){scheduleCharacterAutosave();try{localStorage.setItem(STORAGE,JSON.stringify(state));storageOK=true;}catch(e){storageOK=false;}refreshStorageHealth();}
 function notify(msg){const t=$('#toast');t.textContent=msg;t.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('show'),2300);}
 function updateUI(){reconcileOwnedGear();save();render();}
 function selectOptions(arr,current,blank){return (blank!==undefined?'<option value="">'+esc(blank)+'</option>':'')+arr.map(x=>{const v=typeof x==='object'?x.value:x,l=typeof x==='object'?x.label:x;return '<option value="'+esc(v)+'"'+(String(v)===String(current)?' selected':'')+'>'+esc(l)+'</option>'}).join('');}
@@ -1622,10 +1622,29 @@ function folderSyncRecord(){try{return JSON.parse(localStorage.getItem(FOLDER_SY
 function recordFolderSync(builds){
  try{localStorage.setItem(FOLDER_SYNC_KEY,JSON.stringify(Object.fromEntries(builds.map(b=>[b.id,b.updated]))));}catch(e){}
 }
+let folderPendingWrites=0,folderSaveError='';
+function storageHealth(){
+ if(folderSaveError)return 'Folder save failed — '+folderSaveError;
+ if(!storageOK)return 'Browser recovery unavailable';
+ if(folderConnecting)return 'Folder operation in progress';
+ if(!characterFolder)return rememberedFolder?'Permission required — browser recovery only':'Browser recovery only';
+ if(folderPendingWrites||characterAutosaveTimer)return 'Saving to folder…';
+ const synced=folderSyncRecord();
+ if(getBuilds().some(b=>synced[b.id]!==b.updated))return 'Unsynchronized changes — retry save';
+ if(!state.buildId)return 'Draft — save character to folder';
+ return 'Saved to folder';
+}
+function refreshStorageHealth(){
+ const label=storageHealth();
+ for(const id of ['save-indicator','folder-health-status']){
+  const el=document.getElementById(id);if(el){el.textContent=label;el.title=label;el.setAttribute('role','status');}
+ }
+}
 function queueFolderBuilds(builds){
  if(!characterFolder)return;
  const folder=characterFolder,snapshot=JSON.parse(JSON.stringify(builds));
- folderWriteQueue=folderWriteQueue.catch(()=>{}).then(()=>writeFolderBuilds(folder,snapshot)).then(()=>{if(characterFolder===folder)recordFolderSync(snapshot);notify('Character files saved to folder.');}).catch(e=>notify('Folder save failed; browser copy retained. '+e.message));
+ folderPendingWrites++;refreshStorageHealth();
+ folderWriteQueue=folderWriteQueue.catch(()=>{}).then(()=>writeFolderBuilds(folder,snapshot)).then(()=>{if(characterFolder===folder){recordFolderSync(snapshot);folderSaveError='';}}).catch(e=>{folderSaveError=e.message;notify('Folder save failed; browser copy retained. '+e.message);}).finally(()=>{folderPendingWrites--;refreshStorageHealth();});
 }
 async function connectCharacterFolder(mode='choose'){
  if(folderConnecting)return;
@@ -1662,8 +1681,8 @@ async function connectCharacterFolder(mode='choose'){
   const all=[...merged.values()];
   await writeFolderBuilds(folder,all);
   localStorage.setItem(LIBRARY,JSON.stringify(all));recordFolderSync(all);
-  characterFolder=folder;rememberedFolder=folder;let persisted=true;try{await folderHandleStore('readwrite',folder);}catch(e){persisted=false;}render();notify(persisted?'Folder connected; location remembered.':'Folder connected for this session; location could not be remembered.');
- }catch(e){if(e.name!=='AbortError')notify('Folder connection failed: '+e.message);}finally{folderConnecting=false;}
+  characterFolder=folder;rememberedFolder=folder;folderSaveError='';let persisted=true;try{await folderHandleStore('readwrite',folder);}catch(e){persisted=false;}render();notify(persisted?'Folder connected; location remembered.':'Folder connected for this session; location could not be remembered.');
+ }catch(e){if(e.name!=='AbortError'){folderSaveError=e.message;notify('Folder connection failed: '+e.message);}}finally{folderConnecting=false;refreshStorageHealth();}
 }
 let characterAutosaveTimer=null;
 function scheduleCharacterAutosave(){
@@ -1755,7 +1774,7 @@ function putBuilds(v){try{localStorage.setItem(LIBRARY,JSON.stringify(v));queueF
 function renderLibrary(){
  const builds=getBuilds().sort((a,b)=>String(b.updated).localeCompare(String(a.updated)));
  const rows=builds.map(b=>{const id='data-id="'+esc(b.id)+'"',st=b.state;const classes=[...new Set((st.plan||[]).filter(Boolean))].map(x=>cl(x)?.name||x).join(' / ');return '<div class="dialog-item"><div class="grow"><h3>'+esc(st.name||'Untitled adventurer')+(state.buildId===b.id?' · Current':'')+'</h3><div class="small">'+esc('Level '+(st.plan?.length||1)+' · '+(classes||'No class')+' · '+(st.species||'No species')+' · '+new Date(b.updated).toLocaleDateString())+'</div></div><div class="row">'+btn('Open','load-build',id,'primary')+btn('Rename','rename-build',id)+btn('Duplicate','duplicate-build',id)+btn('Export','export-saved',id)+(characterFolder?btn('Restore version','restore-character-version',id):'')+btn('Delete','delete-build',id,'tiny')+'</div></div>';}).join('');
- return head('Characters','Character library','Save and manage multiple characters. Connect a permanent folder to save individual JSON files.')+card('Character storage','<p class="small">'+esc(characterFolder?'Primary storage folder: '+characterFolder.name:rememberedFolder?'Remembered folder: '+rememberedFolder.name+' · Permission required':'Browser recovery library · No folder connected')+'</p><div class="row">'+(rememberedFolder&&!characterFolder?btn('Reconnect folder','reconnect-character-folder','','primary'):'')+btn(characterFolder||rememberedFolder?'Change folder':'Choose storage folder','connect-character-folder','','primary')+'</div><p class="small">Folder files are retained even if browser data is cleared. The folder location is remembered; your browser may ask you to reconnect after reopening. Saved characters autosave after edits while connected. Up to five previous versions per character are retained in Backups. When connected, deleted characters are archived in Deleted Characters. Existing backups are retained.</p>'+folderStorageHelp()+'')+card('Saved characters ('+builds.length+')','<div class="row">'+btn('Save current character','save-build','','primary')+btn('New character','new')+btn('Import character','import')+btn('Export all','export-library')+btn('Import library','import-library')+(characterFolder?btn('Deleted Characters','show-deleted-characters'):'')+'</div>'+ (rows||'<div class="empty">No saved characters yet.</div>'));
+ return head('Characters','Character library','Save and manage multiple characters. Connect a permanent folder to save individual JSON files.')+card('Character storage','<p id="folder-health-status" role="status">'+esc(storageHealth())+'</p><p class="small">'+esc(characterFolder?'Primary storage folder: '+characterFolder.name:rememberedFolder?'Remembered folder: '+rememberedFolder.name+' · Permission required':'Browser recovery library · No folder connected')+'</p><div class="row">'+(rememberedFolder&&!characterFolder?btn('Reconnect folder','reconnect-character-folder','','primary'):'')+btn(characterFolder||rememberedFolder?'Change folder':'Choose storage folder','connect-character-folder','','primary')+(characterFolder?btn('Retry folder save','retry-folder-save'):'')+'</div><p class="small">Folder files are retained even if browser data is cleared. The folder location is remembered; your browser may ask you to reconnect after reopening. Saved characters autosave after edits while connected. Up to five previous versions per character are retained in Backups. When connected, deleted characters are archived in Deleted Characters. Existing backups are retained.</p>'+folderStorageHelp()+'')+card('Saved characters ('+builds.length+')','<div class="row">'+btn('Save current character','save-build','','primary')+btn('New character','new')+btn('Import character','import')+btn('Export all','export-library')+btn('Import library','import-library')+(characterFolder?btn('Deleted Characters','show-deleted-characters'):'')+'</div>'+ (rows||'<div class="empty">No saved characters yet.</div>'));
 }
 function openLibrary(){setTab('library');}
 function downloadLibraryJSON(data,name){const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}
@@ -1790,6 +1809,7 @@ if(action==='copy-folder-flag'){navigator.clipboard.writeText('brave://flags/#fi
 if(action==='reconnect-character-folder'){connectCharacterFolder('reconnect');return;}
 if(action==='connect-character-folder'){connectCharacterFolder();return;}
 if(action==='restore-character-version'){restoreCharacterVersion(id);return;}
+if(action==='retry-folder-save'){if(characterFolder&&!folderConnecting){folderSaveError='';queueFolderBuilds(getBuilds());}return;}
 if(action==='save-build'){saveBuild();return;}
 if(action==='open'){openLibrary();return;}
 if(action==='load-build'){let x=getBuilds().find(b=>b.id===id);if(x&&allowCharacterSwitch()){state=loadState(x.state);state.buildId=x.id;if($('#dialog').open)$('#dialog').close();active='character';updateUI();notify('Build opened.');}return;}
