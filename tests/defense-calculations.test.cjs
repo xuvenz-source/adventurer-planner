@@ -30,3 +30,23 @@ assert.equal(calculate({mageArmor:true}).ac,12,'Unavailable Mage Armor cannot be
 assert.equal(calculate({barkskin:true,spells:['Barkskin']}).ac,17,'Barkskin imposes minimum 17 AC');
 assert.equal(calculate({armor:'Plate Armor',barkskin:true,spells:['Barkskin']}).ac,18,'Barkskin does not reduce stronger armor');
 console.log('PASS: equipment AC, shields, class defenses, Mage Armor and Barkskin');
+
+ // Exercise the actual derived character statistics with controlled inputs.
+const db=html.indexOf('function derived()'),de=html.indexOf('\nfunction castingSources()',db);
+assert.ok(db>=0&&de>db);
+function stats(plan, speciesName='Human', feats=[], subclass={}, con=14){
+ const state={plan,species:speciesName,variant:'',ac:'',hp:''};
+ const dice={fighter:10,wizard:6,barbarian:12,sorcerer:6,rogue:8};
+ const counts=Object.fromEntries([...new Set(plan)].map(id=>[id,plan.filter(x=>x===id).length]));
+ const ctx=vm.createContext({state,A:['str','dex','con','int','wis','cha'],abilityTotals:()=>({str:10,dex:14,con,int:10,wis:10,cha:10}),mod:n=>Math.floor((n-10)/2),cl:id=>dice[id]?{hitDie:dice[id]}:null,levelCount:()=>counts,subOf:(id,l)=>l>=3&&subclass[id]?{id:subclass[id]}:null,hasFeat:n=>feats.includes(n),species:()=>({speed:30}),equipmentAC:()=>({ac:12}),pb:()=>2+Math.floor((plan.length-1)/4),profSkills:()=>[],effectiveSavingThrows:()=>[]});
+ vm.runInContext(html.slice(db,de),ctx);return ctx.derived();
+}
+assert.equal(stats(['fighter']).hp,12);
+assert.equal(stats(['fighter','wizard']).hp,18);
+assert.equal(stats(['wizard','fighter']).hp,16);
+assert.equal(stats(['fighter','fighter'],'Dwarf',['Tough']).hp,26);
+assert.equal(stats(['sorcerer','sorcerer','sorcerer'],'Human',[],{sorcerer:'Draconic'}).hp,23);
+assert.equal(stats(['wizard','wizard'],'Human',[],{},2).hp,3,'Minimum one HP per level');
+assert.equal(stats(['fighter'],'Human',['Alert']).initiative,4);
+assert.equal(stats(Array(5).fill('fighter')).prof,3);
+console.log('PASS: HP, multiclass hit dice, Tough, Dwarf, Draconic and initiative calculations');
