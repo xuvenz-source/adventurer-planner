@@ -1815,7 +1815,12 @@ async function connectCharacterFolder(mode='choose'){
   }
   characterFolder=folder;rememberedFolder=folder;folderSaveError='';let persisted=true;try{await folderHandleStore('readwrite',folder);}catch(e){persisted=false;}render();notify(persisted?'Folder connected; location remembered.':'Folder connected for this session; location could not be remembered.');
   }));
- }catch(e){if(e.name!=='AbortError'){folderSaveError=e.message;notify('Folder connection failed: '+e.message);}}finally{folderConnecting=false;refreshStorageHealth();}
+ }catch(e){if(e.name!=='AbortError'){folderSaveError=e.message;notify('Folder connection failed: '+e.message);}}finally{
+  folderConnecting=false;
+  const open=getBuilds().find(b=>b.id===state.buildId);
+  if(open&&!sameCharacterState(open.state,state)&&!editorHasConflict(open,editorBaseline,state))scheduleCharacterAutosave();
+  refreshStorageHealth();
+ }
 }
 let characterAutosaveTimer=null,editorBaseline=null;
 function rememberEditorBaseline(){const b=getBuilds().find(x=>x.id===state.buildId);editorBaseline=b?JSON.parse(JSON.stringify(b)):null;}
