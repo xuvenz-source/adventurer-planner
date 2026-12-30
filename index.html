@@ -1711,6 +1711,7 @@ async function connectCharacterFolder(mode='choose'){
   if(mode==='reconnect'&&await folder.requestPermission({mode:'readwrite'})!=='granted'){notify('Folder permission not granted; browser recovery library retained.');return;}
   if(characterAutosaveTimer){clearTimeout(characterAutosaveTimer);characterAutosaveTimer=null;queueFolderBuilds(getBuilds());}
   await folderWriteQueue;
+  await withLibraryWriteLock(()=>withFolderWriteLock(async()=>{
   const builds=getBuilds(),merged=new Map();
   const sameFolder=rememberedFolder?await folder.isSameEntry(rememberedFolder):false;
   const synced=sameFolder?folderSyncRecord():{};
@@ -1754,6 +1755,7 @@ async function connectCharacterFolder(mode='choose'){
   await writeFolderBuilds(folder,all,{reconnecting:true});
   localStorage.setItem(LIBRARY,JSON.stringify(all));recordFolderSync(all);
   characterFolder=folder;rememberedFolder=folder;folderSaveError='';let persisted=true;try{await folderHandleStore('readwrite',folder);}catch(e){persisted=false;}render();notify(persisted?'Folder connected; location remembered.':'Folder connected for this session; location could not be remembered.');
+  }));
  }catch(e){if(e.name!=='AbortError'){folderSaveError=e.message;notify('Folder connection failed: '+e.message);}}finally{folderConnecting=false;refreshStorageHealth();}
 }
 let characterAutosaveTimer=null,editorBaseline=null;
@@ -1768,6 +1770,7 @@ function guardEditorSave(current){
  notify(folderSaveError);refreshStorageHealth();return false;
 }
 window.addEventListener('storage',e=>{if(e.key===LIBRARY){const current=getBuilds().find(b=>b.id===state.buildId);if(editorHasConflict(current,editorBaseline,state)){folderSaveError='Another tab changed this character. Your open draft is retained.';notify(folderSaveError);}refreshStorageHealth();}});
+function withFolderWriteLock(run){return navigator.locks?navigator.locks.request('adventurer-planner-folder-write',run):Promise.resolve().then(run);}
 function withLibraryWriteLock(run){
  return navigator.locks?navigator.locks.request('adventurer-planner-library-write',run):Promise.resolve().then(run);
 }
@@ -1826,11 +1829,14 @@ async function showDeletedCharacters(){
   const selected=entries[pick];if(!selected)return;
   if(!confirm('Recover '+(selected.b.state.name||'this character')+' as a new saved character? The archived copy will be retained.'))return;
   if(characterFolder!==folder||folderConnecting)throw Error('Storage folder changed.');
+  await withLibraryWriteLock(()=>{
+  if(characterFolder!==folder||folderConnecting)throw Error('Storage folder changed.');
   const id=libraryId(),restored=loadState(selected.b.state);restored.buildId=id;
   const entry={id,updated:new Date().toISOString(),state:restored};
   const builds=getBuilds();builds.unshift(entry);
   if(!putBuilds(builds))return;
   render();notify('Archived character recovered as a new build; folder save queued.');
+  });
  }catch(e){notify(e.name==='NotFoundError'?'No deleted characters found.':'Recovery failed: '+e.message);}
 }
 async function deleteCharacterBuild(id){
@@ -1840,10 +1846,13 @@ async function deleteCharacterBuild(id){
  if(!characterFolder&&rememberedFolder){notify('Reconnect the remembered folder before deleting this character.');return;}
  const folder=characterFolder;
  try{
+  await withLibraryWriteLock(async()=>{
+  if(folder!==characterFolder)throw Error('Storage folder changed.');
   if(folder){
    folderConnecting=true;
    if(characterAutosaveTimer){clearTimeout(characterAutosaveTimer);characterAutosaveTimer=null;queueFolderBuilds(getBuilds());}
    await folderWriteQueue;
+   await withFolderWriteLock(async()=>{
    const latest=getBuilds().find(b=>b.id===id);if(!latest)throw Error('Character no longer exists.');
    const filename=folderFilename(id),archive=await folder.getDirectoryHandle('Deleted Characters',{create:true});
    const h=await archive.getFileHandle(filename.slice(0,-5)+'--'+Date.now()+'-'+Math.random().toString(36).slice(2,8)+'.json',{create:true});
@@ -1855,9 +1864,11 @@ async function deleteCharacterBuild(id){
    const remaining=getBuilds().filter(b=>b.id!==id);
    localStorage.setItem(LIBRARY,JSON.stringify(remaining));
    try{for(const f of await characterDiskFiles(folder,id))await folder.removeEntry(f.name);}catch(e){if(e.name!=='NotFoundError'){localStorage.setItem(LIBRARY,JSON.stringify([...remaining,latest]));throw e;}}
+   });
   }else if(!putBuilds(getBuilds().filter(b=>b.id!==id)))return;
   if(state.buildId===id){delete state.buildId;save();}
   openLibrary();notify(folder?'Character archived.':'Character removed from browser library.');
+  });
  }catch(e){notify('Deletion failed: '+e.message);}finally{folderConnecting=false;}
 }
 async function restoreCharacterVersion(id){
@@ -1880,12 +1891,15 @@ async function restoreCharacterVersion(id){
   const entry=valid[pick].entry;
   if(!confirm('Restore this version? The current saved version will be backed up.'))return;
   if(characterFolder!==folder||folderConnecting)throw Error('Storage folder changed.');
+  await withLibraryWriteLock(()=>{
+  if(characterFolder!==folder||folderConnecting)throw Error('Storage folder changed.');
   const builds=getBuilds(),i=builds.findIndex(b=>b.id===id);if(i<0)throw Error('Character no longer exists.');
   const restored=loadState(entry.state);restored.buildId=id;
   builds[i]={id,updated:new Date().toISOString(),state:restored};
   if(!putBuilds(builds))return;
   if(state.buildId===id){state=restored;rememberEditorBaseline();save();}
   render();notify('Version restored to recovery library; folder write queued.');
+  });
  }catch(e){notify(e.name==='NotFoundError'?'No backups found yet.':'Restore failed: '+e.message);}
 }
 function getBuilds(){try{let l=JSON.parse(localStorage.getItem(LIBRARY)||'[]');return Array.isArray(l)?l.filter(x=>x&&x.id&&x.state):[];}catch(e){return [];}}
