@@ -50,4 +50,22 @@ ctx.state.invocationLevels=[2,3,5];ctx.state.invocationCantrips={'Agonizing Blas
 const cantrips=['Agonizing Blast','Lessons of the First Ones','Agonizing Blast'];
 ctx.removeInvocationChoice(0,cantrips);
 assert.deepEqual(Array.from(ctx.state.invocationCantrips['Agonizing Blast']),['Ray of Frost'],'Keep correct repeatable cantrip assignment');
+// A middle deletion must retain the choices belonging to the later repeated invocation.
+ctx.state.invocationLevels=[2,3,5,7];
+ctx.state.feats={'invocation:lesson:0':{name:'Alert'},'invocation:lesson:1':{name:'Lucky'},'invocation:lesson:2':{name:'Tough'}};
+ctx.state.magicInitiate={'invocation:lesson:2':{list:'Cleric'}};
+ctx.state.skilledChoices={'Skilled|invocation:lesson:2':['stealth']};
+ctx.state.invocationCantrips={};
+const middle=['Lessons of the First Ones','Agonizing Blast','Lessons of the First Ones','Lessons of the First Ones'];
+ctx.removeInvocationChoice(2,middle);
+assert.deepEqual(Array.from(middle),['Lessons of the First Ones','Agonizing Blast','Lessons of the First Ones']);
+assert.deepEqual(Array.from(ctx.state.invocationLevels),[2,3,7]);
+assert.equal(ctx.state.feats['invocation:lesson:0'].name,'Alert');
+assert.equal(ctx.state.feats['invocation:lesson:1'].name,'Tough');
+assert.equal(ctx.state.feats['invocation:lesson:2'],undefined);
+assert.equal(ctx.state.magicInitiate['invocation:lesson:1'].list,'Cleric');
+assert.deepEqual(Array.from(ctx.state.skilledChoices['Skilled|invocation:lesson:1']),['stealth']);
+const restored=JSON.parse(JSON.stringify({options:{EI:middle},invocationLevels:ctx.state.invocationLevels,feats:ctx.state.feats}));
+assert.deepEqual(norm(restored.invocationLevels,restored.options.EI),[2,3,7]);
+assert.equal(restored.feats['invocation:lesson:1'].name,'Tough');
 console.log('PASS: invocation storage and progression regression assertions');
