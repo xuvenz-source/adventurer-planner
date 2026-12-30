@@ -1602,11 +1602,21 @@ async function backupCharacterFile(folder,filename,previous){
  const names=[];for await(const [n,h] of dir.entries())if(h.kind==='file'&&n.startsWith(prefix)&&n.endsWith('.json'))names.push(n);
  names.sort().reverse();for(const n of names.slice(5))await dir.removeEntry(n);
 }
-async function writeFolderBuilds(folder,builds){
+async function writeFolderBuilds(folder,builds,{reconnecting=false}={}){
  for(const b of builds){
   const filename=readableCharacterFilename(b);
   const next=JSON.stringify({format:'AdventurerPlannerLibraryEntry2024',...b},null,2);
   const files=await characterDiskFiles(folder,b.id);
+  if(!reconnecting){
+   const synced=folderSyncRecord()[b.id];
+   for(const f of files){
+    if(f.raw===next)continue;
+    if(String(f.b.updated)>String(b.updated)||(f.b.updated===b.updated&&JSON.stringify(f.b.state)!==JSON.stringify(b.state))||(synced&&f.b.updated!==synced)){
+     throw Error('Storage conflict for '+(b.state.name||b.id)+'. Disk copy preserved. Export your browser version before reconnecting.');
+    }
+   }
+   if(!files.length&&synced)throw Error('Character file removed externally: '+(b.state.name||b.id)+'. Export your browser version before reconnecting.');
+  }
   for(const f of files)if(f.raw!==next)await backupCharacterFile(folder,folderFilename(b.id),f.raw);
   if(!files.some(f=>f.name===filename&&f.raw===next)){
    const handle=await folder.getFileHandle(filename,{create:true});
@@ -1644,7 +1654,7 @@ function queueFolderBuilds(builds){
  if(!characterFolder)return;
  const folder=characterFolder,snapshot=JSON.parse(JSON.stringify(builds));
  folderPendingWrites++;refreshStorageHealth();
- folderWriteQueue=folderWriteQueue.catch(()=>{}).then(()=>writeFolderBuilds(folder,snapshot)).then(()=>{if(characterFolder===folder){recordFolderSync(snapshot);folderSaveError='';}}).catch(e=>{folderSaveError=e.message;notify('Folder save failed; browser copy retained. '+e.message);}).finally(()=>{folderPendingWrites--;refreshStorageHealth();});
+ folderWriteQueue=folderWriteQueue.catch(()=>{}).then(async()=>{const run=async()=>{if(characterFolder!==folder)throw Error('Storage folder changed.');const current=getBuilds();const fresh=snapshot.filter(b=>current.some(c=>c.id===b.id&&c.updated===b.updated&&JSON.stringify(c.state)===JSON.stringify(b.state)));await writeFolderBuilds(folder,fresh);if(characterFolder===folder){const synced=folderSyncRecord();for(const b of fresh)synced[b.id]=b.updated;localStorage.setItem(FOLDER_SYNC_KEY,JSON.stringify(synced));}};if(navigator.locks)await navigator.locks.request('adventurer-planner-folder-write',run);else await run();}).then(()=>{if(characterFolder===folder){folderSaveError='';}}).catch(e=>{folderSaveError=e.message;notify('Folder save failed; browser copy retained. '+e.message);}).finally(()=>{folderPendingWrites--;refreshStorageHealth();});
 }
 async function connectCharacterFolder(mode='choose'){
  if(folderConnecting)return;
@@ -1679,7 +1689,7 @@ async function connectCharacterFolder(mode='choose'){
    }else return;
   }else for(const b of recovery)merged.set(b.id,b);
   const all=[...merged.values()];
-  await writeFolderBuilds(folder,all);
+  await writeFolderBuilds(folder,all,{reconnecting:true});
   localStorage.setItem(LIBRARY,JSON.stringify(all));recordFolderSync(all);
   characterFolder=folder;rememberedFolder=folder;folderSaveError='';let persisted=true;try{await folderHandleStore('readwrite',folder);}catch(e){persisted=false;}render();notify(persisted?'Folder connected; location remembered.':'Folder connected for this session; location could not be remembered.');
  }catch(e){if(e.name!=='AbortError'){folderSaveError=e.message;notify('Folder connection failed: '+e.message);}}finally{folderConnecting=false;refreshStorageHealth();}
