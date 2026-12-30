@@ -393,7 +393,6 @@ const pb=()=>2+Math.floor((getLevel()-1)/4);
 const ARMOR_AC={'Padded Armor':[11,'light'],'Leather Armor':[11,'light'],'Studded Leather Armor':[12,'light'],'Hide Armor':[12,'medium'],'Chain Shirt':[13,'medium'],'Scale Mail':[14,'medium'],'Breastplate':[14,'medium'],'Half Plate Armor':[15,'medium'],'Ring Mail':[14,'heavy'],'Chain Mail':[16,'heavy'],'Splint Armor':[17,'heavy'],'Plate Armor':[18,'heavy']};
 function hasBarkskin(){const spell=findSpell('Barkskin');return autoGrants().some(g=>g.name==='Barkskin')||spellSources().some(source=>spellPicks(source.id).includes('Barkskin')&&isLegalSpell(spell,source))||spellPicks('extra').includes('Barkskin');}
 function hasMageArmor(){
- if(levelCount().warlock&&(state.options.EI||[]).includes('Armor of Shadows'))return true;
  if(autoGrants().some(g=>g.name==='Mage Armor'))return true;
  const spell=findSpell('Mage Armor');
  return spellSources().some(source=>spellPicks(source.id).includes('Mage Armor')&&isLegalSpell(spell,source))||spellPicks('extra').includes('Mage Armor');
@@ -443,7 +442,14 @@ function autoGrants(){let grants=[];const spellMap=new Map(D.spells.map(s=>[s.na
  const r=species();if(r){let choice=r.additionalSpells?.find(x=>x.name&&state.variant.toLowerCase().includes(x.name.toLowerCase()))?.name;extract(r.additionalSpells,getLevel(),r.name,choice);}
  if(isHighElf())grants.push({name:state.highElfCantrip||'Prestidigitation',source:'High Elf Lineage',kind:'known'});
  for(const {slot,feat} of selectedFeats())if(['Fey-Touched','Shadow-Touched'].includes(feat.name))extract(feat.additionalSpells,slot.i,feat.name);
- if(levelCount().warlock&&(state.options.EI||[]).includes('Armor of Shadows'))grants.push({name:'Mage Armor',source:'Armor of Shadows',kind:'innate'});
+ const warlockLevel=levelCount().warlock||0;
+ if(warlockLevel)for(const name of uniq(state.options.EI||[])){
+  const invocation=D.optional.find(x=>x.name===name&&x.types.includes('EI'));
+  if(!invocation?.additionalSpells)continue;
+  const requirements=invocation.prerequisite||[];
+  if(requirements.length&&!requirements.some(p=>!p.level||warlockLevel>=Number(typeof p.level==='object'?p.level.level:p.level)))continue;
+  extract(invocation.additionalSpells,warlockLevel,invocation.name);
+ }
  // The same option may grant multiple casting modes; display once per source.
  return grants.filter((g,i,arr)=>arr.findIndex(x=>x.name===g.name&&x.source===g.source)===i);
 }
