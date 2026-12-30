@@ -1549,12 +1549,46 @@ document.addEventListener('scroll',e=>{if(!e.target?.closest?.('#reference-previ
 window.addEventListener?.('resize',positionReference);
 function render(){reconcileOwnedGear();hideReference();const nav=$('#nav');nav.innerHTML=TABS.map(([id,label,icon],i)=>(i===6?'<div class="nav-section-label">Reference &amp; Review</div>':i===8?'<div class="nav-section-label">Saved Characters</div>':'')+'<button class="nav-button '+(active===id?'active':'')+'" data-action="nav" data-tab="'+id+'"'+(active===id?' aria-current="page"':'')+'><span class="nav-glyph" aria-hidden="true">'+(i<6?['I','II','III','IV','V','VI'][i]:icon)+'</span><span class="nav-entry-label">'+esc(title(label))+'</span></button>').join('');$('#header-name').textContent=state.name||'Untitled adventurer';const main=$('#main');main.innerHTML=({character:renderCharacter,levels:renderLevels,abilities:renderAbilities,feats:renderFeats,spells:renderSpells,gear:renderGear,compendium:renderCompendium,review:renderReview,library:renderLibrary}[active]||renderCharacter)();if(active==='spells')renderSpellResults();if(active==='compendium')renderCompResults();renderSummary();}
 function exportBuild(){let blob=new Blob([JSON.stringify({format:'AdventurerPlanner2024',...state},null,2)],{type:'application/json'});let url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=(state.name.trim().replace(/[^a-zA-Z0-9_-]+/g,'-')||'character')+'-2024.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);notify('Character exported.');}
+let characterFolder=null,folderWriteQueue=Promise.resolve();
+function folderFilename(id){return 'character-'+encodeURIComponent(String(id))+'.json';}
+async function writeFolderBuilds(folder,builds){
+ for(const b of builds){
+  const filename=folderFilename(b.id);
+  const handle=await folder.getFileHandle(filename,{create:true});
+  const writer=await handle.createWritable();
+  await writer.write(JSON.stringify({format:'AdventurerPlannerLibraryEntry2024',...b},null,2));
+  await writer.close();
+ }
+}
+function queueFolderBuilds(builds){
+ if(!characterFolder)return;
+ const folder=characterFolder,snapshot=JSON.parse(JSON.stringify(builds));
+ folderWriteQueue=folderWriteQueue.catch(()=>{}).then(()=>writeFolderBuilds(folder,snapshot)).then(()=>notify('Character files saved to folder.')).catch(e=>notify('Folder save failed; browser copy retained. '+e.message));
+}
+async function connectCharacterFolder(){
+ if(!window.showDirectoryPicker){notify('Folder storage requires a supported desktop browser such as Chrome or Edge.');return;}
+ try{
+  const folder=await window.showDirectoryPicker({mode:'readwrite',id:'adventurer-characters'});
+  const builds=getBuilds(),merged=new Map(builds.map(b=>[b.id,b]));
+  for await(const [name,handle] of folder.entries()){
+   if(handle.kind!=='file'||!name.startsWith('character-')||!name.endsWith('.json'))continue;
+   const b=JSON.parse(await (await handle.getFile()).text());
+   if(b.format!=='AdventurerPlannerLibraryEntry2024'||typeof b.id!=='string'||!b.state||typeof b.state!=='object'||folderFilename(b.id)!==name)throw Error('Invalid character file: '+name);
+   const local=merged.get(b.id);
+   if(!local||String(b.updated)>String(local.updated))merged.set(b.id,{id:b.id,updated:b.updated,state:loadState(b.state)});
+  }
+  const all=[...merged.values()];
+  await writeFolderBuilds(folder,all);
+  if(!putBuilds(all))throw Error('Browser recovery copy could not be saved.');
+  characterFolder=folder;render();notify('Folder connected; character files saved.');
+ }catch(e){if(e.name!=='AbortError')notify('Folder connection failed: '+e.message);}
+}
 function getBuilds(){try{let l=JSON.parse(localStorage.getItem(LIBRARY)||'[]');return Array.isArray(l)?l.filter(x=>x&&x.id&&x.state):[];}catch(e){return [];}}
-function putBuilds(v){try{localStorage.setItem(LIBRARY,JSON.stringify(v));return true;}catch(e){notify('Local build storage unavailable. Export JSON instead.');return false;}}
+function putBuilds(v){try{localStorage.setItem(LIBRARY,JSON.stringify(v));queueFolderBuilds(v);return true;}catch(e){notify('Local build storage unavailable. Export JSON instead.');return false;}}
 function renderLibrary(){
  const builds=getBuilds().sort((a,b)=>String(b.updated).localeCompare(String(a.updated)));
  const rows=builds.map(b=>{const id='data-id="'+esc(b.id)+'"',st=b.state;const classes=[...new Set((st.plan||[]).filter(Boolean))].map(x=>cl(x)?.name||x).join(' / ');return '<div class="dialog-item"><div class="grow"><h3>'+esc(st.name||'Untitled adventurer')+(state.buildId===b.id?' · Current':'')+'</h3><div class="small">'+esc('Level '+(st.plan?.length||1)+' · '+(classes||'No class')+' · '+(st.species||'No species')+' · '+new Date(b.updated).toLocaleDateString())+'</div></div><div class="row">'+btn('Open','load-build',id,'primary')+btn('Rename','rename-build',id)+btn('Duplicate','duplicate-build',id)+btn('Export','export-saved',id)+btn('Delete','delete-build',id,'tiny')+'</div></div>';}).join('');
- return head('Characters','Character library','Save and manage multiple characters in this browser. Export JSON backups before clearing browser data.')+card('Saved characters ('+builds.length+')','<div class="row">'+btn('Save current character','save-build','','primary')+btn('New character','new')+btn('Import character','import')+btn('Export all','export-library')+btn('Import library','import-library')+'</div>'+ (rows||'<div class="empty">No saved characters yet.</div>'));
+ return head('Characters','Character library','Save and manage multiple characters. Connect a permanent folder to save individual JSON files.')+card('Character storage','<p class="small">'+esc(characterFolder?'Connected folder: '+characterFolder.name:'Browser recovery library · No folder connected')+'</p><div class="row">'+btn(characterFolder?'Change folder':'Choose storage folder','connect-character-folder','','primary')+'</div><p class="small">Folder files are retained even if browser data is cleared. Reconnect the folder after reopening the planner. Deleting a browser entry does not delete its folder file in this initial version.</p>')+card('Saved characters ('+builds.length+')','<div class="row">'+btn('Save current character','save-build','','primary')+btn('New character','new')+btn('Import character','import')+btn('Export all','export-library')+btn('Import library','import-library')+'</div>'+ (rows||'<div class="empty">No saved characters yet.</div>'));
 }
 function openLibrary(){setTab('library');}
 function downloadLibraryJSON(data,name){const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}
@@ -1585,6 +1619,7 @@ if(action==='export'){exportBuild();return;}
 if(action==='import'){$('#file-input').click();return;}
 if(action==='import-reference'){$('#reference-input').click();return;}
 if(action==='clear-reference'){if(confirm('Remove locally imported reference descriptions?')){referenceDescriptions=Object.create(null);persistReferences();render();notify('Imported descriptions cleared.');}return;}
+if(action==='connect-character-folder'){connectCharacterFolder();return;}
 if(action==='save-build'){saveBuild();return;}
 if(action==='open'){openLibrary();return;}
 if(action==='load-build'){let x=getBuilds().find(b=>b.id===id);if(x&&allowCharacterSwitch()){state=loadState(x.state);state.buildId=x.id;if($('#dialog').open)$('#dialog').close();active='character';updateUI();notify('Build opened.');}return;}
