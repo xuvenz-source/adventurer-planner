@@ -1678,7 +1678,24 @@ async function connectCharacterFolder(mode='choose'){
    const existing=merged.get(b.id);
    if(!existing||String(b.updated)>String(existing.updated))merged.set(b.id,{id:b.id,updated:b.updated,state:loadState(b.state)});
   }
+  const resolved=new Set();
+  for(const b of builds){
+   const disk=merged.get(b.id);
+   if(!disk||JSON.stringify(disk.state)===JSON.stringify(b.state))continue;
+   if(sameFolder&&synced[b.id]===b.updated&&disk.updated!==b.updated)continue;
+   if(sameFolder&&synced[b.id]===disk.updated&&disk.updated!==b.updated)continue;
+   const pick=await chooseRecoveryEntry('Character storage conflict','Choose which version to retain. Existing disk versions are backed up before replacement.',[
+    {...recoveryEntryLabel(disk,disk.updated),name:'Keep folder version — '+(disk.state.name||'Untitled')},
+    {...recoveryEntryLabel(b,b.updated),name:'Keep browser version — '+(b.state.name||'Untitled')},
+    {name:'Preserve both versions',detail:'Keep the folder character and create a separate browser recovery character.'}
+   ],'Choose');
+   if(pick===null)return;
+   if(pick===1)merged.set(b.id,{...b,updated:new Date().toISOString()});
+   if(pick===2){const id=libraryId();merged.set(id,{id,updated:new Date().toISOString(),state:{...b.state,buildId:id,name:(b.state.name||'Untitled')+' (Recovered)'}});}
+   resolved.add(b.id);
+  }
   const recovery=builds.filter(b=>{
+   if(resolved.has(b.id))return false;
    const disk=merged.get(b.id);
    if(disk)return String(b.updated)>String(disk.updated);
    return !sameFolder||!Object.hasOwn(synced,b.id)||String(b.updated)>String(synced[b.id]);
