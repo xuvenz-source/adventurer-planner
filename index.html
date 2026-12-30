@@ -1719,6 +1719,27 @@ function reconnectRecoveryNeeded(b,disk,sameFolder,synced){
  }
  return !sameFolder||!Object.hasOwn(synced,b.id)||b.updated!==synced[b.id];
 }
+async function rollbackReconnectFiles(folder,snapshot){
+ const current=new Map();
+ for await(const [name,handle] of folder.entries()){
+  if(handle.kind==='file'&&name.startsWith('character-')&&name.endsWith('.json'))current.set(name,await (await handle.getFile()).text());
+ }
+ // Restore previous files before deleting newly created files.
+ for(const [name,raw] of snapshot){
+  if(current.get(name)===raw)continue;
+  const handle=await folder.getFileHandle(name,{create:true});
+  const writer=await handle.createWritable();
+  try{await writer.write(raw);await writer.close();}
+  catch(error){try{await writer.abort();}catch(e){}throw error;}
+  if(await (await handle.getFile()).text()!==raw)throw Error('Rollback verification failed for '+name);
+ }
+ for(const name of current.keys())if(!snapshot.has(name))await folder.removeEntry(name);
+ const verified=new Map();
+ for await(const [name,handle] of folder.entries()){
+  if(handle.kind==='file'&&name.startsWith('character-')&&name.endsWith('.json'))verified.set(name,await (await handle.getFile()).text());
+ }
+ if(verified.size!==snapshot.size||[...snapshot].some(([name,raw])=>verified.get(name)!==raw))throw Error('Rollback folder verification failed.');
+}
 async function connectCharacterFolder(mode='choose'){
  if(folderConnecting)return;
  if(mode==='choose'&&!window.showDirectoryPicker){const help=document.getElementById('folder-storage-help');if(help){help.open=true;help.scrollIntoView({block:'nearest'});}notify('Folder access is unavailable. See How to enable folder storage below.');return;}
@@ -1782,7 +1803,11 @@ async function connectCharacterFolder(mode='choose'){
   const openBefore=builds.find(b=>b.id===state.buildId);
   const openAfter=all.find(b=>b.id===state.buildId);
   try{await writeFolderBuilds(folder,all,{reconnecting:true});}
-  catch(error){throw Error('Reconnection was interrupted while writing character files. Some folder files may have changed; the browser library was not replaced. Reconnect again to reconcile, or inspect the Backups folder. '+error.message);}
+  catch(error){
+   try{await rollbackReconnectFiles(folder,diskSnapshot);}
+   catch(rollbackError){throw Error('Reconnection failed and folder rollback was incomplete. Browser library retained. Inspect the Backups folder before retrying. Original error: '+error.message+'; rollback error: '+rollbackError.message);}
+   throw Error('Reconnection failed; original character files restored and browser library retained. '+error.message);
+  }
   localStorage.setItem(LIBRARY,JSON.stringify(all));recordFolderSync(all);
   if(openBefore&&sameCharacterState(openBefore.state,state)){
    if(openAfter){state=loadState(openAfter.state);state.buildId=openAfter.id;}else delete state.buildId;
