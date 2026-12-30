@@ -1795,7 +1795,11 @@ async function deleteCharacterBuild(id){
    const latest=getBuilds().find(b=>b.id===id);if(!latest)throw Error('Character no longer exists.');
    const filename=folderFilename(id),archive=await folder.getDirectoryHandle('Deleted Characters',{create:true});
    const h=await archive.getFileHandle(filename.slice(0,-5)+'--'+Date.now()+'-'+Math.random().toString(36).slice(2,8)+'.json',{create:true});
-   const writer=await h.createWritable();await writer.write(JSON.stringify({format:'AdventurerPlannerLibraryEntry2024',...latest},null,2));await writer.close();
+   const diskFiles=await characterDiskFiles(folder,id);
+   for(const f of diskFiles)if(f.b.updated!==latest.updated||JSON.stringify(f.b.state)!==JSON.stringify(latest.state))throw Error('Disk and browser versions differ. Resolve the storage conflict before deleting.');
+   const archiveRaw=JSON.stringify({format:'AdventurerPlannerLibraryEntry2024',...latest},null,2);
+   const writer=await h.createWritable();await writer.write(archiveRaw);await writer.close();
+   if(await (await h.getFile()).text()!==archiveRaw)throw Error('Archive verification failed; original character retained.');
    const remaining=getBuilds().filter(b=>b.id!==id);
    localStorage.setItem(LIBRARY,JSON.stringify(remaining));
    try{for(const f of await characterDiskFiles(folder,id))await folder.removeEntry(f.name);}catch(e){if(e.name!=='NotFoundError'){localStorage.setItem(LIBRARY,JSON.stringify([...remaining,latest]));throw e;}}
