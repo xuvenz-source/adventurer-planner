@@ -63,5 +63,16 @@ assert.deepEqual(missingLevel3,[],'Subclasses missing level 3 features');
 assert.deepEqual(invalidLevels,[],'Subclass features outside levels 3-20');
 assert.deepEqual(duplicateFeatures,[],'Duplicate subclass features');
 assert.deepEqual(missingReferences,[],'Missing bundled subclass reference entries');
+// Core class progression integrity: 20 class levels, subclass selection and feat milestones.
+assert.equal(data.classes.length,12,'2024 PHB must have twelve core classes');
+for(const cls of data.classes){
+ assert.equal(cls.subclasses.length,4,cls.name+' should offer four 2024 PHB subclasses');
+ assert.ok(cls.features.some(f=>f.level===3&&f.subclassGate),cls.name+' missing subclass selection at level 3');
+ for(const feature of cls.features)assert.ok(Number.isInteger(feature.level)&&feature.level>=1&&feature.level<=20,cls.name+' invalid class feature level: '+feature.name);
+ for(const level of [4,8,12,16])assert.ok(cls.features.some(f=>f.level===level&&f.name==='Ability Score Improvement'),cls.name+' missing ASI at level '+level);
+ assert.ok(cls.features.some(f=>f.level===19&&f.name==='Epic Boon'),cls.name+' missing Epic Boon at level 19');
+ const ids=cls.subclasses.map(s=>s.id);
+ assert.equal(new Set(ids).size,ids.length,cls.name+' duplicate subclass identifiers');
+}
 console.log('Audited '+audited+' subclasses across '+data.classes.length+' classes');
 console.log('PASS: subclass feature reference and progression checks');
