@@ -1701,6 +1701,16 @@ function queueFolderBuilds(builds){
  folderPendingWrites++;refreshStorageHealth();
  folderWriteQueue=folderWriteQueue.catch(()=>{}).then(async()=>{const run=async()=>{if(characterFolder!==folder)throw Error('Storage folder changed.');const current=getBuilds();const fresh=snapshot.filter(b=>current.some(c=>c.id===b.id&&c.updated===b.updated&&sameCharacterState(c.state,b.state)));await writeFolderBuilds(folder,fresh);if(characterFolder===folder){const synced=folderSyncRecord();for(const b of fresh)synced[b.id]=b.updated;localStorage.setItem(FOLDER_SYNC_KEY,JSON.stringify(synced));}};if(navigator.locks)await navigator.locks.request('adventurer-planner-folder-write',run);else await run();}).then(()=>{if(characterFolder===folder){folderSaveError='';}}).catch(e=>{folderSaveError=e.message;notify('Folder save failed; browser copy retained. '+e.message);}).finally(()=>{folderPendingWrites--;refreshStorageHealth();});
 }
+function reconnectRecoveryNeeded(b,disk,sameFolder,synced){
+ if(disk){
+  if(sameFolder&&b.updated!==disk.updated){
+   if(synced[b.id]===b.updated)return false;
+   if(synced[b.id]===disk.updated)return true;
+  }
+  return String(b.updated)>String(disk.updated);
+ }
+ return !sameFolder||!Object.hasOwn(synced,b.id)||b.updated!==synced[b.id];
+}
 async function connectCharacterFolder(mode='choose'){
  if(folderConnecting)return;
  if(!window.showDirectoryPicker){const help=document.getElementById('folder-storage-help');if(help){help.open=true;help.scrollIntoView({block:'nearest'});}notify('Folder access is unavailable. See How to enable folder storage below.');return;}
@@ -1743,8 +1753,7 @@ async function connectCharacterFolder(mode='choose'){
   const recovery=builds.filter(b=>{
    if(resolved.has(b.id))return false;
    const disk=merged.get(b.id);
-   if(disk)return String(b.updated)>String(disk.updated);
-   return !sameFolder||!Object.hasOwn(synced,b.id)||String(b.updated)>String(synced[b.id]);
+   return reconnectRecoveryNeeded(b,disk,sameFolder,synced);
   });
   if(recovery.length&&(!sameFolder||!Object.keys(synced).length)){
    if(confirm('Import '+recovery.length+' browser recovery character(s) into this folder? Cancel keeps the existing connection and browser library unchanged.')){
