@@ -295,9 +295,14 @@ function classSkillRule(){let c=cl(state.plan[0]),r=c?.skills?.[0];return r?.cho
 function bgSkills(){return Object.keys(background()?.skills?.[0]||{}).filter(x=>x in SKILLS);}
 const CONDITIONAL_FEAT_SKILLS={'Observant':['insight','investigation','perception'],'Keen Mind':['arcana','history','investigation','nature','religion']};
 function baseProfSkills(){const rule=classSkillRule();return uniq([...bgSkills(),...state.classSkills.filter(s=>rule.from.includes(s)),...state.extraSkills]);}
-function conditionalFeatSkills(){
+function conditionalFeatSkills(max=20){
  const proficient=new Set(baseProfSkills()),expert=new Set(),grants=[];
- for(const {slot,entry,feat} of selectedFeats()){
+ for(const {slot,entry,feat} of selectedFeats(max)){
+  if(feat.name==='Skill Expert'){
+   if(Object.hasOwn(SKILLS,entry.skill)&&!proficient.has(entry.skill)){proficient.add(entry.skill);grants.push({key:slot.key,skill:entry.skill,kind:'proficiency'});}
+   if(proficient.has(entry.expertSkill)&&!expert.has(entry.expertSkill)){expert.add(entry.expertSkill);grants.push({key:slot.key,skill:entry.expertSkill,kind:'expertise'});}
+   continue;
+  }
   if(feat.name==='Boon of Skill'){Object.keys(SKILLS).forEach(x=>proficient.add(x));continue;}
   const allowed=CONDITIONAL_FEAT_SKILLS[feat.name],skill=entry.skill;
   if(!allowed?.includes(skill))continue;
@@ -319,7 +324,7 @@ function expertiseSources(){
  grant('bard',2,2,'Expertise');grant('bard',9,2,'Expertise');
  grant('ranger',2,1,'Deft Explorer');grant('ranger',9,2,'Expertise');
  grant('wizard',2,1,'Scholar',SCHOLAR_SKILLS);
- if(hasFeat('Skill Expert'))sources.push({label:'Skill Expert feat',count:1,eligible:null});
+
  if(hasFeat('Boon of Skill'))sources.push({label:'Boon of Skill feat',count:1,eligible:null});
  return sources;
 }
@@ -438,7 +443,7 @@ function featPrerequisiteReview(feat,level){
  const good=checks.filter(x=>x.valid);
  return {valid:good.length>0,manual:good.length>0&&good.every(x=>x.manual)};
 }
-function warnings(){const w=[];for(const {entry,feat} of selectedFeats())if(CONDITIONAL_FEAT_SKILLS[feat.name]&&!CONDITIONAL_FEAT_SKILLS[feat.name].includes(entry.skill))w.push('Choose a skill for '+feat.name+'.');const counts=levelCount(),d=derived(),r=species(),bg=background();if(!state.name.trim())w.push('Name your character.');if(!r)w.push('Choose a species.');if(!bg)w.push('Choose a background.');if(state.plan.some(id=>!cl(id)))w.push('Choose a class for every planned level.');
+function warnings(){const w=[];for(const {slot,feat} of selectedFeats())if(feat.name==='Skill Expert'){const grants=conditionalFeatSkills().grants.filter(g=>g.key===slot.key);if(!grants.some(g=>g.kind==='proficiency'))w.push('Choose a new skill proficiency for Skill Expert.');if(!grants.some(g=>g.kind==='expertise'))w.push('Choose an eligible Expertise skill for Skill Expert.');}for(const {entry,feat} of selectedFeats())if(CONDITIONAL_FEAT_SKILLS[feat.name]&&!CONDITIONAL_FEAT_SKILLS[feat.name].includes(entry.skill))w.push('Choose a skill for '+feat.name+'.');const counts=levelCount(),d=derived(),r=species(),bg=background();if(!state.name.trim())w.push('Name your character.');if(!r)w.push('Choose a species.');if(!bg)w.push('Choose a background.');if(state.plan.some(id=>!cl(id)))w.push('Choose a class for every planned level.');
  if(r?.variants.length&&!state.variant)w.push('Choose your species lineage or ancestry.');
  if(r?.size?.length>1&&!state.size)w.push('Choose a size for your species.');
  if(bg){let total=Object.values(state.bonuses).reduce((a,b)=>a+Number(b||0),0);if(total!==3||A.some(a=>state.bonuses[a]&&!bg.ability.includes(a)))w.push('Assign +3 background ability points.');}
@@ -568,6 +573,12 @@ let ab=f?.ability?.[0],extra='';
 if(f?.name==='Ability Score Improvement')extra='<div class="grid-2">'+select('Increase +1',A.map(a=>({value:a,label:a.toUpperCase()})),e.a||'','feat-a:'+s.key,'Ability')+select('Increase +1',A.map(a=>({value:a,label:a.toUpperCase()})),e.b||'','feat-b:'+s.key,'Ability')+'</div>';
 else if(ab?.choose)extra=select('Ability increase',ab.choose.from.map(a=>({value:a,label:a.toUpperCase()})),e.a||'','feat-a:'+s.key,'Choose');
 else if(ab)extra='<span class="small">'+Object.entries(ab).filter(([a])=>A.includes(a)).map(([a,v])=>a.toUpperCase()+' +'+v).join(', ')+'</span>';
+if(f?.name==='Skill Expert'){
+ const prior=conditionalFeatSkills(s.i-1),eligible=Object.keys(SKILLS).filter(x=>!prior.proficient.includes(x));
+ const expertise=uniq([...prior.proficient,...(eligible.includes(e.skill)?[e.skill]:[])]).filter(x=>!prior.expert.includes(x));
+ extra+=select('New skill proficiency',eligible.map(x=>({value:x,label:title(x)})),e.skill||'','feat-skill:'+s.key,'Choose skill');
+ extra+=select('Expertise',expertise.map(x=>({value:x,label:title(x)})),e.expertSkill||'','feat-expert:'+s.key,'Choose skill');
+}
 if(CONDITIONAL_FEAT_SKILLS[f?.name]){
  const grant=conditionalFeatSkills().grants.find(g=>g.key===s.key);
  extra+=select('Skill choice',CONDITIONAL_FEAT_SKILLS[f.name].map(x=>({value:x,label:title(x)})),e.skill||'','feat-skill:'+s.key,'Choose skill')+(grant?'<p class="small">'+esc(title(grant.kind)+' in '+title(grant.skill))+'</p>':'');
@@ -1497,7 +1508,8 @@ else if(key==='score'){const prev=state.scores[arg],val=validInt(v,state.method=
 else if(key==='bonus')state.bonuses[arg]=validInt(v,0,2,0);
 else if(key==='skill'){state.classSkills=el.checked?uniq([...state.classSkills,arg]):state.classSkills.filter(x=>x!==arg);if(!profSkills().includes(arg))state.expertise=state.expertise.filter(x=>x!==arg);}
 else if(key==='feat'){if(v)state.feats[arg]={name:v,a:'',b:''};else delete state.feats[arg];}
-else if(key==='feat-skill'){const e=state.feats[arg];if(e&&(v===''||CONDITIONAL_FEAT_SKILLS[e.name]?.includes(v)))e.skill=v;}
+else if(key==='feat-skill'){const e=state.feats[arg];if(e&&(v===''||CONDITIONAL_FEAT_SKILLS[e.name]?.includes(v)||e.name==='Skill Expert'&&Object.hasOwn(SKILLS,v)))e.skill=v;}
+else if(key==='feat-expert'){const e=state.feats[arg];if(e?.name==='Skill Expert'&&(v===''||Object.hasOwn(SKILLS,v)))e.expertSkill=v;}
 else if(key==='feat-a'||key==='feat-b'){if(state.feats[arg])state.feats[arg][key==='feat-a'?'a':'b']=v;}
 else if(key==='mi-list'||key==='mi-ability'){const mi=magicInitiateSources().find(x=>x.id===arg);if(!mi)return;
  if(key==='mi-list'&&!mi.fixedList){if(v&&magicInitiateSources().some(x=>x.id!==arg&&x.list===v)){notify('Magic Initiate must use a different list each time.');render();return;}state.magicInitiate[arg]={...state.magicInitiate[arg],list:['Cleric','Druid','Wizard'].includes(v)?v:''};spellView.source=arg;spellView.level='all';}
