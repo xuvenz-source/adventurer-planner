@@ -7,6 +7,7 @@ on:
       - 'tests/subclass-progression.test.cjs'
       - 'tests/character-options.test.cjs'
       - 'tests/multiclass-spellcasting.test.cjs'
+      - 'tests/defense-calculations.test.cjs'
       - '.github/workflows/invocation-storage.yml'
   pull_request:
     paths:
@@ -15,6 +16,7 @@ on:
       - 'tests/subclass-progression.test.cjs'
       - 'tests/character-options.test.cjs'
       - 'tests/multiclass-spellcasting.test.cjs'
+      - 'tests/defense-calculations.test.cjs'
       - '.github/workflows/invocation-storage.yml'
   workflow_dispatch:
 jobs:
@@ -29,3 +31,4 @@ jobs:
           node tests/subclass-progression.test.cjs
           node tests/character-options.test.cjs
           node tests/multiclass-spellcasting.test.cjs
+          node tests/defense-calculations.test.cjs
