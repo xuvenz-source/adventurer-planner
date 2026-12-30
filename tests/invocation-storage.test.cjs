@@ -68,4 +68,12 @@ assert.deepEqual(Array.from(ctx.state.skilledChoices['Skilled|invocation:lesson:
 const restored=JSON.parse(JSON.stringify({options:{EI:middle},invocationLevels:ctx.state.invocationLevels,feats:ctx.state.feats}));
 assert.deepEqual(norm(restored.invocationLevels,restored.options.EI),[2,3,7]);
 assert.equal(restored.feats['invocation:lesson:1'].name,'Tough');
+// Loading an older JSON backup must prune stale lesson choices without mutating live state.
+const imported={options:{EI:['Lessons of the First Ones']},feats:{'invocation:lesson:0':{name:'Alert'},'invocation:lesson:1':{name:'Lucky'}},magicInitiate:{'invocation:lesson:1':{list:'Wizard'}},skilledChoices:{'Skilled|invocation:lesson:1':['arcana']}};
+ctx.pruneLessonFeatChoices(imported.options.EI,imported);
+assert.equal(imported.feats['invocation:lesson:0'].name,'Alert');
+assert.equal(imported.feats['invocation:lesson:1'],undefined);
+assert.equal(imported.magicInitiate['invocation:lesson:1'],undefined);
+assert.equal(imported.skilledChoices['Skilled|invocation:lesson:1'],undefined);
+assert.match(source,/pruneLessonFeatChoices\(result\.options\.EI\|\|\[\],result\)/,'Saved character loading must invoke cleanup');
 console.log('PASS: invocation storage and progression regression assertions');
