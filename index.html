@@ -211,7 +211,7 @@ function subclassFeaturesAtLevel(sub,level){
    if(Array.isArray(node)){node.forEach(walk);return;}
    if(node.type==='refSubclassFeature'&&typeof node.subclassFeature==='string'){
     const parts=node.subclassFeature.split('|');
-    if(parts[3]===sub.name&&Number.isInteger(Number(parts[5]))&&Number(parts[5])>=3&&Number(parts[5])<=20&&parts[0])found.push({name:parts[0],level:Number(parts[5])});
+    if((parts[3]===sub.id||parts[3]===sub.name)&&parts[2]==='XPHB'&&parts[4]==='XPHB'&&Number.isInteger(Number(parts[5]))&&Number(parts[5])>=3&&Number(parts[5])<=20&&parts[0])found.push({name:parts[0],level:Number(parts[5])});
    }
    Object.values(node).forEach(walk);
   };
