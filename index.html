@@ -365,7 +365,7 @@ function toolProficiencyTaken(tool){return effectiveToolProficiencies().includes
 function loreBonusSkills(){const l=levelCount().bard||0;return l>=3&&subOf('bard',l)?.id==='Lore'?uniq(state.loreSkills||[]).filter(x=>Object.hasOwn(SKILLS,x)).slice(0,3):[];}
 function feyGlamourSkills(){const l=levelCount().ranger||0;return l>=3&&subOf('ranger',l)?.id==='Fey Wanderer'&&['deception','performance','persuasion'].includes(state.feyGlamourSkill)?[state.feyGlamourSkill]:[];}
 function otherworldlyGlamourBonus(m){const l=levelCount().ranger||0;return l>=3&&subOf('ranger',l)?.id==='Fey Wanderer'?Math.max(1,m.wis):0;}
-function skillCheckModifier(skill,d,expert=false){const ability=SKILLS[skill];return d.m[ability]+(d.skills.includes(skill)?d.prof:0)+(expert?d.prof:0)+(['deception','performance','persuasion'].includes(skill)?otherworldlyGlamourBonus(d.m):0);}
+function skillCheckModifier(skill,d,expert=false){const ability=SKILLS[skill];return d.m[ability]+(d.skills.includes(skill)?d.prof:0)+(expert?d.prof:0)+(ability==='cha'?otherworldlyGlamourBonus(d.m):0);}
 function baseProfSkills(){const rule=classSkillRule();return uniq([...bgSkills(),...state.classSkills.filter(s=>rule.from.includes(s)),...state.extraSkills,...loreBonusSkills(),...studentOfWarSkills(),...feyGlamourSkills()]);}
 function skilledSources(max=20){
  const out=[],supported=['Skilled','Musician','Crafter'];
