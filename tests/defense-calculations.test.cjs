@@ -74,16 +74,18 @@ assert.equal(ambusher.initiative,8,'Alert and Dread Ambusher stack using total c
 assert.equal(ambusher.initiativeAdvantage,true,'Assassinate stacks with initiative modifiers');
 console.log('PASS: HP, multiclass hit dice, Tough, Dwarf, Draconic and initiative calculations');
 
-const sb=html.indexOf('function effectiveSavingThrows()'),se=html.indexOf('\nfunction derived()',sb);
+const sb=html.indexOf('function ironMindAlternativeRequired()'),se=html.indexOf('\nfunction derived()',sb);
 assert.ok(sb>=0&&se>sb);
-function saves(first,levels,subclass={},alternative='',feats=[]){
- const ctx=vm.createContext({state:{plan:[first],ironMindSave:alternative},A:['str','dex','con','int','wis','cha'],selectedFeats:()=>feats.map(([name,a])=>({feat:{name},entry:{a}})),cl:id=>({saves:({fighter:['str','con'],rogue:['dex','int'],cleric:['wis','cha'],ranger:['str','dex']})[id]}),levelCount:()=>levels,subOf:id=>subclass[id]?{id:subclass[id]}:null});
+function saves(first,levels,subclass={},alternative='',feats=[],plan=[first]){
+ const ctx=vm.createContext({state:{plan,ironMindSave:alternative},A:['str','dex','con','int','wis','cha'],selectedFeats:(max=20)=>feats.filter(([, ,i=4])=>i<=max).map(([name,a])=>({feat:{name},entry:{a}})),cl:id=>({saves:({fighter:['str','con'],rogue:['dex','int'],cleric:['wis','cha'],ranger:['str','dex']})[id]}),levelCount:()=>levels,subOf:id=>subclass[id]?{id:subclass[id]}:null});
  vm.runInContext(html.slice(sb,se),ctx);return Array.from(ctx.effectiveSavingThrows());
 }
 assert.deepEqual(saves('fighter',{fighter:1,rogue:1}),['str','con'],'Multiclass does not grant additional starting saves');
 assert.deepEqual(saves('rogue',{rogue:15}),['dex','int','wis','cha'],'Slippery Mind');
 assert.deepEqual(saves('ranger',{ranger:7},{ranger:'Gloom Stalker'}),['str','dex','wis'],'Iron Mind grants Wisdom');
 assert.deepEqual(saves('cleric',{cleric:1,ranger:7},{ranger:'Gloom Stalker'},'int'),['wis','cha','int'],'Iron Mind alternative when Wisdom already proficient');
+assert.deepEqual(saves('ranger',{ranger:8},{ranger:'Gloom Stalker'},'int',[['Resilient','wis',4]],Array(8).fill('ranger')),['str','dex','wis','int'],'Earlier Resilient enables Iron Mind alternative');
+assert.deepEqual(saves('ranger',{ranger:8},{ranger:'Gloom Stalker'},'int',[['Resilient','wis',8]],Array(8).fill('ranger')),['str','dex','wis'],'Later Resilient does not retroactively enable alternative');
 assert.deepEqual(saves('fighter',{fighter:4},{},'',[['Resilient','wis']]),['str','con','wis'],'Resilient grants chosen save');
 assert.deepEqual(saves('fighter',{fighter:4},{},'',[['Resilient','invalid']]),['str','con'],'Invalid Resilient choice grants no save');
 console.log('PASS: starting class, subclass and feat saving throw proficiencies');
