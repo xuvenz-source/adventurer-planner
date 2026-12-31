@@ -36,11 +36,11 @@ console.log('PASS: equipment AC, shields, class defenses, Mage Armor and Barkski
  // Exercise the actual derived character statistics with controlled inputs.
 const db=html.indexOf('function derived()'),de=html.indexOf('\nfunction castingSources()',db);
 assert.ok(db>=0&&de>db);
-function stats(plan, speciesName='Human', feats=[], subclass={}, con=14){
- const state={plan,species:speciesName,variant:'',ac:'',hp:'',gearSlots:{armor:'',offhand:''}};
+function stats(plan, speciesName='Human', feats=[], subclass={}, con=14, armor='', offhand=''){
+ const state={plan,species:speciesName,variant:'',ac:'',hp:'',gearSlots:{armor,offhand}};
  const dice={fighter:10,wizard:6,barbarian:12,sorcerer:6,rogue:8};
  const counts=Object.fromEntries([...new Set(plan)].map(id=>[id,plan.filter(x=>x===id).length]));
- const ctx=vm.createContext({state,A:['str','dex','con','int','wis','cha'],abilityTotals:()=>({str:10,dex:14,con,int:10,wis:10,cha:10}),mod:n=>Math.floor((n-10)/2),cl:id=>dice[id]?{hitDie:dice[id]}:null,levelCount:()=>counts,subOf:(id,l)=>l>=3&&subclass[id]?{id:subclass[id]}:null,hasFeat:n=>feats.includes(n),species:()=>({speed:30}),equipmentAC:()=>({ac:12}),pb:()=>2+Math.floor((plan.length-1)/4),profSkills:()=>[],effectiveSavingThrows:()=>[]});
+ const ctx=vm.createContext({state,ARMOR_AC,A:['str','dex','con','int','wis','cha'],abilityTotals:()=>({str:10,dex:14,con,int:10,wis:10,cha:10}),mod:n=>Math.floor((n-10)/2),cl:id=>dice[id]?{hitDie:dice[id]}:null,levelCount:()=>counts,subOf:(id,l)=>l>=3&&subclass[id]?{id:subclass[id]}:null,hasFeat:n=>feats.includes(n),species:()=>({speed:30}),equipmentAC:()=>({ac:12}),pb:()=>2+Math.floor((plan.length-1)/4),profSkills:()=>[],effectiveSavingThrows:()=>[]});
  vm.runInContext(html.slice(db,de),ctx);return ctx.derived();
 }
 assert.equal(stats(['fighter']).hp,12);
@@ -52,6 +52,11 @@ assert.equal(stats(['wizard','wizard'],'Human',[],{},2).hp,3,'Minimum one HP per
 assert.equal(stats(['fighter'],'Human',['Alert']).initiative,4);
 assert.equal(stats(Array(5).fill('fighter')).prof,3);
 assert.equal(stats(Array(5).fill('barbarian')).speed,40,'Barbarian Fast Movement');
+for(const armor of ['Ring Mail','Chain Mail','Splint Armor','Plate Armor'])assert.equal(stats(Array(5).fill('barbarian'),'Human',[],{},14,armor).speed,30,'Heavy armor disables Barbarian movement: '+armor);
+for(const armor of ['Leather Armor','Half Plate Armor'])assert.equal(stats(Array(5).fill('barbarian'),'Human',[],{},14,armor).speed,40,'Non-heavy armor permits Barbarian movement: '+armor);
+assert.equal(stats(Array(2).fill('monk'),'Human',[],{},14,'Leather Armor').speed,30,'Monk movement disabled by armor');
+assert.equal(stats(Array(2).fill('monk'),'Human',[],{},14,'','Shield').speed,30,'Monk movement disabled by shield');
+assert.equal(stats(['monk','monk','barbarian','barbarian','barbarian','barbarian','barbarian']).speed,50,'Monk and Barbarian movement stack when unarmored');
 assert.equal(stats(Array(2).fill('monk')).speed,40,'Monk movement at level 2');
 assert.equal(stats(Array(6).fill('monk')).speed,45,'Monk movement at level 6');
 for(const [level,expected] of [[1,30],[2,40],[5,40],[6,45],[10,50],[14,55],[18,60],[20,60]])assert.equal(stats(Array(level).fill('monk')).speed,expected,'Monk speed progression at level '+level);
@@ -179,7 +184,7 @@ const p=html.indexOf('const pb='),pe=html.indexOf(';',p);
 const dice={barbarian:12,bard:8,cleric:8,druid:8,fighter:10,monk:8,paladin:10,ranger:10,rogue:8,sorcerer:6,warlock:8,wizard:6};
 for(const cls of data.classes)for(let level=1;level<=20;level++){
  const state={plan:Array(level).fill(cls.id),species:'Human',variant:'',ac:'',hp:''};
- const ctx=vm.createContext({state,A:['str','dex','con','int','wis','cha'],abilityTotals:()=>({str:10,dex:14,con:14,int:10,wis:10,cha:10}),mod:n=>Math.floor((n-10)/2),cl:id=>data.classes.find(c=>c.id===id),levelCount:()=>({[cls.id]:level}),getLevel:()=>level,subOf:()=>null,hasFeat:()=>false,species:()=>({speed:30}),equipmentAC:()=>({ac:12}),profSkills:()=>[],selectedFeats:()=>[]});
+ const ctx=vm.createContext({state,ARMOR_AC,A:['str','dex','con','int','wis','cha'],abilityTotals:()=>({str:10,dex:14,con:14,int:10,wis:10,cha:10}),mod:n=>Math.floor((n-10)/2),cl:id=>data.classes.find(c=>c.id===id),levelCount:()=>({[cls.id]:level}),getLevel:()=>level,subOf:()=>null,hasFeat:()=>false,species:()=>({speed:30}),equipmentAC:()=>({ac:12}),profSkills:()=>[],selectedFeats:()=>[]});
  vm.runInContext(html.slice(p,pe+1)+'\n'+html.slice(sb,se)+'\n'+html.slice(db,de),ctx);
  const d=ctx.derived(),die=dice[cls.id];
  assert.equal(d.hp,die+2+(level-1)*(die/2+3),cls.name+' HP at '+level);
