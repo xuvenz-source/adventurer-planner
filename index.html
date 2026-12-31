@@ -491,7 +491,7 @@ function derived(){const score=abilityTotals(), m=Object.fromEntries(A.map(a=>[a
  const counts=levelCount(),monk=counts.monk||0,barbarian=counts.barbarian||0,armor=state.gearSlots?.armor||'',shield=state.gearSlots?.offhand==='Shield';
  if(typeof speed==='number'){
   if(monk>=2&&!armor&&!shield)speed+=monk>=18?30:monk>=14?25:monk>=10?20:monk>=6?15:10;
-  if(barbarian>=5&&!['Ring Mail','Chain Mail','Splint Armor','Plate Armor'].includes(armor))speed+=10;
+  if(barbarian>=5&&ARMOR_AC[armor]?.[1]!=='heavy')speed+=10;
   if(hasFeat('Speedy'))speed+=10;
   if(hasFeat('Boon of Speed'))speed+=30;
  }
