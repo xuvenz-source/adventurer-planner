@@ -1009,7 +1009,12 @@ const reviewSpellGroup=(label,names)=>names.length?'<div style="margin-bottom:12
 let wizardReview=reviewSpellGroup('Wizard · Cantrips',spellPicks('wizard').filter(n=>findSpell(n)?.level===0))+reviewSpellGroup('Wizard · Prepared spells',[...wizardPrepared].filter(n=>!wizardAlways.has(n)))+wizardMasterySources().map(x=>reviewSpellGroup(x.name,spellPicks(x.id).filter(n=>isLegalSpell(findSpell(n),x)))).join('')+reviewSpellGroup('Wizard · Unprepared spellbook',[...wizardRecorded].filter(n=>!wizardPrepared.has(n)&&!wizardAlways.has(n)));
 const retainedWizard=uniq([...wizardKeys].flatMap(k=>spellPicks(k)).filter(n=>findSpell(n)?.level>0&&!wizardRecorded.has(n)));
 wizardReview+=reviewSpellGroup('Wizard · Retained spells requiring review',retainedWizard);
-let spells=card('Chosen spells', (wizardReview+Object.keys(state.spells).filter(k=>!wizardKeys.has(k)&&spellPicks(k).length).map(k=>reviewSpellGroup(sourceName(k),spellPicks(k))).join(''))||'<p class="muted">No spells selected.</p>');
+const reviewSources=new Map(spellSources().map(s=>[s.id,s]));
+let spells=card('Chosen spells', (wizardReview+Object.keys(state.spells).filter(k=>!wizardKeys.has(k)&&spellPicks(k).length).map(k=>{
+ const source=reviewSources.get(k),picks=spellPicks(k).filter(n=>findSpell(n));
+ const legal=picks.filter(n=>{const sp=findSpell(n);return k==='extra'||(k==='arcanum'?(levelCount().warlock||0)>=11&&sp.classes.includes('Warlock')&&sp.level>=6&&sp.level<=Math.min(9,6+Math.floor((levelCount().warlock-11)/2)):!!source&&isLegalSpell(sp,source));});
+ return reviewSpellGroup(sourceName(k),legal)+reviewSpellGroup(sourceName(k)+' · Retained spells requiring review',picks.filter(n=>!legal.includes(n)));
+ }).join(''))||'<p class="muted">No spells selected.</p>');
 let notes=card('Notes','<div class="stack">'+[['Languages',['Common',...state.languageChoices,...(levelCount().rogue>=1?["Thieves' Cant"]:[]),state.languages].filter(Boolean).filter((v,i,a)=>a.indexOf(v)===i).join(', ')],['Equipment',state.equipment],['Character concept',state.notes],['Other choices',state.profNotes]].map(([l,v])=>'<div><div class="label">'+l+'</div><p style="white-space:pre-wrap">'+esc(v||'—')+'</p></div>').join('')+'</div>');
 let allKnown=uniq([...Object.values(state.spells).flat(),...autoGrants().map(g=>g.name)]).map(findSpell).filter(Boolean).sort((a,b)=>a.level-b.level||a.name.localeCompare(b.name));
 let spellLevels=card('All known spells by spell level',Array.from({length:10},(_,lvl)=>{let list=allKnown.filter(sp=>sp.level===lvl);return list.length?'<div style="margin-bottom:14px"><h3>'+(lvl?'Level '+lvl:'Cantrips')+'</h3><p>'+list.map(sp=>referenceLink('spell',sp.name,sp.page,sp.name)).join(' · ')+'</p></div>':''}).join('')||'<p>No known spells selected.</p>');
