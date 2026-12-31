@@ -93,3 +93,32 @@ for(const [adjustment,status] of [[50,'Unencumbered'],[51,'Encumbered'],[101,'He
 assert.equal(inventory({speciesName:'Goliath'}).ctx.carryingWeight().capacity,300);
 assert.equal(inventory({size:'L'}).ctx.carryingWeight().capacity,300);
 console.log('PASS: inventory ownership, duplicate equipment, defensive spell reconciliation and carrying weight');
+
+ // Feat prerequisite alternatives and expertise allocation.
+const fb=html.indexOf('function checkFeatPrereq('),fe=html.indexOf('\n// Evaluate prerequisites',fb);
+assert.ok(fb>=0&&fe>fb);
+const fc=vm.createContext({A:['str','dex','con','int','wis','cha'],timeline:()=>[{i:1,c:{},features:['Weapon Mastery']},{i:3,c:{caster:'full'},features:['Spellcasting']}]});
+vm.runInContext(html.slice(fb,fe),fc);
+const scores={str:14,dex:12,con:10,int:10,wis:10,cha:10};
+const check=(prerequisite,at=4,armor=null)=>fc.checkFeatPrereq({prerequisite},at,scores,armor);
+assert.equal(check([{level:4}],3),false);
+assert.equal(check([{level:4}],4),true);
+assert.equal(check([{ability:[{str:13},{dex:13}]}]),true);
+assert.equal(check([{ability:[{str:15},{dex:13}]}]),false);
+assert.equal(check([{feature:['Weapon Mastery']}]),true);
+assert.equal(check([{spellcasting:true}],2),false);
+assert.equal(check([{spellcasting:true}],3),true);
+assert.equal(check([{proficiency:[{armor:'medium'}]}],4,new Set(['light'])),false);
+assert.equal(check([{proficiency:[{armor:'medium'}]}],4,new Set(['medium'])),true);
+const eb=html.indexOf('function expertiseAllocation('),ee=html.indexOf('\nfunction expertiseDisplay(',eb);
+assert.ok(eb>=0&&ee>eb);
+const ec=vm.createContext({state:{expertise:['arcana','stealth']},expertiseSources:()=>[{label:'Rogue',count:2,eligible:null},{label:'Scholar',count:1,eligible:['arcana','history']}],conditionalFeatSkills:()=>({expert:['perception'],grants:[{kind:'expertise',skill:'perception'}]}),profSkills:()=>['arcana','history','stealth','perception','athletics'],uniq:a=>[...new Set(a)],title:x=>x});
+vm.runInContext(html.slice(eb,ee),ec);
+let allocation=ec.expertiseAllocation(['arcana','stealth','athletics','invalid']);
+assert.equal(allocation.total,4);assert.equal(allocation.used,4);
+assert.deepEqual(Array.from(allocation.invalid),['invalid']);
+assert.deepEqual(Array.from(allocation.sources[1].assigned),['arcana']);
+assert.equal(ec.canAssignExpertise('athletics'),true);
+assert.equal(ec.canAssignExpertise('perception'),false);
+assert.equal(ec.canAssignExpertise('invalid'),false);
+console.log('PASS: feat prerequisites and constrained expertise allocation');
