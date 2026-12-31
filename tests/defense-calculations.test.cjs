@@ -35,6 +35,20 @@ assert.equal(calculate({barkskin:true,spells:['Barkskin']}).ac,17,'Barkskin impo
 assert.equal(calculate({armor:'Plate Armor',barkskin:true,spells:['Barkskin']}).ac,18,'Barkskin does not reduce stronger armor');
 console.log('PASS: equipment AC, shields, class defenses, Mage Armor and Barkskin');
 
+const skillBegin=html.indexOf('function skillCheckModifier('),skillEnd=html.indexOf('\nfunction baseProfSkills()',skillBegin);
+assert.ok(skillBegin>=0&&skillEnd>skillBegin,'Skill modifier function missing');
+const skillCtx=vm.createContext({SKILLS:{deception:'cha',performance:'cha',persuasion:'cha',intimidation:'cha',perception:'wis'},otherworldlyGlamourBonus:()=>3});
+vm.runInContext(html.slice(skillBegin,skillEnd),skillCtx);
+const skillStats={m:{cha:2,wis:1},skills:['deception','perception'],prof:3};
+assert.equal(skillCtx.skillCheckModifier('deception',skillStats),8,'Fey Wanderer social skill bonus stacks with proficiency');
+assert.equal(skillCtx.skillCheckModifier('performance',skillStats),5,'Fey Wanderer social bonus applies without proficiency');
+assert.equal(skillCtx.skillCheckModifier('persuasion',skillStats),5,'Fey Wanderer social bonus includes Persuasion');
+assert.equal(skillCtx.skillCheckModifier('intimidation',skillStats),2,'Fey Wanderer bonus does not apply to Intimidation');
+assert.equal(skillCtx.skillCheckModifier('perception',skillStats,true),7,'Expertise doubles Perception proficiency');
+assert.equal(10+skillCtx.skillCheckModifier('perception',skillStats,true),17,'Passive Perception follows expertise modifier');
+console.log('PASS: Fey Wanderer skill scope, expertise and passive Perception');
+
+
  // Exercise the actual derived character statistics with controlled inputs.
 const db=html.indexOf('function derived()'),de=html.indexOf('\nfunction castingSources()',db);
 assert.ok(db>=0&&de>db);
