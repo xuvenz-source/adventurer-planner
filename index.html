@@ -471,7 +471,8 @@ function equipmentAC(m){
   if(state.mageArmor&&hasMageArmor())choices=[{name:'Mage Armor',base:13+m.dex}];
  }
  const best=choices.reduce((a,b)=>b.base>a.base?b:a);
- const normal=best.base+(shield?2:0),bark=state.barkskin&&hasBarkskin();
+ const defenseStyle=!!armor&&selectedFeats().some(({feat})=>feat.name==='Defense');
+ const normal=best.base+(shield?2:0)+(defenseStyle?1:0),bark=state.barkskin&&hasBarkskin();
  return {ac:bark?Math.max(17,normal):normal,armor:best.name+(bark?' + Barkskin':''),shield};
 }
 function ironMindAlternativeRequired(){const l=levelCount().ranger||0;return l>=7&&subOf('ranger',l)?.id==='Gloom Stalker'&&(cl(state.plan[0])?.saves||[]).includes('wis');}
@@ -482,14 +483,23 @@ function effectiveSavingThrows(){
   if(!saves.has('wis'))saves.add('wis');
   else if(['int','cha'].includes(state.ironMindSave))saves.add(state.ironMindSave);
  }
+ for(const {entry,feat} of selectedFeats())if(feat.name==='Resilient'&&A.includes(entry.a))saves.add(entry.a);
  return [...saves];
 }
 function derived(){const score=abilityTotals(), m=Object.fromEntries(A.map(a=>[a,mod(score[a])])), actual=state.plan.filter(x=>cl(x));let hp=0;if(actual.length){actual.forEach((id,i)=>{let die=cl(id).hitDie;hp+=Math.max(1,(i===0?die:die/2+1)+m.con);});if(state.species==='Dwarf')hp+=actual.length;if(hasFeat('Tough'))hp+=2*actual.length;const sorcererLevels=levelCount().sorcerer||0;if(subOf('sorcerer',sorcererLevels)?.id==='Draconic')hp+=sorcererLevels;}
  let speed=species()?.speed;if(typeof speed==='object')speed=speed.walk; if(state.species==='Elf'&&state.variant==='Wood Elf Lineage')speed=35;
- if(hasFeat('Boon of Speed')&&typeof speed==='number')speed+=30;
+ const counts=levelCount(),monk=counts.monk||0,barbarian=counts.barbarian||0,armor=state.gearSlots?.armor||'',shield=state.gearSlots?.offhand==='Shield';
+ if(typeof speed==='number'){
+  if(monk>=2&&!armor&&!shield)speed+=monk>=18?30:monk>=14?25:monk>=10?20:monk>=6?15:10;
+  if(barbarian>=5&&!['Ring Mail','Chain Mail','Splint Armor','Plate Armor'].includes(armor))speed+=10;
+  if(hasFeat('Speedy'))speed+=10;
+  if(hasFeat('Boon of Speed'))speed+=30;
+ }
  let equipped=equipmentAC(m);let ac=state.ac!==''?validInt(state.ac,0,50,equipped.ac):equipped.ac;
  let maxHp=state.hp!==''?validInt(state.hp,0,9999,hp):hp;
- return {score,m,hp:maxHp,baseHP:hp,ac,initiative:m.dex+(hasFeat('Alert')?pb():0),speed,prof:pb(),counts:levelCount(),skills:profSkills(),saves:effectiveSavingThrows()};}
+ const initiative=m.dex+(hasFeat('Alert')?pb():0)+(counts.ranger>=3&&subOf('ranger',counts.ranger)?.id==='Gloom Stalker'?m.wis:0);
+ const initiativeAdvantage=(counts.rogue>=3&&subOf('rogue',counts.rogue)?.id==='Assassin')||(counts.fighter>=3&&subOf('fighter',counts.fighter)?.id==='Champion');
+ return {score,m,hp:maxHp,baseHP:hp,ac,initiative,initiativeAdvantage,speed,prof:pb(),counts,skills:profSkills(),saves:effectiveSavingThrows()};}
 function castingSources(){let sources=[];for(const [id,l] of Object.entries(levelCount())){let c=cl(id),s=subOf(id,l),cast=c.caster?c:s?.caster?s:null;if(!cast)continue;let caster=cast.caster, tables=cast.tables||[], row=tables.find(t=>t.slots)?.rows?.[l-1]||[];let pact=caster==='pact'?c.tables[0].rows[l-1]:null, max=pact?pact[4]:row.reduce((n,v,i)=>v>0?i+1:n,0);
  sources.push({id,name:c.name+(id==='wizard'?' · Spellbook':cast===s?' · '+s.name:''),c,s,level:l,caster,ability:cast.spellcastingAbility,cantrips:cast.cantrips?.[l-1]||0,prepared:cast.prepared?.[l-1]||0,max,pact:pact?{count:pact[3],level:pact[4]}:null,slots:row});
  }return sources;}
