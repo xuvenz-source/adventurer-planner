@@ -37,15 +37,19 @@ console.log('PASS: equipment AC, shields, class defenses, Mage Armor and Barkski
 
 const skillBegin=html.indexOf('function skillCheckModifier('),skillEnd=html.indexOf('\nfunction baseProfSkills()',skillBegin);
 assert.ok(skillBegin>=0&&skillEnd>skillBegin,'Skill modifier function missing');
-const skillCtx=vm.createContext({SKILLS:{deception:'cha',performance:'cha',persuasion:'cha',intimidation:'cha',perception:'wis'},otherworldlyGlamourBonus:()=>3});
+const skillCtx=vm.createContext({SKILLS:{deception:'cha',performance:'cha',persuasion:'cha',intimidation:'cha',perception:'wis',investigation:'int',insight:'wis'},otherworldlyGlamourBonus:()=>3});
 vm.runInContext(html.slice(skillBegin,skillEnd),skillCtx);
-const skillStats={m:{cha:2,wis:1},skills:['deception','perception'],prof:3};
+const skillStats={m:{cha:2,wis:1,int:3},skills:['deception','perception','investigation'],prof:3};
 assert.equal(skillCtx.skillCheckModifier('deception',skillStats),8,'Fey Wanderer social skill bonus stacks with proficiency');
 assert.equal(skillCtx.skillCheckModifier('performance',skillStats),5,'Fey Wanderer social bonus applies without proficiency');
 assert.equal(skillCtx.skillCheckModifier('persuasion',skillStats),5,'Fey Wanderer social bonus includes Persuasion');
 assert.equal(skillCtx.skillCheckModifier('intimidation',skillStats),2,'Fey Wanderer bonus does not apply to Intimidation');
 assert.equal(skillCtx.skillCheckModifier('perception',skillStats,true),7,'Expertise doubles Perception proficiency');
 assert.equal(10+skillCtx.skillCheckModifier('perception',skillStats,true),17,'Passive Perception follows expertise modifier');
+assert.equal(10+skillCtx.skillCheckModifier('investigation',skillStats,false),16,'Passive Investigation includes proficiency');
+assert.equal(10+skillCtx.skillCheckModifier('investigation',skillStats,true),19,'Passive Investigation includes expertise');
+assert.equal(10+skillCtx.skillCheckModifier('insight',skillStats,false),11,'Passive Insight uses Wisdom when untrained');
+assert.equal(10+skillCtx.skillCheckModifier('insight',{...skillStats,skills:[...skillStats.skills,'insight']},false),14,'Passive Insight includes proficiency');
 console.log('PASS: Fey Wanderer skill scope, expertise and passive Perception');
 
 
