@@ -498,7 +498,7 @@ function derived(){const score=abilityTotals(), m=Object.fromEntries(A.map(a=>[a
  let equipped=equipmentAC(m);let ac=state.ac!==''?validInt(state.ac,0,50,equipped.ac):equipped.ac;
  let maxHp=state.hp!==''?validInt(state.hp,0,9999,hp):hp;
  const initiative=m.dex+(hasFeat('Alert')?pb():0)+(counts.ranger>=3&&subOf('ranger',counts.ranger)?.id==='Gloom Stalker'?m.wis:0);
- const initiativeAdvantage=(counts.rogue>=3&&subOf('rogue',counts.rogue)?.id==='Assassin')||(counts.fighter>=3&&subOf('fighter',counts.fighter)?.id==='Champion');
+ const initiativeAdvantage=!!(counts.barbarian>=7||(counts.rogue>=3&&subOf('rogue',counts.rogue)?.id==='Assassin')||(counts.fighter>=3&&subOf('fighter',counts.fighter)?.id==='Champion'));
  return {score,m,hp:maxHp,baseHP:hp,ac,initiative,initiativeAdvantage,speed,prof:pb(),counts,skills:profSkills(),saves:effectiveSavingThrows()};}
 function castingSources(){let sources=[];for(const [id,l] of Object.entries(levelCount())){let c=cl(id),s=subOf(id,l),cast=c.caster?c:s?.caster?s:null;if(!cast)continue;let caster=cast.caster, tables=cast.tables||[], row=tables.find(t=>t.slots)?.rows?.[l-1]||[];let pact=caster==='pact'?c.tables[0].rows[l-1]:null, max=pact?pact[4]:row.reduce((n,v,i)=>v>0?i+1:n,0);
  sources.push({id,name:c.name+(id==='wizard'?' · Spellbook':cast===s?' · '+s.name:''),c,s,level:l,caster,ability:cast.spellcastingAbility,cantrips:cast.cantrips?.[l-1]||0,prepared:cast.prepared?.[l-1]||0,max,pact:pact?{count:pact[3],level:pact[4]}:null,slots:row});
