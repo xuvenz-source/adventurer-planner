@@ -474,6 +474,76 @@ console.log('PASS: actual class data HP, saves, initiative and proficiency acros
  assert.ok(warnings().some(w=>w==='Metamagic: 0/2 selected.'));
  assert.ok(warnings().some(w=>w==='Metamagic: review duplicate or invalid choices.'));
  console.log('PASS: class feature choices, language grants, reload, level gating, mastery, tools and Mystic Arcanum validation');
+ // Multiclass choices come from the actual class tables, are distinct,
+ // and cease granting proficiency when the class is removed.
+ build(['fighter','bard','ranger','rogue'],{classSkills:['athletics','perception'],multiclassSkills:{bard:'arcana',ranger:'survival',rogue:'stealth'},expertise:['stealth']});
+ assert.deepEqual(multiclassSkillGrants(),['arcana','survival','stealth']);
+ assert.ok(derived().skills.includes('stealth'));
+ assert.ok(expertiseAllocation().applied.includes('stealth'));
+ assert.ok(renderReview().includes('Rogue · Stealth'));
+ assert.match(renderAbilities(),/multiclass-skill:ranger/);
+ assert.ok(!warnings().some(w=>w.includes('multiclass: choose')));
+ state=loadState(JSON.parse(JSON.stringify(state)));
+ assert.deepEqual(multiclassSkillGrants(),['arcana','survival','stealth']);
+ state.plan.pop();
+ assert.ok(!derived().skills.includes('stealth'));
+ assert.ok(!expertiseAllocation().applied.includes('stealth'));
+ state.plan.push('rogue');
+ state.multiclassSkills.rogue='athletics';
+ assert.ok(warnings().some(w=>w.startsWith('Rogue multiclass: review')));
+ state=loadState({...state,multiclassSkills:{ranger:'arcana',rogue:'medicine'}});
+ assert.equal(Object.keys(state.multiclassSkills).length,0);
+ build(['bard','fighter','bard'],{classSkills:['arcana','history','medicine'],multiclassSkills:{bard:'survival'}});
+ assert.equal(multiclassSkillRows().length,0);
+ assert.ok(!derived().skills.includes('survival'));
+ build(['fighter'],{classSkills:['athletics','perception','survival']});
+ assert.equal(startingClassSkills().length,2);
+ assert.ok(!derived().skills.includes('survival'));
+ assert.ok(warnings().some(w=>w.includes('starting class skills')));
+ // Mercy proficiencies are automatic and independent of inventory.
+ build(['monk','monk'],{subclasses:{monk:'Mercy'}});
+ assert.ok(!derived().skills.includes('medicine'));
+ state.plan.push('monk');
+ assert.ok(derived().skills.includes('medicine')&&derived().skills.includes('insight'));
+ assert.ok(effectiveToolProficiencies().includes('Herbalism Kit'));
+ assert.ok(!subclassGrantedItems().includes('Herbalism Kit'));
+ assert.ok(renderReview().includes('Implements of Mercy'));
+ state.subclasses.monk='Shadow';
+ assert.ok(!derived().skills.includes('medicine'));
+ assert.ok(!effectiveToolProficiencies().includes('Herbalism Kit'));
+ assert.equal(effectiveDarkvision(),60);
+ state.species='Dwarf';
+ assert.equal(effectiveDarkvision(),180);
+ // Hunter and companion selections must not leak across subclasses.
+ build(Array(7).fill('ranger'),{subclasses:{ranger:'Hunter'},hunterPrey:'Horde Breaker',hunterDefense:'Multiattack Defense',beastCompanion:'Beast of the Sky'});
+ assert.ok(renderReview().includes("Hunter's Prey · Horde Breaker"));
+ assert.ok(renderReview().includes('Defensive Tactics · Multiattack Defense'));
+ assert.ok(!classFeatureGroups().some(g=>g.key==='beastCompanion'));
+ state.subclasses.ranger='Beast Master';
+ assert.ok(renderReview().includes('Primal Companion · Beast of the Sky'));
+ assert.ok(!classFeatureGroups().some(g=>g.key==='hunterPrey'));
+ state.plan.length=2;
+ assert.ok(!classFeatureGroups().some(g=>g.key==='beastCompanion'));
+ // Wild Heart always-on aspect bonuses are applied to derived movement and sight.
+ build(Array(6).fill('barbarian'),{subclasses:{barbarian:'Wild Heart'},wildAspect:'Panther'});
+ assert.equal(derived().speeds.climb,40);
+ state.wildAspect='Salmon';
+ assert.equal(derived().speeds.swim,40);
+ assert.equal(derived().speeds.climb,undefined);
+ state.wildAspect='Owl';state.species='Elf';state.variant='Drow Lineage';
+ assert.equal(effectiveDarkvision(),180);
+ state.plan.pop();
+ assert.equal(effectiveDarkvision(),120);
+ state=loadState({...state,wildAspect:'invalid'});
+ assert.equal(state.wildAspect,'');
+ // Unarmed damage uses the actual Monk class level and valid equipment.
+ for(const [l,die] of [[1,6],[5,8],[11,10],[17,12]]){
+  build(Array(l).fill('monk'));
+  assert.equal(equip('').find(r=>r.name==='Unarmed Strike').damage,'1d'+die+'+3 bludgeoning');
+  assert.equal(equip('Hand Crossbow').find(r=>r.name==='Unarmed Strike').damage,'3 bludgeoning');
+  assert.equal(equip('Quarterstaff','Shield').find(r=>r.name==='Unarmed Strike').damage,'3 bludgeoning');
+ }
+ console.log('PASS: multiclass proficiency choices, Mercy, Hunter, Beast Master, Wild Heart, Shadow senses and Monk unarmed previews');
  for(const c of D.classes)for(const sub of c.subclasses){
   build(Array(3).fill(c.id),{subclasses:{[c.id]:sub.id}});
   for(const fn of [renderCharacter,renderAbilities,renderReview])assert.ok(fn().length>500,c.id+' '+sub.id);
