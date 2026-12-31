@@ -970,15 +970,15 @@ function ownedGearOptions(slot){
  return GEAR_OPTIONS[slot].filter(name=>(slot!=='offhand'||!name||!mainHandRequiresTwoHands())&&(!name||(counts.get(name.toLowerCase())||0)>Object.entries(state.gearSlots||{}).filter(([k,v])=>k!==slot&&v?.toLowerCase()===name.toLowerCase()).length));
 }
 function reconcileOwnedGear(){
- if(state.gearSlots.armor||!hasMageArmor())state.mageArmor=false;
  if(!hasBarkskin())state.barkskin=false;
- if(mainHandRequiresTwoHands())state.gearSlots.offhand='';
  const counts=ownedGearCounts();
  for(const slot of ['armor','main','offhand']){
   const name=state.gearSlots?.[slot];if(!name)continue;
   const key=name.toLowerCase(),qty=counts.get(key)||0;
   if(!GEAR_OPTIONS[slot].includes(name)||qty<1)state.gearSlots[slot]='';else counts.set(key,qty-1);
  }
+ if(state.gearSlots.armor||!hasMageArmor())state.mageArmor=false;
+ if(mainHandRequiresTwoHands())state.gearSlots.offhand='';
 }
 function equippedWeaponProperties(name){
  const w=MASTERY_WEAPONS[name];if(!w)return '';
