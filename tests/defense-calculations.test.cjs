@@ -4,6 +4,8 @@ const fs=require('node:fs');
 const vm=require('node:vm');
 const path=require('node:path');
 const html=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
+const speciesStart=html.indexOf('window.PLANNER_DATA = ')+'window.PLANNER_DATA = '.length;
+const speciesData=JSON.parse(html.slice(speciesStart,html.indexOf(';\n',speciesStart))).species;
 const begin=html.indexOf('function equipmentAC('),end=html.indexOf('\nfunction ironMindAlternativeRequired()',begin);
 assert.ok(begin>=0&&end>begin,'Equipment AC function not found');
 const code=html.slice(begin,end);
@@ -36,13 +38,21 @@ console.log('PASS: equipment AC, shields, class defenses, Mage Armor and Barkski
  // Exercise the actual derived character statistics with controlled inputs.
 const db=html.indexOf('function derived()'),de=html.indexOf('\nfunction castingSources()',db);
 assert.ok(db>=0&&de>db);
-function stats(plan, speciesName='Human', feats=[], subclass={}, con=14, armor='', offhand='', wis=10, str=10){
- const state={plan,species:speciesName,variant:'',ac:'',hp:'',gearSlots:{armor,offhand}};
+function stats(plan, speciesName='Human', feats=[], subclass={}, con=14, armor='', offhand='', wis=10, str=10, variant=''){
+ const state={plan,species:speciesName,variant,ac:'',hp:'',gearSlots:{armor,offhand}};
  const dice={fighter:10,wizard:6,barbarian:12,sorcerer:6,rogue:8,monk:8,ranger:10};
  const counts=Object.fromEntries([...new Set(plan)].map(id=>[id,plan.filter(x=>x===id).length]));
- const ctx=vm.createContext({state,ARMOR_AC,A:['str','dex','con','int','wis','cha'],abilityTotals:()=>({str,dex:14,con,int:10,wis,cha:10}),mod:n=>Math.floor((n-10)/2),cl:id=>dice[id]?{hitDie:dice[id]}:null,levelCount:()=>counts,subOf:(id,l)=>l>=3&&subclass[id]?{id:subclass[id]}:null,hasFeat:n=>feats.includes(n),species:()=>({speed:30}),equipmentAC:()=>({ac:12}),pb:()=>2+Math.floor((plan.length-1)/4),profSkills:()=>[],effectiveSavingThrows:()=>[]});
+ const ctx=vm.createContext({state,ARMOR_AC,A:['str','dex','con','int','wis','cha'],abilityTotals:()=>({str,dex:14,con,int:10,wis,cha:10}),mod:n=>Math.floor((n-10)/2),cl:id=>dice[id]?{hitDie:dice[id]}:null,levelCount:()=>counts,subOf:(id,l)=>l>=3&&subclass[id]?{id:subclass[id]}:null,hasFeat:n=>feats.includes(n),species:()=>speciesData.find(x=>x.name===speciesName),equipmentAC:()=>({ac:12}),pb:()=>2+Math.floor((plan.length-1)/4),profSkills:()=>[],effectiveSavingThrows:()=>[]});
  vm.runInContext(html.slice(db,de),ctx);return ctx.derived();
 }
+for(const sp of speciesData){
+ const expected=sp.name==='Goliath'?35:30;
+ assert.equal(stats(['fighter'],sp.name).speed,expected,'Species base walking speed: '+sp.name);
+}
+assert.equal(stats(['fighter'],'Elf',[],{},14,'','',10,10,'Wood Elf Lineage').speed,35,'Wood Elf Lineage grants 35 ft');
+assert.equal(stats(['fighter'],'Elf',[],{},14,'','',10,10,'Drow Lineage').speed,30,'Drow Lineage keeps 30 ft');
+assert.equal(stats(['fighter'],'Elf',[],{},14,'','',10,10,'High Elf Lineage').speed,30,'High Elf Lineage keeps 30 ft');
+assert.equal(stats(Array(6).fill('ranger'),'Goliath').speeds.swim,45,'Goliath base speed and Roving stack');
 assert.equal(stats(['fighter']).hp,12);
 assert.equal(stats(['fighter','wizard']).hp,18);
 assert.equal(stats(['wizard','fighter']).hp,16);
