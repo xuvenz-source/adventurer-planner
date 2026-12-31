@@ -41,6 +41,9 @@ const skillCtx=vm.createContext({SKILLS:{deception:'cha',performance:'cha',persu
 vm.runInContext(html.slice(skillBegin,skillEnd),skillCtx);
 const skillStats={m:{cha:2,wis:1,int:3},skills:['deception','perception','investigation'],prof:3};
 assert.equal(skillCtx.skillCheckModifier('deception',skillStats),8,'Fey Wanderer social skill bonus stacks with proficiency');
+assert.equal(skillCtx.skillCheckModifier('deception',skillStats,true),11,'Expertise and Fey Wanderer bonus stack');
+assert.equal(skillCtx.skillCheckModifier('perception',skillStats,false),4,'Ordinary proficiency applies once');
+assert.equal(skillCtx.skillCheckModifier('intimidation',{...skillStats,m:{...skillStats.m,cha:-1}}),2,'Minimum +1 Glamour bonus applies with negative Wisdom-independent Charisma modifier');
 assert.equal(skillCtx.skillCheckModifier('performance',skillStats),5,'Fey Wanderer social bonus applies without proficiency');
 assert.equal(skillCtx.skillCheckModifier('persuasion',skillStats),5,'Fey Wanderer social bonus includes Persuasion');
 assert.equal(skillCtx.skillCheckModifier('intimidation',skillStats),5,'Fey Wanderer applies to every Charisma check, including Intimidation');
