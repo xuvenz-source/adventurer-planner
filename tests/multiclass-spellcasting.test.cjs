@@ -20,7 +20,7 @@ const fixtures={
  fighter:{id:'fighter',name:'Fighter',tables:[]},
  warlock:{id:'warlock',name:'Warlock',caster:'pact',spellcastingAbility:'cha',tables:[{rows:Array.from({length:20},()=>[0,0,0,2,2])}]}
 };
-function run(levels){const context=vm.createContext({levelCount:()=>levels,cl:id=>fixtures[id],subOf:()=>null,SLOTS:slots});vm.runInContext(script,context);return {sources:Array.from(context.castingSources()),totals:context.slotTotals()};}
+function run(levels){const context=vm.createContext({state:{},levelCount:()=>levels,cl:id=>fixtures[id],subOf:()=>null,SLOTS:slots});vm.runInContext(script,context);return {sources:Array.from(context.castingSources()),totals:context.slotTotals()};}
 let one=run({wizard:3});assert.equal(one.sources.length,1);assert.equal(one.totals.lvl,3);assert.equal(one.totals.slots.length,9);
 let multi=run({wizard:3,cleric:2});assert.equal(multi.totals.lvl,5);assert.deepEqual(Array.from(multi.totals.slots),Array.from(slots[4]));
 let half=run({wizard:3,paladin:3});assert.equal(half.totals.lvl,5,'Half caster rounds up for multiclass slots under 2024 rules');
@@ -28,8 +28,8 @@ let pact=run({wizard:3,warlock:2});assert.equal(pact.totals.lvl,3,'Pact Magic do
 let martial=run({fighter:4});assert.equal(martial.sources.length,0);assert.equal(martial.totals.lvl,0);
 console.log('PASS: single, multiclass, half-caster, pact and noncaster slot calculations');
 
-function actualBuild(levels,subclasses={}){
- const context=vm.createContext({levelCount:()=>levels,cl:id=>data.classes.find(c=>c.id===id),subOf:id=>data.classes.find(c=>c.id===id)?.subclasses?.find(s=>s.name===subclasses[id]),SLOTS:slots});
+function actualBuild(levels,subclasses={},state={}){
+ const context=vm.createContext({state,levelCount:()=>levels,cl:id=>data.classes.find(c=>c.id===id),subOf:id=>data.classes.find(c=>c.id===id)?.subclasses?.find(s=>s.name===subclasses[id]),SLOTS:slots});
  vm.runInContext(script,context);return {sources:Array.from(context.castingSources()),totals:context.slotTotals()};
 }
 for(const c of data.classes){
@@ -46,3 +46,18 @@ for(const [levels,expected] of [[{wizard:5,cleric:5},10],[{druid:5,ranger:5},8],
  if(expected)assert.deepEqual(Array.from(result.totals.slots),Array.from(slots[expected-1]));
 }
 console.log('PASS: real bundled class spellcasting across 240 class-level scenarios and six multiclass builds');
+
+for(const level of [1,4,10,19]){
+ const levels={cleric:level,druid:1};
+ const baseline=actualBuild(levels,{}, {clericOrder:'Protector',druidOrder:'Warden'});
+ for(const state of [{clericOrder:'Thaumaturge'},{druidOrder:'Magician'},{clericOrder:'Thaumaturge',druidOrder:'Magician'}]){
+  const result=actualBuild(levels,{},state);
+  assert.deepEqual(Array.from(result.totals.slots),Array.from(baseline.totals.slots));
+  for(const source of result.sources){
+   const original=baseline.sources.find(s=>s.id===source.id);
+   assert.equal(source.cantrips,original.cantrips+Number(Boolean(state[source.id+'Order'])));
+   assert.equal(source.prepared,original.prepared);
+  }
+ }
+}
+console.log('PASS: Divine and Primal Order cantrip allowances stay independent of prepared spells and slots');
