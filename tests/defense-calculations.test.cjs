@@ -73,3 +73,23 @@ assert.deepEqual(Array.from(toolsContext.effectiveToolProficiencies()),["Smith's
 for(const tool of toolsContext.effectiveToolProficiencies())assert.ok(toolsContext.toolProficiencyTaken(tool),'Duplicate guard missing '+tool);
 assert.equal(toolsContext.toolProficiencyTaken('Lute'),false);
 console.log('PASS: tool proficiency aggregation and duplicate prevention');
+
+const gb=html.indexOf('function ownedGearCounts()'),ge=html.indexOf('\nfunction equippedWeaponProperties(',gb);
+const wb=html.indexOf('function weightAdjustment('),we=html.indexOf('\nfunction weightSummary(',wb);
+assert.ok(gb>=0&&ge>gb&&wb>=0&&we>wb);
+function inventory({gearSlots={armor:'',main:'',offhand:''},purchases=[],granted=[],mageArmor=false,barkskin=false,spells=[],speciesName='Human',size='M',adjustment=0,money=0}={}){
+ const state={gearSlots,purchases,mageArmor,barkskin,species:speciesName,size,weightAdjustment:adjustment};
+ const metadata={dagger:{weight:1},shield:{weight:6},greatsword:{weight:6},'leather armor':{weight:10},horse:{weight:1000,category:'Mount'}};
+ const ctx=vm.createContext({state,selectedPackage:k=>k==='class'?granted:[],subclassGrantedItems:()=>[],MASTERY_WEAPONS:{Greatsword:{props:['2H']},Dagger:{props:['L']}},GEAR_OPTIONS:{armor:['','Leather Armor'],main:['','Dagger','Greatsword'],offhand:['','Dagger','Shield']},hasMageArmor:()=>spells.includes('Mage Armor'),hasBarkskin:()=>spells.includes('Barkskin'),abilityTotals:()=>({str:10}),species:()=>({size:['M']}),ITEM_PREVIEW_METADATA:metadata,START_PACKAGES:{items:{}},startingMoney:()=>money,purchaseTotal:()=>0,uniq:a=>[...new Set(a)]});
+ vm.runInContext(html.slice(gb,ge)+'\n'+html.slice(wb,we),ctx);return {state,ctx};
+}
+let inv=inventory({gearSlots:{armor:'Leather Armor',main:'Greatsword',offhand:'Shield'},granted:['Shield'],mageArmor:true,spells:['Mage Armor']});
+inv.ctx.reconcileOwnedGear();assert.equal(inv.state.gearSlots.main,'');assert.equal(inv.state.gearSlots.offhand,'Shield');assert.equal(inv.state.mageArmor,true);
+inv=inventory({gearSlots:{armor:'',main:'Greatsword',offhand:'Shield'},granted:['Greatsword','Shield']});inv.ctx.reconcileOwnedGear();assert.equal(inv.state.gearSlots.offhand,'');
+inv=inventory({gearSlots:{armor:'',main:'Dagger',offhand:'Dagger'},granted:['Dagger']});inv.ctx.reconcileOwnedGear();assert.equal(inv.state.gearSlots.offhand,'');
+inv=inventory({gearSlots:{armor:'',main:'Dagger',offhand:'Dagger'},purchases:[{item:'Dagger',qty:2}]});inv.ctx.reconcileOwnedGear();assert.equal(inv.state.gearSlots.offhand,'Dagger');assert.equal(inv.ctx.carryingWeight().total,2);
+inv=inventory({granted:['Shield','Horse'],money:5000});assert.equal(inv.ctx.carryingWeight().total,7);
+for(const [adjustment,status] of [[50,'Unencumbered'],[51,'Encumbered'],[101,'Heavily encumbered'],[151,'Over carrying capacity']])assert.equal(inventory({adjustment}).ctx.carryingWeight().status,status);
+assert.equal(inventory({speciesName:'Goliath'}).ctx.carryingWeight().capacity,300);
+assert.equal(inventory({size:'L'}).ctx.carryingWeight().capacity,300);
+console.log('PASS: inventory ownership, duplicate equipment, defensive spell reconciliation and carrying weight');
