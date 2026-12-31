@@ -14,7 +14,7 @@ assert.ok(armorBegin>=0&&armorEnd>armorBegin,'Armor metadata missing');
 const ARMOR_AC=vm.runInNewContext(html.slice(armorBegin,armorEnd)+';ARMOR_AC');
 function calculate({armor='',offhand='',plan=['fighter'],subclasses={},mageArmor=false,barkskin=false,spells=[],feats=[]}={},m={dex:2,wis:3,con:3,cha:3}){
  const state={gearSlots:{armor,offhand},plan,mageArmor,barkskin};
- const context=vm.createContext({state,ARMOR_AC,levelCount:()=>Object.fromEntries(plan.map(x=>[x,3])),subOf:id=>subclasses[id]?{id:subclasses[id]}:null,hasMageArmor:()=>spells.includes('Mage Armor'),hasBarkskin:()=>spells.includes('Barkskin'),selectedFeats:()=>feats.map(name=>({feat:{name}}))});
+ const context=vm.createContext({state,ARMOR_AC,armorProficienciesAtLevel:()=>new Set(plan.includes('monk')?[]:['shield']),levelCount:()=>Object.fromEntries(plan.map(x=>[x,3])),subOf:id=>subclasses[id]?{id:subclasses[id]}:null,hasMageArmor:()=>spells.includes('Mage Armor'),hasBarkskin:()=>spells.includes('Barkskin'),selectedFeats:()=>feats.map(name=>({feat:{name}}))});
  vm.runInContext(code,context);return context.equipmentAC(m);
 }
 assert.equal(calculate().ac,12,'Unarmored base AC');
@@ -25,7 +25,7 @@ assert.equal(calculate({armor:'Plate Armor',offhand:'Shield'}).ac,20,'Shield add
 assert.equal(calculate({armor:'Plate Armor',feats:['Defense']}).ac,19,'Defense style adds 1 AC while armored');
 assert.equal(calculate({feats:['Defense']}).ac,12,'Defense style does not work unarmored');
 assert.equal(calculate({plan:['monk']}).ac,15,'Monk Unarmored Defense uses Wisdom');
-assert.equal(calculate({plan:['monk'],offhand:'Shield'}).ac,14,'Shield disables Monk Unarmored Defense');
+assert.equal(calculate({plan:['monk'],offhand:'Shield'}).ac,12,'Untrained shield disables Monk defense without granting AC');
 assert.equal(calculate({plan:['barbarian']}).ac,15,'Barbarian Unarmored Defense uses Constitution');
 assert.equal(calculate({plan:['barbarian'],offhand:'Shield'}).ac,17,'Barbarian defense permits shields');
 assert.equal(calculate({plan:['sorcerer'],subclasses:{sorcerer:'Draconic'}}).ac,15,'Draconic Resilience uses Charisma');
@@ -259,4 +259,105 @@ for(const cls of data.classes)for(let level=1;level<=20;level++){
  assert.deepEqual(Array.from(d.saves),[...new Set(expected)]);
 }
 console.log('PASS: actual class data HP, saves, initiative and proficiency across 240 class-level scenarios');
+}
+// Run the application functions together, without starting browser storage or file handlers.
+{
+ const scripts=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>m[1]);
+ const app=scripts.find(s=>s.includes('function renderCharacter()'));
+ const context=vm.createContext({window:{addEventListener(){}},document:{addEventListener(){},querySelector:()=>({addEventListener(){}})},navigator:{},console,assert,localStorage:{getItem:()=>null}});
+ vm.runInContext(scripts.find(s=>s.includes('window.PLANNER_DATA = ')),context);
+ const source=app.slice(app.indexOf('const D=window.PLANNER_DATA'),app.indexOf("try{let raw=localStorage.getItem(STORAGE)"));
+ vm.runInContext(source,context);
+ vm.runInContext(String.raw`
+ function build(plan,overrides={}){
+  state=loadState({plan,species:'Human',scores:{str:14,dex:16,con:10,int:12,wis:16,cha:8},...overrides});
+ }
+ function equip(main,offhand='',armor=''){
+  state.gearSlots={main,offhand,armor};
+  return weaponRows(derived());
+ }
+ function style(name){state.feats={[featSlots().find(s=>s.cat.includes('FS')).key]:{name}};}
+ build(['cleric','druid']);
+ assert.equal(warnings().filter(x=>x.includes('Order under')).length,2);
+ assert.match(renderAbilities(),/order:cleric/);
+ assert.match(renderAbilities(),/order:druid/);
+ state=loadState({...state,clericOrder:'Thaumaturge',druidOrder:'Magician'});
+ assert.equal(castingSources().map(s=>s.cantrips).join(), '4,3');
+ assert.equal(skillCheckModifier('arcana',derived()),7);
+ for(const skill of ['religion','nature'])assert.equal(skillCheckModifier(skill,derived()),4);
+ assert.equal(skillCheckModifier('history',derived()),1);
+ state.scores.wis=8;
+ assert.equal(skillCheckModifier('arcana',derived()),3);
+ state.plan=['cleric'];
+ assert.equal(skillCheckModifier('nature',derived()),1);
+ assert.match(renderReview(),/Thaumaturge/);
+ assert.doesNotMatch(renderOrders(derived(),true),/Magician/);
+ state.clericOrder='Protector';
+ assert.equal(castingSources()[0].cantrips,3);
+ assert.equal(equip('Longsword')[0].hit,4);
+ assert.ok(armorProficienciesAtLevel(1).has('heavy'));
+ build(['wizard','druid'],{druidOrder:'Warden'});
+ assert.ok(!armorProficienciesAtLevel(1).has('medium'));
+ assert.ok(armorProficienciesAtLevel(2).has('medium'));
+ assert.equal(equip('Longsword')[0].hit,4);
+ build(['wizard'],{clericOrder:'Protector'});
+ assert.equal(equip('Longsword','Shield')[0].hit,2);
+ assert.equal(derived().ac,13);
+ assert.ok(gearWarnings(derived()).some(s=>s.includes('Shield training')));
+ equip('Dagger','','Plate Armor');
+ assert.equal(gearWarnings(derived()).length,2);
+ build(['bard','bard','bard'],{subclasses:{bard:'Valor'}});
+ assert.equal(equip('Longsword','Shield')[0].hit,4);
+ assert.equal(derived().ac,15);
+ build(['rogue']);
+ assert.equal(equip('Rapier')[0].hit,5);
+ assert.equal(equip('Longsword')[0].hit,2);
+ build(['monk']);
+ assert.equal(equip('Dagger')[0].damage,'1d6+3 piercing');
+ assert.equal(equip('Quarterstaff')[0].hit,5);
+ assert.equal(equip('Quarterstaff','Shield')[0].hit,4);
+ assert.equal(derived().ac,13);
+ build(['fighter']);
+ for(const n of GEAR_OPTIONS.main.filter(Boolean)){
+  const rows=equip(n);
+  assert.ok(rows.length,n);
+  for(const r of rows){
+   assert.ok(Number.isFinite(r.hit),n);
+   assert.match(r.damage,/^[0-9]+(d[0-9]+)?[+-][0-9]+ (piercing|bludgeoning|slashing)$/,n);
+  }
+ }
+ assert.equal(equip('Longsword')[1].damage,'1d10+2 slashing');
+ assert.equal(equip('Longsword','Shield').length,1);
+ style('Dueling');
+ assert.equal(equip('Longsword','Shield')[0].damage,'1d8+4 slashing');
+ assert.equal(equip('Longsword')[1].damage,'1d10+2 slashing');
+ assert.equal(equip('Longsword','Dagger')[0].damage,'1d8+2 slashing');
+ style('Archery');
+ assert.equal(equip('Longbow')[0].hit,7);
+ assert.equal(equip('Dagger')[1].hit,5);
+ style('Thrown Weapon Fighting');
+ assert.equal(equip('Javelin')[1].damage,'1d6+4 piercing');
+ assert.equal(equip('Javelin')[0].damage,'1d6+2 piercing');
+ assert.equal(equip('Dagger','Shortsword').find(r=>r.mode==='Light extra attack').damage,'1d4 piercing');
+ style('Two-Weapon Fighting');
+ assert.equal(equip('Dagger','Shortsword').find(r=>r.mode==='Light extra attack').damage,'1d4+3 piercing');
+ state.feats={};state.scores.str=8;state.scores.dex=8;
+ assert.equal(equip('Dagger','Shortsword').find(r=>r.mode==='Light extra attack').damage,'1d4-1 piercing');
+ assert.match(equip('Longbow')[0].info.join(),/Disadvantage/);
+ build(['fighter'],{purchases:[{item:'longsword',qty:1},{item:'shield',qty:1}]});
+ equip('Longsword','Shield');
+ reconcileOwnedGear();
+ for(const renderPage of [renderCharacter,renderReview]){
+  assert.match(renderPage(),/1d8\+2 slashing/);
+  assert.match(renderPage(),/\+4 to hit/);
+ }
+ state.purchases=[];
+ reconcileOwnedGear();
+ assert.equal(weaponRows(derived()).length,0);
+ for(const c of D.classes)for(const sub of c.subclasses){
+  build(Array(3).fill(c.id),{subclasses:{[c.id]:sub.id}});
+  for(const fn of [renderCharacter,renderAbilities,renderReview])assert.ok(fn().length>500,c.id+' '+sub.id);
+ }
+ console.log('PASS: class orders, training, equipment, all weapon options, Fighting Styles and subclass page rendering');
+ `,context);
 }
