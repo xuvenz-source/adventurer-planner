@@ -52,6 +52,11 @@ assert.equal(stats(['wizard','wizard'],'Human',[],{},2).hp,3,'Minimum one HP per
 assert.equal(stats(['fighter'],'Human',['Alert']).initiative,4);
 assert.equal(stats(Array(5).fill('fighter')).prof,3);
 assert.equal(stats(Array(5).fill('barbarian')).speed,40,'Barbarian Fast Movement');
+assert.equal(stats(Array(5).fill('ranger')).speed,30,'Roving not acquired before Ranger 6');
+assert.equal(stats(Array(6).fill('ranger')).speed,40,'Roving acquired at Ranger 6');
+assert.equal(stats(Array(6).fill('ranger'),'Human',[],{},14,'Half Plate Armor').speed,40,'Roving works in medium armor');
+assert.equal(stats(Array(6).fill('ranger'),'Human',[],{},14,'Plate Armor','',10,15).speed,30,'Heavy armor disables Roving');
+assert.equal(stats([...Array(6).fill('ranger'),...Array(5).fill('barbarian')],'Human',['Speedy']).speed,60,'Roving, Fast Movement and Speedy stack');
 for(const armor of ['Ring Mail','Chain Mail','Splint Armor','Plate Armor'])assert.equal(stats(Array(5).fill('barbarian'),'Human',[],{},14,armor,'',10,15).speed,30,'Heavy armor disables Barbarian movement: '+armor);
 for(const armor of ['Leather Armor','Half Plate Armor'])assert.equal(stats(Array(5).fill('barbarian'),'Human',[],{},14,armor).speed,40,'Non-heavy armor permits Barbarian movement: '+armor);
 assert.equal(stats(Array(2).fill('monk'),'Human',[],{},14,'Leather Armor').speed,30,'Monk movement disabled by armor');
