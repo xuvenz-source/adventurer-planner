@@ -451,7 +451,7 @@ function expertiseDisplay(ex){
 }
 const getLevel=()=>state.plan.length;
 const pb=()=>2+Math.floor((getLevel()-1)/4);
-const ARMOR_AC={'Padded Armor':[11,'light'],'Leather Armor':[11,'light'],'Studded Leather Armor':[12,'light'],'Hide Armor':[12,'medium'],'Chain Shirt':[13,'medium'],'Scale Mail':[14,'medium'],'Breastplate':[14,'medium'],'Half Plate Armor':[15,'medium'],'Ring Mail':[14,'heavy'],'Chain Mail':[16,'heavy'],'Splint Armor':[17,'heavy'],'Plate Armor':[18,'heavy']};
+const ARMOR_AC={'Padded Armor':[11,'light'],'Leather Armor':[11,'light'],'Studded Leather Armor':[12,'light'],'Hide Armor':[12,'medium'],'Chain Shirt':[13,'medium'],'Scale Mail':[14,'medium'],'Breastplate':[14,'medium'],'Half Plate Armor':[15,'medium'],'Ring Mail':[14,'heavy'],'Chain Mail':[16,'heavy',13],'Splint Armor':[17,'heavy',15],'Plate Armor':[18,'heavy',15]};
 function hasBarkskin(){const spell=findSpell('Barkskin');return autoGrants().some(g=>g.name==='Barkskin')||spellSources().some(source=>spellPicks(source.id).includes('Barkskin')&&isLegalSpell(spell,source))||spellPicks('extra').includes('Barkskin');}
 function hasMageArmor(){
  if(autoGrants().some(g=>g.name==='Mage Armor'))return true;
@@ -500,6 +500,8 @@ function derived(){const score=abilityTotals(), m=Object.fromEntries(A.map(a=>[a
   if(barbarian>=5&&ARMOR_AC[armor]?.[1]!=='heavy')speed+=10;
   if(hasFeat('Speedy'))speed+=10;
   if(hasFeat('Boon of Speed'))speed+=30;
+  const strengthRequired=ARMOR_AC[armor]?.[2]||0;
+  if(score.str<strengthRequired)speed=Math.max(0,speed-10);
  }
  let equipped=equipmentAC(m);let ac=state.ac!==''?validInt(state.ac,0,50,equipped.ac):equipped.ac;
  let maxHp=state.hp!==''?validInt(state.hp,0,9999,hp):hp;
