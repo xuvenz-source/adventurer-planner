@@ -27,3 +27,22 @@ let half=run({wizard:3,paladin:3});assert.equal(half.totals.lvl,5,'Half caster r
 let pact=run({wizard:3,warlock:2});assert.equal(pact.totals.lvl,3,'Pact Magic does not add to regular multiclass caster level');assert.equal(pact.totals.pact.count,2);assert.equal(pact.totals.pact.level,2);
 let martial=run({fighter:4});assert.equal(martial.sources.length,0);assert.equal(martial.totals.lvl,0);
 console.log('PASS: single, multiclass, half-caster, pact and noncaster slot calculations');
+
+function actualBuild(levels,subclasses={}){
+ const context=vm.createContext({levelCount:()=>levels,cl:id=>data.classes.find(c=>c.id===id),subOf:id=>data.classes.find(c=>c.id===id)?.subclasses?.find(s=>s.name===subclasses[id]),SLOTS:slots});
+ vm.runInContext(script,context);return {sources:Array.from(context.castingSources()),totals:context.slotTotals()};
+}
+for(const c of data.classes){
+ for(let level=1;level<=20;level++){
+  const result=actualBuild({[c.id]:level});
+  assert.equal(result.sources.length,c.caster?1:0,c.name+' level '+level);
+  if(c.caster==='full')assert.equal(result.totals.lvl,level);
+  if(c.caster==='pact'){assert.equal(result.totals.lvl,0);assert.ok(result.totals.pact.count>0);}
+  if(c.caster&&c.caster!=='pact')assert.deepEqual(Array.from(result.totals.slots),Array.from(c.tables.find(t=>t.slots).rows[level-1]));
+ }
+}
+for(const [levels,expected] of [[{wizard:5,cleric:5},10],[{druid:5,ranger:5},8],[{paladin:5,sorcerer:5},8],[{bard:5,warlock:5},5],[{fighter:5,rogue:5},0],[{wizard:1,paladin:1,ranger:1},3]]){
+ const result=actualBuild(levels);assert.equal(result.totals.lvl,expected,JSON.stringify(levels));
+ if(expected)assert.deepEqual(Array.from(result.totals.slots),Array.from(slots[expected-1]));
+}
+console.log('PASS: real bundled class spellcasting across 240 class-level scenarios and six multiclass builds');
