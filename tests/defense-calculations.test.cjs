@@ -178,7 +178,7 @@ const p=html.indexOf('const pb='),pe=html.indexOf(';',p);
 const dice={barbarian:12,bard:8,cleric:8,druid:8,fighter:10,monk:8,paladin:10,ranger:10,rogue:8,sorcerer:6,warlock:8,wizard:6};
 for(const cls of data.classes)for(let level=1;level<=20;level++){
  const state={plan:Array(level).fill(cls.id),species:'Human',variant:'',ac:'',hp:''};
- const ctx=vm.createContext({state,A:['str','dex','con','int','wis','cha'],abilityTotals:()=>({str:10,dex:14,con:14,int:10,wis:10,cha:10}),mod:n=>Math.floor((n-10)/2),cl:id=>data.classes.find(c=>c.id===id),levelCount:()=>({[cls.id]:level}),getLevel:()=>level,subOf:()=>null,hasFeat:()=>false,species:()=>({speed:30}),equipmentAC:()=>({ac:12}),profSkills:()=>[]});
+ const ctx=vm.createContext({state,A:['str','dex','con','int','wis','cha'],abilityTotals:()=>({str:10,dex:14,con:14,int:10,wis:10,cha:10}),mod:n=>Math.floor((n-10)/2),cl:id=>data.classes.find(c=>c.id===id),levelCount:()=>({[cls.id]:level}),getLevel:()=>level,subOf:()=>null,hasFeat:()=>false,species:()=>({speed:30}),equipmentAC:()=>({ac:12}),profSkills:()=>[],selectedFeats:()=>[]});
  vm.runInContext(html.slice(p,pe+1)+'\n'+html.slice(sb,se)+'\n'+html.slice(db,de),ctx);
  const d=ctx.derived(),die=dice[cls.id];
  assert.equal(d.hp,die+2+(level-1)*(die/2+3),cls.name+' HP at '+level);
