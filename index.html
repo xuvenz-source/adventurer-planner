@@ -361,7 +361,7 @@ function effectiveToolProficiencies(){
 }
 function existingSkillProficiencies(){const rule=classSkillRule();return uniq([...bgSkills(),...state.classSkills.filter(x=>rule.from.includes(x)),...state.extraSkills]);}
 function skillProficiencyTaken(skill,source){return existingSkillProficiencies().includes(skill)||(source!=='lore'&&loreBonusSkills().includes(skill))||(source!=='student'&&studentOfWarSkills().includes(skill))||(source!=='fey'&&feyGlamourSkills().includes(skill))||skilledGrants().some(g=>g.value==='skill:'+skill)||conditionalFeatSkills().grants.some(g=>g.kind==='proficiency'&&g.skill===skill);}
-function toolProficiencyTaken(tool){return baseToolProficiencies().includes(tool)||subclassToolProficiencies().includes(tool)||skilledGrants().some(g=>g.value==='tool:'+tool);}
+function toolProficiencyTaken(tool){return effectiveToolProficiencies().includes(tool);}
 function loreBonusSkills(){const l=levelCount().bard||0;return l>=3&&subOf('bard',l)?.id==='Lore'?uniq(state.loreSkills||[]).filter(x=>Object.hasOwn(SKILLS,x)).slice(0,3):[];}
 function feyGlamourSkills(){const l=levelCount().ranger||0;return l>=3&&subOf('ranger',l)?.id==='Fey Wanderer'&&['deception','performance','persuasion'].includes(state.feyGlamourSkill)?[state.feyGlamourSkill]:[];}
 function otherworldlyGlamourBonus(m){const l=levelCount().ranger||0;return l>=3&&subOf('ranger',l)?.id==='Fey Wanderer'?Math.max(1,m.wis):0;}
