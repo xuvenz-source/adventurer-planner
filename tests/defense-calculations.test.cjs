@@ -43,7 +43,7 @@ const skillStats={m:{cha:2,wis:1,int:3},skills:['deception','perception','invest
 assert.equal(skillCtx.skillCheckModifier('deception',skillStats),8,'Fey Wanderer social skill bonus stacks with proficiency');
 assert.equal(skillCtx.skillCheckModifier('performance',skillStats),5,'Fey Wanderer social bonus applies without proficiency');
 assert.equal(skillCtx.skillCheckModifier('persuasion',skillStats),5,'Fey Wanderer social bonus includes Persuasion');
-assert.equal(skillCtx.skillCheckModifier('intimidation',skillStats),2,'Fey Wanderer bonus does not apply to Intimidation');
+assert.equal(skillCtx.skillCheckModifier('intimidation',skillStats),5,'Fey Wanderer applies to every Charisma check, including Intimidation');
 assert.equal(skillCtx.skillCheckModifier('perception',skillStats,true),7,'Expertise doubles Perception proficiency');
 assert.equal(10+skillCtx.skillCheckModifier('perception',skillStats,true),17,'Passive Perception follows expertise modifier');
 assert.equal(10+skillCtx.skillCheckModifier('investigation',skillStats,false),16,'Passive Investigation includes proficiency');
