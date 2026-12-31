@@ -10,9 +10,9 @@ const code=html.slice(begin,end);
 const armorBegin=html.indexOf('const ARMOR_AC='),armorEnd=html.indexOf(';',armorBegin);
 assert.ok(armorBegin>=0&&armorEnd>armorBegin,'Armor metadata missing');
 const ARMOR_AC=vm.runInNewContext(html.slice(armorBegin,armorEnd)+';ARMOR_AC');
-function calculate({armor='',offhand='',plan=['fighter'],subclasses={},mageArmor=false,barkskin=false,spells=[]}={},m={dex:2,wis:3,con:3,cha:3}){
+function calculate({armor='',offhand='',plan=['fighter'],subclasses={},mageArmor=false,barkskin=false,spells=[],feats=[]}={},m={dex:2,wis:3,con:3,cha:3}){
  const state={gearSlots:{armor,offhand},plan,mageArmor,barkskin};
- const context=vm.createContext({state,ARMOR_AC,levelCount:()=>Object.fromEntries(plan.map(x=>[x,3])),subOf:id=>subclasses[id]?{id:subclasses[id]}:null,hasMageArmor:()=>spells.includes('Mage Armor'),hasBarkskin:()=>spells.includes('Barkskin')});
+ const context=vm.createContext({state,ARMOR_AC,levelCount:()=>Object.fromEntries(plan.map(x=>[x,3])),subOf:id=>subclasses[id]?{id:subclasses[id]}:null,hasMageArmor:()=>spells.includes('Mage Armor'),hasBarkskin:()=>spells.includes('Barkskin'),selectedFeats:()=>feats.map(name=>({feat:{name}}))});
  vm.runInContext(code,context);return context.equipmentAC(m);
 }
 assert.equal(calculate().ac,12,'Unarmored base AC');
@@ -20,6 +20,8 @@ assert.equal(calculate({armor:'Leather Armor'}).ac,13,'Light armor adds full Dex
 assert.equal(calculate({armor:'Half Plate Armor'}, {dex:4,wis:0,con:0,cha:0}).ac,17,'Medium armor caps Dexterity at +2');
 assert.equal(calculate({armor:'Plate Armor'}, {dex:4,wis:0,con:0,cha:0}).ac,18,'Heavy armor ignores Dexterity');
 assert.equal(calculate({armor:'Plate Armor',offhand:'Shield'}).ac,20,'Shield adds 2 AC');
+assert.equal(calculate({armor:'Plate Armor',feats:['Defense']}).ac,19,'Defense style adds 1 AC while armored');
+assert.equal(calculate({feats:['Defense']}).ac,12,'Defense style does not work unarmored');
 assert.equal(calculate({plan:['monk']}).ac,15,'Monk Unarmored Defense uses Wisdom');
 assert.equal(calculate({plan:['monk'],offhand:'Shield'}).ac,14,'Shield disables Monk Unarmored Defense');
 assert.equal(calculate({plan:['barbarian']}).ac,15,'Barbarian Unarmored Defense uses Constitution');
@@ -35,7 +37,7 @@ console.log('PASS: equipment AC, shields, class defenses, Mage Armor and Barkski
 const db=html.indexOf('function derived()'),de=html.indexOf('\nfunction castingSources()',db);
 assert.ok(db>=0&&de>db);
 function stats(plan, speciesName='Human', feats=[], subclass={}, con=14){
- const state={plan,species:speciesName,variant:'',ac:'',hp:''};
+ const state={plan,species:speciesName,variant:'',ac:'',hp:'',gearSlots:{armor:'',offhand:''}};
  const dice={fighter:10,wizard:6,barbarian:12,sorcerer:6,rogue:8};
  const counts=Object.fromEntries([...new Set(plan)].map(id=>[id,plan.filter(x=>x===id).length]));
  const ctx=vm.createContext({state,A:['str','dex','con','int','wis','cha'],abilityTotals:()=>({str:10,dex:14,con,int:10,wis:10,cha:10}),mod:n=>Math.floor((n-10)/2),cl:id=>dice[id]?{hitDie:dice[id]}:null,levelCount:()=>counts,subOf:(id,l)=>l>=3&&subclass[id]?{id:subclass[id]}:null,hasFeat:n=>feats.includes(n),species:()=>({speed:30}),equipmentAC:()=>({ac:12}),pb:()=>2+Math.floor((plan.length-1)/4),profSkills:()=>[],effectiveSavingThrows:()=>[]});
@@ -49,19 +51,28 @@ assert.equal(stats(['sorcerer','sorcerer','sorcerer'],'Human',[],{sorcerer:'Drac
 assert.equal(stats(['wizard','wizard'],'Human',[],{},2).hp,3,'Minimum one HP per level');
 assert.equal(stats(['fighter'],'Human',['Alert']).initiative,4);
 assert.equal(stats(Array(5).fill('fighter')).prof,3);
+assert.equal(stats(Array(5).fill('barbarian')).speed,40,'Barbarian Fast Movement');
+assert.equal(stats(Array(2).fill('monk')).speed,40,'Monk movement at level 2');
+assert.equal(stats(Array(6).fill('monk')).speed,45,'Monk movement at level 6');
+assert.equal(stats(['fighter'],'Human',['Speedy']).speed,40,'Speedy movement bonus');
+assert.equal(stats(['fighter'],'Human',['Boon of Speed','Speedy']).speed,70,'Speed bonuses stack');
+assert.equal(stats(Array(3).fill('rogue'),'Human',[],{rogue:'Assassin'}).initiativeAdvantage,true,'Assassin initiative advantage');
+assert.equal(stats(Array(3).fill('fighter'),'Human',[],{fighter:'Champion'}).initiativeAdvantage,true,'Champion initiative advantage');
 console.log('PASS: HP, multiclass hit dice, Tough, Dwarf, Draconic and initiative calculations');
 
 const sb=html.indexOf('function effectiveSavingThrows()'),se=html.indexOf('\nfunction derived()',sb);
 assert.ok(sb>=0&&se>sb);
-function saves(first,levels,subclass={},alternative=''){
- const ctx=vm.createContext({state:{plan:[first],ironMindSave:alternative},cl:id=>({saves:({fighter:['str','con'],rogue:['dex','int'],cleric:['wis','cha'],ranger:['str','dex']})[id]}),levelCount:()=>levels,subOf:id=>subclass[id]?{id:subclass[id]}:null});
+function saves(first,levels,subclass={},alternative='',feats=[]){
+ const ctx=vm.createContext({state:{plan:[first],ironMindSave:alternative},A:['str','dex','con','int','wis','cha'],selectedFeats:()=>feats.map(([name,a])=>({feat:{name},entry:{a}})),cl:id=>({saves:({fighter:['str','con'],rogue:['dex','int'],cleric:['wis','cha'],ranger:['str','dex']})[id]}),levelCount:()=>levels,subOf:id=>subclass[id]?{id:subclass[id]}:null});
  vm.runInContext(html.slice(sb,se),ctx);return Array.from(ctx.effectiveSavingThrows());
 }
 assert.deepEqual(saves('fighter',{fighter:1,rogue:1}),['str','con'],'Multiclass does not grant additional starting saves');
 assert.deepEqual(saves('rogue',{rogue:15}),['dex','int','wis','cha'],'Slippery Mind');
 assert.deepEqual(saves('ranger',{ranger:7},{ranger:'Gloom Stalker'}),['str','dex','wis'],'Iron Mind grants Wisdom');
 assert.deepEqual(saves('cleric',{cleric:1,ranger:7},{ranger:'Gloom Stalker'},'int'),['wis','cha','int'],'Iron Mind alternative when Wisdom already proficient');
-console.log('PASS: starting class and subclass saving throw proficiencies');
+assert.deepEqual(saves('fighter',{fighter:4},{},'',[['Resilient','wis']]),['str','con','wis'],'Resilient grants chosen save');
+assert.deepEqual(saves('fighter',{fighter:4},{},'',[['Resilient','invalid']]),['str','con'],'Invalid Resilient choice grants no save');
+console.log('PASS: starting class, subclass and feat saving throw proficiencies');
 
  // Tool grants from all sources must participate in duplicate checks.
 const tb=html.indexOf('function effectiveToolProficiencies()'),te=html.indexOf('\nfunction existingSkillProficiencies()',tb);
