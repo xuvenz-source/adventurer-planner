@@ -122,3 +122,17 @@ assert.equal(ec.canAssignExpertise('athletics'),true);
 assert.equal(ec.canAssignExpertise('perception'),false);
 assert.equal(ec.canAssignExpertise('invalid'),false);
 console.log('PASS: feat prerequisites and constrained expertise allocation');
+
+const sb=html.indexOf('function magicInitiateSources()'),se=html.indexOf('\nfunction wizardBookNames()',sb);
+assert.ok(sb>=0&&se>sb);
+const sc=vm.createContext({state:{species:'Human',humanFeat:'Magic Initiate',magicInitiate:{'mi-human':{list:'Druid',ability:'wis'},'mi-background':{list:'Wizard',ability:'int'}},options:{EI:['Pact of the Tome']}},background:()=>({name:'Acolyte',feats:[{'magic initiate; cleric|PHB':true}]}),title:s=>s[0].toUpperCase()+s.slice(1),selectedFeats:()=>[{slot:{key:'r',i:4},feat:{name:'Ritual Caster'},entry:{a:'int'}},{slot:{key:'p',id:'paladin',l:2},feat:{name:'Blessed Warrior'}},{slot:{key:'d',id:'ranger',l:2},feat:{name:'Druidic Warrior'}},{slot:{key:'f',i:4},feat:{name:'Fey-Touched'},entry:{a:'cha'}}],getLevel:()=>8,pb:()=>3,levelCount:()=>({warlock:2,wizard:7,bard:6}),subOf:id=>({name:id==='wizard'?'Evoker':'College of Lore'})});
+vm.runInContext(html.slice(sb,se),sc);
+const mi=sc.magicInitiateSources();assert.equal(mi.length,2);assert.equal(mi[0].list,'Cleric');assert.equal(mi[1].list,'Druid');assert.equal(mi[1].ability,'wis');assert.equal(mi[0].cantrips,2);assert.equal(mi[0].prepared,1);
+assert.equal(sc.ritualCasterSources()[0].prepared,3);
+assert.deepEqual(Array.from(sc.warriorCantripSources(),x=>x.list),['Cleric','Druid']);
+assert.deepEqual(Array.from(sc.touchedSpellSources()[0].schools),['E','D']);
+assert.equal(sc.tomeSpellSources()[0].cantrips,3);assert.equal(sc.tomeSpellSources()[0].prepared,2);
+assert.equal(sc.loreSpellSources()[0].max,3);
+assert.deepEqual(Array.from(sc.savantSpellSources(),x=>x.prepared),[2,1,1]);
+assert.deepEqual(Array.from(sc.savantSpellSources(),x=>x.max),[2,3,4]);
+console.log('PASS: bonus spell source counts and class restrictions');
