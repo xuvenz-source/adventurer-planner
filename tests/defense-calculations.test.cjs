@@ -123,6 +123,7 @@ assert.equal(ec.canAssignExpertise('perception'),false);
 assert.equal(ec.canAssignExpertise('invalid'),false);
 console.log('PASS: feat prerequisites and constrained expertise allocation');
 
+{
 const sb=html.indexOf('function magicInitiateSources()'),se=html.indexOf('\nfunction wizardBookNames()',sb);
 assert.ok(sb>=0&&se>sb);
 const sc=vm.createContext({state:{species:'Human',humanFeat:'Magic Initiate',magicInitiate:{'mi-human':{list:'Druid',ability:'wis'},'mi-background':{list:'Wizard',ability:'int'}},options:{EI:['Pact of the Tome']}},background:()=>({name:'Acolyte',feats:[{'magic initiate; cleric|PHB':true}]}),title:s=>s[0].toUpperCase()+s.slice(1),selectedFeats:()=>[{slot:{key:'r',i:4},feat:{name:'Ritual Caster'},entry:{a:'int'}},{slot:{key:'p',id:'paladin',l:2},feat:{name:'Blessed Warrior'}},{slot:{key:'d',id:'ranger',l:2},feat:{name:'Druidic Warrior'}},{slot:{key:'f',i:4},feat:{name:'Fey-Touched'},entry:{a:'cha'}}],getLevel:()=>8,pb:()=>3,levelCount:()=>({warlock:2,wizard:7,bard:6}),subOf:id=>({name:id==='wizard'?'Evoker':'College of Lore'})});
@@ -136,3 +137,25 @@ assert.equal(sc.loreSpellSources()[0].max,3);
 assert.deepEqual(Array.from(sc.savantSpellSources(),x=>x.prepared),[2,1,1]);
 assert.deepEqual(Array.from(sc.savantSpellSources(),x=>x.max),[2,3,4]);
 console.log('PASS: bonus spell source counts and class restrictions');
+
+}
+
+{
+const b=html.indexOf('function isLegalSpell('),e=html.indexOf('\nfunction spellPicks(',b);
+const c=vm.createContext({wizardBookNames:()=>['Shield','Magic Missile']});vm.runInContext(html.slice(b,e),c);
+const spell=(level,classes,school='E',ritual=false,name='Test')=>({level,classes,school,ritual,name});
+const legal=(sp,source)=>c.isLegalSpell(sp,source);
+assert.equal(legal(spell(0,['Cleric']),{caster:'magic-initiate',list:'Cleric'}),true);
+assert.equal(legal(spell(2,['Cleric']),{caster:'magic-initiate',list:'Cleric'}),false);
+assert.equal(legal(spell(1,['Wizard']),{caster:'magic-initiate',list:'Cleric'}),false);
+assert.equal(legal(spell(1,['Wizard'],'D',true),{caster:'ritual-caster'}),true);
+assert.equal(legal(spell(2,['Wizard'],'D',true),{caster:'ritual-caster'}),false);
+assert.equal(legal(spell(1,['Wizard'],'D'),{caster:'ritual-caster'}),false);
+assert.equal(legal(spell(1,['Wizard'],'D'),{caster:'touched',schools:['E','D']}),true);
+assert.equal(legal(spell(1,['Wizard'],'N'),{caster:'touched',schools:['E','D']}),false);
+assert.equal(legal(spell(0,['Druid']),{caster:'warrior-cantrips',list:'Druid'}),true);
+assert.equal(legal(spell(1,['Druid']),{caster:'warrior-cantrips',list:'Druid'}),false);
+assert.equal(legal(spell(1,['Wizard'],'A',false,'Shield'),{caster:'wizard-prepared',max:2}),true);
+assert.equal(legal(spell(1,['Wizard'],'A',false,'Mage Armor'),{caster:'wizard-prepared',max:2}),false);
+console.log('PASS: spell source legality and wizard spellbook membership');
+}
