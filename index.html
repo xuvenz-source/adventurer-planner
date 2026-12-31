@@ -475,13 +475,19 @@ function equipmentAC(m){
  const normal=best.base+(shield?2:0)+(defenseStyle?1:0),bark=state.barkskin&&hasBarkskin();
  return {ac:bark?Math.max(17,normal):normal,armor:best.name+(bark?' + Barkskin':''),shield};
 }
-function ironMindAlternativeRequired(){const l=levelCount().ranger||0;return l>=7&&subOf('ranger',l)?.id==='Gloom Stalker'&&(cl(state.plan[0])?.saves||[]).includes('wis');}
+function ironMindAlternativeRequired(){
+ const l=levelCount().ranger||0;
+ if(l<7||subOf('ranger',l)?.id!=='Gloom Stalker')return false;
+ let ranger=0,rogue=0;
+ const at=state.plan.findIndex(id=>{if(id==='rogue')rogue++;if(id==='ranger')ranger++;return ranger===7;});
+ return (cl(state.plan[0])?.saves||[]).includes('wis')||rogue>=15||selectedFeats(at<0?0:at).some(({entry,feat})=>feat.name==='Resilient'&&entry.a==='wis');
+}
 function effectiveSavingThrows(){
  const saves=new Set(cl(state.plan[0])?.saves||[]),levels=levelCount();
  if((levels.rogue||0)>=15){saves.add('wis');saves.add('cha');}
  if((levels.ranger||0)>=7&&subOf('ranger',levels.ranger)?.id==='Gloom Stalker'){
-  if(!saves.has('wis'))saves.add('wis');
-  else if(['int','cha'].includes(state.ironMindSave))saves.add(state.ironMindSave);
+  saves.add('wis');
+  if(ironMindAlternativeRequired()&&['int','cha'].includes(state.ironMindSave))saves.add(state.ironMindSave);
  }
  for(const {entry,feat} of selectedFeats())if(feat.name==='Resilient'&&A.includes(entry.a))saves.add(entry.a);
  return [...saves];
