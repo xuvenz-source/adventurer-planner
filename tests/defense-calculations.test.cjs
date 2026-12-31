@@ -54,6 +54,7 @@ assert.equal(stats(Array(5).fill('fighter')).prof,3);
 assert.equal(stats(Array(5).fill('barbarian')).speed,40,'Barbarian Fast Movement');
 assert.equal(stats(Array(2).fill('monk')).speed,40,'Monk movement at level 2');
 assert.equal(stats(Array(6).fill('monk')).speed,45,'Monk movement at level 6');
+for(const [level,expected] of [[1,30],[2,40],[5,40],[6,45],[10,50],[14,55],[18,60],[20,60]])assert.equal(stats(Array(level).fill('monk')).speed,expected,'Monk speed progression at level '+level);
 assert.equal(stats(['fighter'],'Human',['Speedy']).speed,40,'Speedy movement bonus');
 assert.equal(stats(['fighter'],'Human',['Boon of Speed','Speedy']).speed,70,'Speed bonuses stack');
 assert.equal(stats(Array(3).fill('rogue'),'Human',[],{rogue:'Assassin'}).initiativeAdvantage,true,'Assassin initiative advantage');
