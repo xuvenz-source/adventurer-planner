@@ -354,6 +354,49 @@ console.log('PASS: actual class data HP, saves, initiative and proficiency acros
  state.purchases=[];
  reconcileOwnedGear();
  assert.equal(weaponRows(derived()).length,0);
+ build(['rogue'],{speciesSkills:{Human:'perception',Elf:'survival'},expertise:['perception']});
+ assert.ok(derived().skills.includes('perception'));
+ assert.ok(expertiseAllocation().applied.includes('perception'));
+ assert.equal(skillCheckModifier('perception',derived(),true),7);
+ state.species='Elf';
+ assert.ok(!derived().skills.includes('perception'));
+ assert.ok(derived().skills.includes('survival'));
+ assert.ok(!expertiseAllocation().applied.includes('perception'));
+ state.classSkills=['survival'];
+ state.extraSkills=['survival'];
+ assert.ok(warnings().some(w=>w.includes('overlaps another proficiency')));
+ state=loadState({...state,speciesSkills:{Elf:'arcana'},variant:'Infernal Legacy'});
+ assert.equal(speciesSkills().length,0);
+ assert.equal(state.variant,'');
+ for(const [variant,first,third,fifth] of [
+  ['Drow Lineage','Dancing Lights','Faerie Fire','Darkness'],
+  ['High Elf Lineage','Prestidigitation','Detect Magic','Misty Step'],
+  ['Wood Elf Lineage','Druidcraft','Longstrider','Pass without Trace'],
+  ['Abyssal Legacy','Poison Spray','Ray of Sickness','Hold Person'],
+  ['Chthonic Legacy','Chill Touch','False Life','Ray of Enfeeblement'],
+  ['Infernal Legacy','Fire Bolt','Hellish Rebuke','Darkness'],
+  ['Forest Gnome Lineage','Speak with Animals'],
+  ['Rock Gnome Lineage','Mending']
+ ]){
+  for(const level of [1,2,3,4,5]){
+   const species=variant.includes('Gnome')?'Gnome':variant.includes('Legacy')?'Tiefling':'Elf';
+   build(Array(level).fill('fighter'),{species,variant});
+   assert.ok(warnings().some(w=>w.includes('spellcasting ability for')),variant);
+   state.speciesSpellAbilities[speciesSpellProfile().key]='wis';
+   state=loadState(JSON.parse(JSON.stringify(state)));
+   assert.equal(speciesSpellProfile().ability,'wis');
+   const names=autoGrants().map(g=>g.name.toLowerCase());
+   for(const [spell,at] of [[first,1],[third,3],[fifth,5]])if(spell)assert.equal(names.includes(spell.toLowerCase()),level>=at,variant+' '+spell+' '+level);
+   assert.ok(renderReview().includes('Species spells'));
+  }
+ }
+ for(const [level,dice] of [[1,1],[4,1],[5,2],[10,2],[11,3],[16,3],[17,4],[20,4]]){
+  build(Array(level).fill('fighter'),{species:'Dragonborn',variant:'Blue'});
+  const benefits=speciesBenefits(derived());
+  assert.ok(benefits.includes(dice+'d10 lightning'));
+  assert.ok(benefits.includes('DC '+(10+Math.floor((level-1)/4))));
+ }
+ console.log('PASS: species proficiency, expertise, spell progression, save reload and Breath Weapon');
  for(const c of D.classes)for(const sub of c.subclasses){
   build(Array(3).fill(c.id),{subclasses:{[c.id]:sub.id}});
   for(const fn of [renderCharacter,renderAbilities,renderReview])assert.ok(fn().length>500,c.id+' '+sub.id);
