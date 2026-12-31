@@ -397,6 +397,83 @@ console.log('PASS: actual class data HP, saves, initiative and proficiency acros
   assert.ok(benefits.includes('DC '+(10+Math.floor((level-1)/4))));
  }
  console.log('PASS: species proficiency, expertise, spell progression, save reload and Breath Weapon');
+ // Required choices must be level-gated, survive JSON reload and stop granting
+ // benefits when the class is removed or reduced below the feature level.
+ build(['barbarian','barbarian']);
+ assert.equal(primalKnowledgeSkills().length,0);
+ assert.ok(!warnings().some(w=>w.startsWith('Primal Knowledge:')));
+ state.plan.push('barbarian');
+ assert.ok(warnings().some(w=>w.startsWith('Primal Knowledge: choose')));
+ assert.match(renderAbilities(),/primal-knowledge/);
+ state.primalKnowledgeSkill='survival';
+ assert.ok(derived().skills.includes('survival'));
+ assert.match(renderReview(),/Primal Knowledge · Survival/);
+ assert.ok(!warnings().some(w=>w.startsWith('Primal Knowledge:')));
+ state=loadState(JSON.parse(JSON.stringify(state)));
+ assert.ok(derived().skills.includes('survival'));
+ state.classSkills=['survival'];
+ assert.ok(warnings().some(w=>w.startsWith('Primal Knowledge: Survival duplicates')));
+ state.classSkills=[];state.plan.pop();
+ assert.ok(!derived().skills.includes('survival'));
+ state=loadState({...state,primalKnowledgeSkill:'arcana'});
+ assert.equal(state.primalKnowledgeSkill,'');
+ for(const [id,key,label,choice] of [
+  ['cleric','blessedStrikes','Blessed Strikes','Divine Strike'],
+  ['druid','elementalFury','Elemental Fury','Primal Strike']
+ ]){
+  build(Array(6).fill(id),{[key]:choice});
+  assert.ok(!classFeatureGroups().some(g=>g.key===key));
+  state.plan.push(id);state[key]='';
+  assert.ok(warnings().includes(label+': choose a feature option.'));
+  assert.match(renderAbilities(),new RegExp('class-feature:'+key));
+  state[key]=choice;
+  assert.ok(!warnings().includes(label+': choose a feature option.'));
+  assert.ok(renderReview().includes(label+' · '+choice));
+  state=loadState(JSON.parse(JSON.stringify(state)));
+  assert.equal(state[key],choice);
+  state=loadState({...state,[key]:'Impossible'});
+  assert.equal(state[key],'');
+ }
+ build(['rogue','ranger','druid','ranger'],{languageChoices:['Elvish','Orc'],classLanguages:{rogue:['Infernal'],ranger:['Giant','Celestial']}});
+ assert.deepEqual(knownLanguages(),['Common','Thieves’ Cant','Druidic','Elvish','Orc','Infernal','Giant','Celestial']);
+ assert.ok(renderReview().includes('Druidic'));
+ assert.ok(renderReview().includes('Deft Explorer · Giant, Celestial'));
+ assert.ok(!warnings().some(w=>w.startsWith('Deft Explorer:')||w.startsWith('Thieves’ Cant:')));
+ state=loadState(JSON.parse(JSON.stringify(state)));
+ assert.ok(knownLanguages().includes('Infernal'));
+ state.classLanguages.ranger=['Elvish','Infernal'];
+ assert.ok(warnings().some(w=>w.startsWith('Deft Explorer: review duplicate')));
+ assert.ok(warnings().some(w=>w.startsWith('Deft Explorer: choose')));
+ state.plan.pop();
+ assert.ok(!warnings().some(w=>w.startsWith('Deft Explorer:')));
+ assert.ok(!renderClassChoices(true).includes('Deft Explorer'));
+ state.languageChoices=['Elvish'];
+ assert.ok(warnings().some(w=>w.includes('1/2 selected')));
+ build(Array(3).fill('fighter'),{subclasses:{fighter:'Battle Master'},studentOfWar:{skill:'athletics',tool:"Carpenter's Tools"}});
+ assert.ok(effectiveToolProficiencies().includes("Carpenter's Tools"));
+ assert.ok(!warnings().some(w=>w.startsWith('Student of War: selected Artisan')));
+ state.background='Farmer';
+ assert.ok(warnings().some(w=>w.startsWith('Student of War: selected Artisan')));
+ state.plan=['fighter'];
+ assert.ok(!warnings().some(w=>w.startsWith('Student of War:')));
+ build(['fighter'],{background:'Artisan',masteryChoices:{fighter:['Longsword','Dagger']}});
+ assert.ok(warnings().some(w=>w.includes('Fighter Weapon Mastery: 2/3')));
+ assert.ok(warnings().some(w=>w.startsWith('Background — Tool 1: choose')));
+ state.masteryChoices.fighter.push('Greatsword');
+ state.toolChoices['background:Artisan:0']="Carpenter's Tools";
+ assert.ok(!warnings().some(w=>w.startsWith('Fighter Weapon Mastery:')||w.startsWith('Background — Tool 1:')));
+ for(const l of [10,11,12,13,15,17,20]){
+  build(Array(l).fill('warlock'));
+  const required=l<11?0:Math.min(4,1+Math.floor((l-11)/2));
+  assert.equal(warnings().filter(w=>w.startsWith('Mystic Arcanum: choose a level')).length,required);
+  state.spells.arcanum=['Arcane Gate','Etherealness','Befuddlement','Foresight'].slice(0,required);
+  assert.ok(!warnings().some(w=>w.startsWith('Mystic Arcanum:')));
+ }
+ build(['sorcerer','sorcerer'],{});
+ state.options.MM=['Invalid','Invalid'];
+ assert.ok(warnings().some(w=>w==='Metamagic: 0/2 selected.'));
+ assert.ok(warnings().some(w=>w==='Metamagic: review duplicate or invalid choices.'));
+ console.log('PASS: class feature choices, language grants, reload, level gating, mastery, tools and Mystic Arcanum validation');
  for(const c of D.classes)for(const sub of c.subclasses){
   build(Array(3).fill(c.id),{subclasses:{[c.id]:sub.id}});
   for(const fn of [renderCharacter,renderAbilities,renderReview])assert.ok(fn().length>500,c.id+' '+sub.id);

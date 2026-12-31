@@ -58,7 +58,7 @@ assert.ok(html.includes("caster==='ritual-caster'"), 'Ritual Caster spellbook in
 assert.ok(html.includes("sp.level===1&&!!sp.ritual"), 'Ritual Caster eligibility filter missing');
 assert.ok(html.includes("prepared:pb(),max:1"), 'Ritual Caster proficiency allowance missing');
 assert.ok(html.includes('if(/^feature:[^:]+:\\d+:/.test(key)'), 'Contextual feature key normalization pattern missing');
-assert.ok(html.includes("main:['','Wooden Staff','Club'"), 'Wooden Staff missing from main-hand equipment');
+assert.ok(html.includes("main:['','Staff','Wooden Staff','Club'"), 'Wooden Staff missing from main-hand equipment');
 assert.ok(html.includes('"Wooden Staff":{"mastery":"Topple","category":"simple","melee":true,"props":["V"]}'), 'Wooden Staff not classified as a melee weapon');
 assert.ok(html.includes('function ownedGearOptions(slot)'), 'Owned equipment filter missing');
 // Regression guards for feat prerequisites and chronological armor-training chains.

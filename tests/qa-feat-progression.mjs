@@ -19,12 +19,12 @@ function extract(name){
 }
 const context=vm.createContext({
  A:['str','dex','con','int','wis','cha'],
- state:{scores:{str:13,dex:14,con:12,int:10,wis:10,cha:8},bonuses:{}},
+ state:{clericOrder:'',druidOrder:'',scores:{str:13,dex:14,con:12,int:10,wis:10,cha:8},bonuses:{}},
  background:()=>({ability:[]}),
  timeline:()=>[{i:1,c:{},features:[]},{i:4,c:{},features:[]},{i:8,c:{},features:[]}],
  selectedFeats:()=>[]
 });
-vm.runInContext(['checkFeatPrereq','abilityTotals'].map(extract).join('\n'),context);
+vm.runInContext(['checkFeatPrereq','classArmorAtLevel','abilityTotals'].map(extract).join('\n'),context);
 const check=context.checkFeatPrereq;
 const scores={str:13,dex:14,con:12,int:10,wis:10,cha:8};
 assert.equal(check({prerequisite:[{level:4}]},3,scores),false,'Level gate');
