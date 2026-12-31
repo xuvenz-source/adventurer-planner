@@ -36,11 +36,11 @@ console.log('PASS: equipment AC, shields, class defenses, Mage Armor and Barkski
  // Exercise the actual derived character statistics with controlled inputs.
 const db=html.indexOf('function derived()'),de=html.indexOf('\nfunction castingSources()',db);
 assert.ok(db>=0&&de>db);
-function stats(plan, speciesName='Human', feats=[], subclass={}, con=14, armor='', offhand=''){
+function stats(plan, speciesName='Human', feats=[], subclass={}, con=14, armor='', offhand='', wis=10){
  const state={plan,species:speciesName,variant:'',ac:'',hp:'',gearSlots:{armor,offhand}};
- const dice={fighter:10,wizard:6,barbarian:12,sorcerer:6,rogue:8};
+ const dice={fighter:10,wizard:6,barbarian:12,sorcerer:6,rogue:8,monk:8,ranger:10};
  const counts=Object.fromEntries([...new Set(plan)].map(id=>[id,plan.filter(x=>x===id).length]));
- const ctx=vm.createContext({state,ARMOR_AC,A:['str','dex','con','int','wis','cha'],abilityTotals:()=>({str:10,dex:14,con,int:10,wis:10,cha:10}),mod:n=>Math.floor((n-10)/2),cl:id=>dice[id]?{hitDie:dice[id]}:null,levelCount:()=>counts,subOf:(id,l)=>l>=3&&subclass[id]?{id:subclass[id]}:null,hasFeat:n=>feats.includes(n),species:()=>({speed:30}),equipmentAC:()=>({ac:12}),pb:()=>2+Math.floor((plan.length-1)/4),profSkills:()=>[],effectiveSavingThrows:()=>[]});
+ const ctx=vm.createContext({state,ARMOR_AC,A:['str','dex','con','int','wis','cha'],abilityTotals:()=>({str:10,dex:14,con,int:10,wis,cha:10}),mod:n=>Math.floor((n-10)/2),cl:id=>dice[id]?{hitDie:dice[id]}:null,levelCount:()=>counts,subOf:(id,l)=>l>=3&&subclass[id]?{id:subclass[id]}:null,hasFeat:n=>feats.includes(n),species:()=>({speed:30}),equipmentAC:()=>({ac:12}),pb:()=>2+Math.floor((plan.length-1)/4),profSkills:()=>[],effectiveSavingThrows:()=>[]});
  vm.runInContext(html.slice(db,de),ctx);return ctx.derived();
 }
 assert.equal(stats(['fighter']).hp,12);
@@ -64,6 +64,14 @@ assert.equal(stats(['fighter'],'Human',['Speedy']).speed,40,'Speedy movement bon
 assert.equal(stats(['fighter'],'Human',['Boon of Speed','Speedy']).speed,70,'Speed bonuses stack');
 assert.equal(stats(Array(3).fill('rogue'),'Human',[],{rogue:'Assassin'}).initiativeAdvantage,true,'Assassin initiative advantage');
 assert.equal(stats(Array(3).fill('fighter'),'Human',[],{fighter:'Champion'}).initiativeAdvantage,true,'Champion initiative advantage');
+assert.equal(stats(Array(6).fill('barbarian')).initiativeAdvantage,false,'Feral Instinct not acquired before level 7');
+assert.equal(stats(Array(7).fill('barbarian')).initiativeAdvantage,true,'Feral Instinct at level 7');
+assert.equal(stats(Array(2).fill('ranger'),'Human',[],{ranger:'Gloom Stalker'},14,'','',16).initiative,2);
+assert.equal(stats(Array(3).fill('ranger'),'Human',[],{ranger:'Gloom Stalker'},14,'','',16).initiative,5);
+assert.equal(stats(Array(3).fill('ranger'),'Human',[],{ranger:'Gloom Stalker'},14,'','',8).initiative,1);
+const ambusher=stats(['ranger','ranger','ranger','rogue','rogue','rogue'],'Human',['Alert'],{ranger:'Gloom Stalker',rogue:'Assassin'},14,'','',16);
+assert.equal(ambusher.initiative,8,'Alert and Dread Ambusher stack using total character proficiency');
+assert.equal(ambusher.initiativeAdvantage,true,'Assassinate stacks with initiative modifiers');
 console.log('PASS: HP, multiclass hit dice, Tough, Dwarf, Draconic and initiative calculations');
 
 const sb=html.indexOf('function effectiveSavingThrows()'),se=html.indexOf('\nfunction derived()',sb);
