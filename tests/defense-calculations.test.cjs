@@ -62,3 +62,14 @@ assert.deepEqual(saves('rogue',{rogue:15}),['dex','int','wis','cha'],'Slippery M
 assert.deepEqual(saves('ranger',{ranger:7},{ranger:'Gloom Stalker'}),['str','dex','wis'],'Iron Mind grants Wisdom');
 assert.deepEqual(saves('cleric',{cleric:1,ranger:7},{ranger:'Gloom Stalker'},'int'),['wis','cha','int'],'Iron Mind alternative when Wisdom already proficient');
 console.log('PASS: starting class and subclass saving throw proficiencies');
+
+ // Tool grants from all sources must participate in duplicate checks.
+const tb=html.indexOf('function effectiveToolProficiencies()'),te=html.indexOf('\nfunction existingSkillProficiencies()',tb);
+const cb=html.indexOf('function toolProficiencyTaken('),ce=html.indexOf('\nfunction loreBonusSkills()',cb);
+assert.ok(tb>=0&&te>tb&&cb>=0&&ce>cb);
+const toolsContext=vm.createContext({uniq:a=>[...new Set(a)],baseToolProficiencies:()=>["Smith's Tools","Thieves' Tools"],subclassToolProficiencies:()=>["Disguise Kit"],studentOfWarTools:()=>["Carpenter's Tools"],skilledGrants:()=>[{value:"tool:Smith's Tools"},{value:"tool:Herbalism Kit"},{value:"skill:arcana"}]});
+vm.runInContext(html.slice(tb,te)+'\n'+html.slice(cb,ce),toolsContext);
+assert.deepEqual(Array.from(toolsContext.effectiveToolProficiencies()),["Smith's Tools","Thieves' Tools","Disguise Kit","Carpenter's Tools","Herbalism Kit"]);
+for(const tool of toolsContext.effectiveToolProficiencies())assert.ok(toolsContext.toolProficiencyTaken(tool),'Duplicate guard missing '+tool);
+assert.equal(toolsContext.toolProficiencyTaken('Lute'),false);
+console.log('PASS: tool proficiency aggregation and duplicate prevention');
