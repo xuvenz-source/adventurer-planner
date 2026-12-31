@@ -18,6 +18,8 @@ on:
       - 'tests/multiclass-spellcasting.test.cjs'
       - 'tests/defense-calculations.test.cjs'
       - '.github/workflows/invocation-storage.yml'
+  schedule:
+    - cron: '23 19 * * *'
   workflow_dispatch:
 jobs:
   invocation-storage:
