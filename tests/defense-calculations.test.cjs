@@ -53,6 +53,14 @@ assert.equal(10+skillCtx.skillCheckModifier('investigation',skillStats,false),16
 assert.equal(10+skillCtx.skillCheckModifier('investigation',skillStats,true),19,'Passive Investigation includes expertise');
 assert.equal(10+skillCtx.skillCheckModifier('insight',skillStats,false),11,'Passive Insight uses Wisdom when untrained');
 assert.equal(10+skillCtx.skillCheckModifier('insight',{...skillStats,skills:[...skillStats.skills,'insight']},false),14,'Passive Insight includes proficiency');
+for(const prof of [2,3,4,5,6]){
+ const bard={...skillStats,prof,counts:{bard:2}};
+ assert.equal(skillCtx.skillCheckModifier('insight',bard),1+Math.floor(prof/2),'Jack of All Trades rounds down');
+ assert.equal(skillCtx.skillCheckModifier('perception',bard),1+prof,'Jack of All Trades does not stack with proficiency');
+ assert.equal(skillCtx.skillCheckModifier('perception',bard,true),1+2*prof,'Jack of All Trades does not stack with expertise');
+}
+assert.equal(skillCtx.skillCheckModifier('insight',{...skillStats,counts:{bard:1}}),1,'Jack of All Trades requires Bard 2');
+assert.equal(skillCtx.skillCheckModifier('insight',{...skillStats,counts:{bard:2}},true),2,'Untrained skill cannot receive stale expertise');
 console.log('PASS: Fey Wanderer skill scope, expertise and passive Perception');
 
 
