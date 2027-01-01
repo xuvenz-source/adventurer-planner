@@ -598,6 +598,26 @@ assert.ok(actualSpell('Heroism').recurringProfile.some(x=>x.kind==='temporary-hi
 assert.ok(actualSpell('Regenerate').recurringProfile.some(x=>x.kind==='healing'&&x.amount===1&&x.timing==='start-of-target-turn'));
 assert.ok(actualSpell('Spirit Guardians').recurringProfile.some(x=>x.timing==='creature-ends-turn-in-area'&&x.frequency==='once-per-turn'));
 assert.equal(actualSpell('Witch Bolt').recurringProfileStatus,'unverified');
+
+const modifierKinds=new Set(['roll-bonus','roll-penalty','armor-class-bonus','saving-throw-bonus','speed-bonus','speed-multiplier','damage-reduction']);
+for(const spell of bundledData.spells){
+ const m=actualSpell(spell.name),expected=[];
+ for(let i=0;i<m.effectRules.length;i++){
+  const rule=m.effectRules[i];
+  if(!modifierKinds.has(rule.kind))continue;
+  expected.push({ruleIndex:i,kind:rule.kind,amount:rule.amount??null,dice:rule.dice??null,feet:rule.feet??null,multiplier:rule.multiplier??null,rolls:Array.isArray(rule.rolls)?[...rule.rolls]:[],ability:rule.ability??null,trigger:rule.trigger??null,frequency:rule.frequency??null,restriction:rule.restriction??null,source:'verified-effect-rule'});
+ }
+ assert.deepEqual(m.modifierProfile,expected,spell.name);
+ assert.equal(m.modifierProfileStatus,expected.length?'verified-partial':'unverified',spell.name);
+}
+assert.ok(actualSpell('Bless').modifierProfile.some(x=>x.kind==='roll-bonus'&&x.dice.count===1&&x.dice.sides===4&&x.rolls.includes('saving-throw')));
+assert.ok(actualSpell('Bane').modifierProfile.some(x=>x.kind==='roll-penalty'&&x.trigger==='failed-charisma-save'));
+assert.ok(actualSpell('Shield').modifierProfile.some(x=>x.kind==='armor-class-bonus'&&x.amount===5));
+assert.ok(actualSpell('Ray of Frost').modifierProfile.some(x=>x.kind==='speed-bonus'&&x.feet===-10));
+assert.ok(actualSpell('Resistance').modifierProfile.some(x=>x.kind==='damage-reduction'&&x.frequency==='once-per-turn'));
+assert.equal(actualSpell('Fireball').modifierProfileStatus,'unverified');
+console.log('PASS: full spell modifier catalog, activation prerequisites and verified-source integrity');
+
 console.log('PASS: complete recurring spell effects catalog parity and unverified recurrence safeguards');
 
 console.log('PASS: bundled spell casting-choice parity and unverified choice safeguards');
