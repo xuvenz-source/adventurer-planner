@@ -2218,7 +2218,9 @@ const VERIFIED_EXPORT_FEATURE_MECHANICS={
  'sneak attack':{actionEconomy:'passive',mechanicalClassification:'damage-modifier',recharge:'turn',uses:null},
  'rage':{actionEconomy:'bonus-action',mechanicalClassification:'resource',recharge:'long-rest-and-short-rest-recovery',uses:null},
  "monk's focus":{actionEconomy:'varies-by-feature',mechanicalClassification:'resource-pool',recharge:'short-or-long-rest',uses:null},
- 'bardic inspiration':{actionEconomy:'bonus-action',mechanicalClassification:'resource',recharge:'long-rest',uses:null}
+ 'bardic inspiration':{actionEconomy:'bonus-action',mechanicalClassification:'resource',recharge:'long-rest',uses:null},
+ 'channel divinity':{actionEconomy:'varies-by-option',mechanicalClassification:'resource-pool',recharge:'short-or-long-rest',uses:null},
+ 'wild shape':{actionEconomy:'bonus-action',mechanicalClassification:'resource-pool',recharge:'long-rest-and-short-rest-recovery',uses:null}
 };
 function exportFeatureMechanics(name,classLevels={},classId=null,abilityModifiers={}){
  const key=String(name).toLowerCase(),match=VERIFIED_EXPORT_FEATURE_MECHANICS[key];
@@ -2228,6 +2230,16 @@ function exportFeatureMechanics(name,classLevels={},classId=null,abilityModifier
  const barbarian=Number(classLevels.barbarian)||0;
  const monk=Number(classLevels.monk)||0;
  const bard=Number(classLevels.bard)||0;
+ const cleric=Number(classLevels.cleric)||0;
+ const druid=Number(classLevels.druid)||0;
+ if(key==='channel divinity'&&classId==='cleric'&&cleric>=2){
+  mechanics.uses={maximum:cleric>=18?4:cleric>=6?3:2,remaining:null,tracking:'pool',basis:'cleric-level'};
+  mechanics.interpretationStatus='verified-resource-capacity';
+ }
+ if(key==='wild shape'&&classId==='druid'&&druid>=2){
+  mechanics.uses={maximum:druid>=17?4:druid>=6?3:2,remaining:null,tracking:'pool',basis:'druid-level'};
+  mechanics.interpretationStatus='verified-resource-capacity';
+ }
  if(key==="monk's focus"&&classId==='monk'&&monk>=2){
   mechanics.uses={maximum:monk,remaining:null,tracking:'pool',basis:'monk-level'};
   mechanics.interpretationStatus='verified-resource-capacity';
