@@ -33,6 +33,26 @@ assert.equal(gameRules.gridDistance({x:0,y:0},{x:3,y:2},'no-diagonal'),25);
 assert.deepEqual(gameRules.advanceTurn({order:['a','b'],index:1,round:2}),{order:['a','b'],index:0,round:3});
 assert.throws(()=>gameRules.advanceTurn({order:[],index:0,round:1}),RangeError);
 console.log('PASS: deterministic initiative tie-breaking, action economy, grid movement and turn advancement');
+assert.equal(gameRules.CONDITIONS.length,15);
+assert.deepEqual(gameRules.setCondition(['prone'],'poisoned'),['prone','poisoned']);
+assert.deepEqual(gameRules.setCondition(['prone','poisoned'],'prone',false),['poisoned']);
+assert.throws(()=>gameRules.setCondition([],'exhaustion'),RangeError);
+assert.equal(gameRules.concentrationCheckDC(21),10);
+assert.equal(gameRules.concentrationCheckDC(22),11);
+const focused=gameRules.startConcentration({hp:20,concentration:null},'bless-1');
+assert.equal(focused.concentration.spellId,'bless-1');
+assert.equal(gameRules.startConcentration(focused,'shield-of-faith').concentration.spellId,'shield-of-faith');
+assert.equal(gameRules.concentrationSave(focused,24,10,1).success,false);
+assert.equal(gameRules.concentrationSave(focused,24,10,1).state.concentration,null);
+assert.equal(gameRules.concentrationSave(focused,24,11,1).success,true);
+assert.equal(gameRules.concentrationSave({concentration:null},20,1,0).required,false);
+assert.deepEqual(gameRules.spendSpellSlot([4,3,2],2),{ok:true,slots:[4,2,2]});
+assert.equal(gameRules.spendSpellSlot([0,0],2).reason,'insufficient-spell-slots');
+assert.deepEqual(gameRules.restoreSpellSlots([1,0,0],[4,3,2]),[4,3,2]);
+assert.deepEqual(gameRules.restoreHitPoints({hp:2,maxHp:19}),{hp:19,maxHp:19});
+assert.throws(()=>gameRules.restoreSpellSlots([4],[3]),RangeError);
+console.log('PASS: conditions, concentration DC and transitions, spell-slot expenditure and recovery');
+
 
 
 const fs=require('node:fs');
