@@ -236,24 +236,71 @@
  // The adapter supplies executable profiles, not prose. Unsupported spells must
  // not be exposed as executable until their targeting and effect rules exist.
  const ABILITIES=['str','dex','con','int','wis','cha'];
+
+ // 2D grid, cell-centre inclusion; directional templates use eight facings
+ // (cube uses four cardinal facings). Map walls conservatively clip propagation.
+ const normalizeArea=a=>{
+  if(!['sphere','cylinder','emanation','cone','line','cube'].includes(a.shape)||!['caster','point'].includes(a.origin))throw new RangeError('invalid area');
+  if(a.shape==='emanation'&&a.origin!=='caster')throw new RangeError('emanation requires caster origin');
+  const size=integer(a.size,'area size',5),width=a.shape==='line'?integer(a.width??5,'line width',5):null;
+  if(a.includeOrigin!==undefined&&typeof a.includeOrigin!=='boolean')throw new TypeError('invalid origin inclusion');
+  return {shape:a.shape,origin:a.origin,size,width,includeOrigin:a.includeOrigin??['sphere','cylinder','emanation'].includes(a.shape)};
+ };
+ const areaContains=(area,origin,point,direction)=>{
+  const x=5*(point.x-origin.x),y=5*(point.y-origin.y);
+  if(x===0&&y===0)return area.includeOrigin;
+  if(['sphere','cylinder','emanation'].includes(area.shape))return x*x+y*y<=area.size*area.size;
+  const dx=direction?.x,dy=direction?.y;
+  if(![-1,0,1].includes(dx)||![-1,0,1].includes(dy)||dx===0&&dy===0||area.shape==='cube'&&dx!==0&&dy!==0)throw new RangeError('invalid area direction');
+  const length=Math.hypot(dx,dy),forward=(x*dx+y*dy)/length,side=Math.abs(x*dy-y*dx)/length;
+  if(forward<=0||forward>area.size)return false;
+  if(area.shape==='cube'){const signed=(x*dy-y*dx)/length;return signed>=-area.size/2&&signed<area.size/2;}
+  return side<=(area.shape==='cone'?forward/2:area.width/2);
+ };
+ const matchesSpellTarget=(actor,target,spell)=>{
+  const allied=(actor.team??actor.id)===(target.team??target.id);
+  return spell.target==='self'?actor.id===target.id:spell.target==='ally'?allied:spell.target==='enemy'?!allied:true;
+ };
+ const selectAreaTargets=(state,actor,spell,command)=>{
+  const area=spell.area,origin=area.origin==='caster'?actor.position:command.origin;
+  if(!origin||!Number.isSafeInteger(origin.x)||!Number.isSafeInteger(origin.y)||origin.x<0||origin.y<0||origin.x>=state.grid.width||origin.y>=state.grid.height)return {ok:false,reason:'invalid-area-origin'};
+  if(area.origin==='caster'&&command.origin&&!sameCell(command.origin,actor.position))return {ok:false,reason:'invalid-area-origin'};
+  if(gridDistance(actor.position,origin)>spell.range)return {ok:false,reason:'out-of-range'};
+  if((state.grid.blocked||[]).some(p=>sameCell(p,origin))||targetCover(state.grid,state.actors,actor,{id:null,position:origin}).kind==='total')return {ok:false,reason:'blocked-area-origin'};
+  if(['cone','line','cube'].includes(area.shape))areaContains(area,origin,{x:origin.x+1,y:origin.y},command.direction);
+  const pivot={id:null,position:{...origin}};
+  const targets=state.order.map(id=>state.actors.find(a=>a.id===id)).filter(a=>a&&!a.dead&&(a.hp>0||a.deathSaveEnabled===true)&&matchesSpellTarget(actor,a,spell)&&areaContains(area,origin,a.position,command.direction)&&targetCover(state.grid,state.actors,pivot,a).kind!=='total');
+  return {ok:true,origin:{...origin},targets};
+ };
+ const MANAGED_CONDITIONS=['blinded','deafened','incapacitated','invisible','paralyzed','poisoned','restrained','stunned'];
+ const reconcileSpellConditions=(actors,effects)=>actors.map(a=>{
+  const wanted=[...new Set(effects.filter(e=>e.kind==='condition'&&e.targetId===a.id).map(e=>e.condition))],owned=a.spellConditionAdded||[];
+  const base=(a.conditions||[]).filter(c=>!owned.includes(c)),added=wanted.filter(c=>!base.includes(c));
+  const conditions=[...new Set([...base,...wanted])];
+  if(!wanted.length&&!owned.length)return a;
+  const rules=conditionEffects(conditions);
+  return {...a,conditions,spellConditionAdded:added,dodging:rules.incapacitated||rules.speedZero?false:a.dodging,concentration:rules.incapacitated?null:a.concentration};
+ });
  const normalizeSpell=p=>{
   if(typeof p.id!=='string'||!p.id)throw new TypeError('spell ID required');
   const level=integer(p.level,'spell level');if(level>9)throw new RangeError('invalid spell level');
   if(!['action','bonusAction'].includes(p.action))throw new RangeError('unsupported casting time');
-  if(!['attack','save','damage','heal','ac-buff'].includes(p.kind))throw new RangeError('unsupported spell resolution');
+  if(!['attack','save','damage','heal','ac-buff','condition','ongoing-damage'].includes(p.kind))throw new RangeError('unsupported spell resolution');
   if(!['self','ally','enemy','any'].includes(p.target))throw new RangeError('invalid spell target');
   const range=integer(p.range,'spell range');
   if(p.target==='self'&&range!==0)throw new RangeError('self range must be zero');
   if(p.requiresSight!==undefined&&typeof p.requiresSight!=='boolean')throw new TypeError('invalid sight requirement');
   if(p.concentration!==undefined&&typeof p.concentration!=='boolean')throw new TypeError('invalid concentration flag');
   if(p.componentsReady!==undefined&&typeof p.componentsReady!=='boolean')throw new TypeError('invalid component availability');
-  if(p.concentration&&p.kind!=='ac-buff')throw new RangeError('unsupported concentration effect');
+  if(p.concentration&&!['ac-buff','condition','ongoing-damage'].includes(p.kind))throw new RangeError('unsupported concentration effect');
   const dicePart=d=>{
    if(!Number.isSafeInteger(d.bonus??0))throw new TypeError('invalid spell bonus');
    return {count:integer(d.count,'dice count'),sides:integer(d.sides,'die sides',2),bonus:d.bonus??0,upcastDice:integer(d.upcastDice??0,'upcast dice')};
   };
+  const area=p.area==null?null:normalizeArea(p.area),maxTargets=integer(p.maxTargets??1,'maximum targets',1),upcastTargets=integer(p.upcastTargets??0,'upcast targets');
+  if(area&&(p.kind==='attack'||p.target==='self'||maxTargets!==1||upcastTargets!==0||p.requiresSight===true))throw new RangeError('unsupported area profile');
   let resolution={};
-  if(['attack','save','damage'].includes(p.kind)){
+  if(['attack','save','damage','ongoing-damage'].includes(p.kind)){
    if(!Array.isArray(p.damage)||!p.damage.length)throw new TypeError('spell damage required');
    resolution.damage=p.damage.map(d=>{if(!DAMAGE_TYPES.includes(d.type))throw new RangeError('invalid damage type');return {...dicePart(d),type:d.type};});
   }
@@ -267,7 +314,14 @@
   }
   if(p.kind==='heal')resolution.healing=dicePart(p.healing);
   if(p.kind==='ac-buff')resolution={acBonus:integer(p.acBonus,'AC bonus',1),durationRounds:integer(p.durationRounds,'duration rounds',1)};
-  return {id:p.id,level,action:p.action,kind:p.kind,target:p.target,range,requiresSight:p.requiresSight===true,componentsReady:p.componentsReady!==false,concentration:p.concentration===true,...resolution};
+  if(p.kind==='condition'){
+   if(!MANAGED_CONDITIONS.includes(p.condition))throw new RangeError('unsupported spell condition');
+   if(p.ability!=null&&!ABILITIES.includes(p.ability))throw new RangeError('invalid condition save');
+   if(p.repeatSave!==undefined&&typeof p.repeatSave!=='boolean'||p.repeatSave&&p.ability==null)throw new RangeError('invalid repeat save');
+   resolution={condition:p.condition,durationRounds:integer(p.durationRounds,'duration rounds',1),ability:p.ability??null,dc:p.ability==null?null:integer(p.dc,'spell DC',1),repeatSave:p.repeatSave===true};
+  }
+  if(p.kind==='ongoing-damage')resolution.durationRounds=integer(p.durationRounds,'duration rounds',1);
+  return {id:p.id,level,action:p.action,kind:p.kind,target:p.target,range,requiresSight:p.requiresSight===true,componentsReady:p.componentsReady!==false,concentration:p.concentration===true,area,maxTargets,upcastTargets,...resolution};
  };
  const effectiveAC=(state,a)=>{
   const bonuses=new Map();
@@ -276,6 +330,7 @@
  };
  const cleanupEffects=state=>{
   const effects=state.activeEffects||[],expired=[];
+  state={...state,actors:reconcileSpellConditions(state.actors,effects)};
   const active=effects.filter(e=>{
    const source=state.actors.find(a=>a.id===e.casterId),target=state.actors.find(a=>a.id===e.targetId);
    const durationEnded=state.round>=e.expiresRound&&state.order[state.index]===e.casterId;
@@ -286,17 +341,17 @@
   if(!expired.length)return {state,expired};
   // Expiring the final linked effect also clears its matching concentration.
   const actors=state.actors.map(a=>a.concentration&&expired.some(e=>e.casterId===a.id&&e.concentration&&e.spellId===a.concentration.spellId)&&!active.some(e=>e.casterId===a.id&&e.concentration&&e.spellId===a.concentration.spellId)?endConcentration(a):a);
-  return {state:{...state,actors,activeEffects:active},expired};
+  return {state:{...state,actors:reconcileSpellConditions(actors,active),activeEffects:active},expired};
  };
  const scaledDice=(p,extra)=>({...p,count:p.count+p.upcastDice*extra});
- const resolveSpell=(state,actor,target,spell,castLevel,dice)=>{
+ const resolveSpell=(state,actor,target,spell,castLevel,dice,origin=null)=>{
   const extra=castLevel-spell.level;
-  const cover=targetCover(state.grid,state.actors,actor,target);
+  const cover=targetCover(state.grid,state.actors,origin?{id:null,position:origin}:actor,target);
   if(cover.kind==='total')return {ok:false,reason:'total-cover'};
   if(spell.requiresSight&&actor.id!==target.id&&((actor.conditions||[]).includes('blinded')||(target.conditions||[]).includes('invisible')))return {ok:false,reason:'target-not-visible'};
   const targetAllied=(actor.team??actor.id)===(target.team??target.id);
   if(spell.target==='self'&&target.id!==actor.id||spell.target==='ally'&&!targetAllied||spell.target==='enemy'&&targetAllied)return {ok:false,reason:'invalid-spell-target'};
-  if(gridDistance(actor.position,target.position)>spell.range)return {ok:false,reason:'out-of-range'};
+  if(!origin&&gridDistance(actor.position,target.position)>spell.range)return {ok:false,reason:'out-of-range'};
   if(target.dead||target.hp===0&&target.deathSaveEnabled!==true)return {ok:false,reason:'target-down'};
   if(spell.kind==='attack'){
    const profile={id:spell.id,kind:spell.attackKind,bonus:spell.attackBonus,reach:spell.range,normalRange:spell.range,longRange:spell.range,damage:spell.damage.map(p=>scaledDice(p,extra))};
@@ -308,8 +363,12 @@
    const amount=rollDamage([{...scaledDice(spell.healing,extra),type:'healing'}],dice.healing)[0].amount;
    after=recoverCombatant(target,amount);
    event={...event,healing:after.hp-target.hp,hpBefore:target.hp,hpAfter:after.hp};
-  }else if(spell.kind==='ac-buff'){
-   if(target.hp===0)return {ok:false,reason:'target-down'};
+  }else if(spell.kind==='ac-buff'||spell.kind==='ongoing-damage'){
+   if(target.hp===0&&spell.kind==='ac-buff')return {ok:false,reason:'target-down'};
+  }else if(spell.kind==='condition'){
+   const immune=(target.conditionImmunities||[]).includes(spell.condition);
+   const save=immune||!spell.ability?null:combatSavingThrow(target,spell.ability,(target.savingThrowBonuses?.[spell.ability]??0)+(spell.ability==='dex'?cover.acBonus:0),spell.dc,dice.save||{});
+   event={...event,condition:spell.condition,immune,save,applied:!immune&&!save?.success};
   }else {
    let save=null;
    if(spell.kind==='save'){
@@ -389,7 +448,8 @@
    const pactSlots=a.pactSlots==null?null:{level:integer(a.pactSlots.level,'pact slot level',1),remaining:integer(a.pactSlots.remaining,'pact slots remaining')};
    if(pactSlots&&pactSlots.level>5)throw new RangeError('invalid pact slot level');
    const savingThrowBonuses={};for(const ability of ABILITIES){const bonus=a.savingThrowBonuses?.[ability]??(ability==='con'?a.constitutionSaveBonus??0:0);if(!Number.isSafeInteger(bonus))throw new TypeError('invalid saving throw bonus');savingThrowBonuses[ability]=bonus;}
-   const runtime={id:a.id,spells,spellSlots,pactSlots,savingThrowBonuses,reactionAvailable:true,dodging:false,team:a.team??a.id,medicineBonus:a.medicineBonus??0,deathSaveEnabled:a.deathSaveEnabled===true,dead:false,stable:false,deathSuccesses:0,deathFailures:0,unconsciousFromZero:false,hp,maxHp,temporaryHp:integer(a.temporaryHp??0,'temporary HP'),ac:integer(a.ac,'AC'),speed:integer(a.speed,'speed'),position:p,conditions,attacks,attacksPerAction:integer(a.attacksPerAction??1,'attacks per action',1),resistances:defenses('resistances'),immunities:defenses('immunities'),vulnerabilities:defenses('vulnerabilities'),constitutionSaveBonus:savingThrowBonuses.con,concentration:hp===0||conditionEffects(conditions).incapacitated||!a.concentration?null:{spellId:a.concentration.spellId}};
+   const conditionImmunities=[...new Set(a.conditionImmunities||[])];if(conditionImmunities.some(c=>!CONDITIONS.includes(c)))throw new RangeError('invalid condition immunity');
+   const runtime={id:a.id,spells,spellSlots,pactSlots,savingThrowBonuses,conditionImmunities,spellConditionAdded:[],reactionAvailable:true,dodging:false,team:a.team??a.id,medicineBonus:a.medicineBonus??0,deathSaveEnabled:a.deathSaveEnabled===true,dead:false,stable:false,deathSuccesses:0,deathFailures:0,unconsciousFromZero:false,hp,maxHp,temporaryHp:integer(a.temporaryHp??0,'temporary HP'),ac:integer(a.ac,'AC'),speed:integer(a.speed,'speed'),position:p,conditions,attacks,attacksPerAction:integer(a.attacksPerAction??1,'attacks per action',1),resistances:defenses('resistances'),immunities:defenses('immunities'),vulnerabilities:defenses('vulnerabilities'),constitutionSaveBonus:savingThrowBonuses.con,concentration:hp===0||conditionEffects(conditions).incapacitated||!a.concentration?null:{spellId:a.concentration.spellId}};
    if(hp===0){if(!runtime.deathSaveEnabled)return markDead(runtime);return {...runtime,unconsciousFromZero:!conditions.includes('unconscious'),conditions:setCondition(setCondition(conditions,'unconscious'),'prone')};}
    return runtime;
   });
@@ -448,7 +508,7 @@
    if(!state.pendingMovement&&state.order[state.index]!==actor.id)return reject('not-active-actor');
    const turn=state.turn,conditions=actor.conditions||[],effects=conditionEffects(conditions);
    const update=(patches,nextTurn=turn,nextState=state)=>({...nextState,turn:nextTurn,actors:state.actors.map(a=>patches.has(a.id)?patches.get(a.id):a)});
-   const accept=(next,event)=>{const revision=integer(state.revision??0,'revision')+1,cleaned=cleanupEffects(next);const events=[...(Array.isArray(event)?event:[event]),...cleaned.expired.map(e=>({type:'spell-effect-ended',actorId:e.casterId,targetId:e.targetId,spellId:e.spellId,reason:e.reason}))];return {ok:true,state:{...cleaned.state,revision},events:events.map(e=>({revision,round:state.round,actorId:actor.id,...e}))};};
+   const accept=(next,event)=>{const revision=integer(state.revision??0,'revision')+1,cleaned=cleanupEffects(next);if(next.index!==state.index||next.round!==state.round){const incoming=cleaned.state.actors.find(a=>a.id===cleaned.state.order[cleaned.state.index]);if(incoming)cleaned.state={...cleaned.state,turn:combatTurn(incoming)};}const events=[...(Array.isArray(event)?event:[event]),...cleaned.expired.map(e=>({type:'spell-effect-ended',actorId:e.casterId,targetId:e.targetId,spellId:e.spellId,reason:e.reason}))];return {ok:true,state:{...cleaned.state,revision},events:events.map(e=>({revision,round:state.round,actorId:actor.id,...e}))};};
    if(state.pendingMovement){
     const pending=state.pendingMovement,choice=pending.candidates[0];
     if(!choice||choice.actorId!==actor.id)return reject('reaction-pending');
@@ -484,6 +544,49 @@
     events.push({type:'moved',actorId:mover.id,from:{...mover.position},to:{...pending.destination},cost:pending.cost});
     return accept({...update(patches,spent.turn),pendingMovement:null},events);
    }
+   const ongoingBySpell=new Map();for(const e of state.activeEffects||[]){if(e.kind!=='ongoing-damage'||e.targetId!==actor.id||(e.createdRound===state.round&&e.createdIndex===state.index))continue;const power=x=>x.damage.reduce((sum,p)=>sum+p.count*(p.sides+1)/2+p.bonus,0);if(!ongoingBySpell.has(e.spellId)||power(e)>power(ongoingBySpell.get(e.spellId)))ongoingBySpell.set(e.spellId,e);}
+   const ongoing=[...ongoingBySpell.values()];
+   if(ongoing.length&&!turn.startEffectsResolved&&!actor.dead){
+    if(command.type!=='resolve-start-effects')return reject('start-effects-required');
+    let after=actor;const events=[];
+    for(const e of ongoing){
+     if(after.dead)break;
+     if(e.concentration&&e.casterId===actor.id&&after.concentration?.spellId!==e.spellId)continue;
+     const key=e.casterId+':'+e.spellId,rolled=Object.hasOwn(dice.effects||{},key)?dice.effects[key]:{};
+     const damage=damageAfterDefenses(rollDamage(e.damage,rolled.damage),after),amount=damage.reduce((sum,p)=>sum+p.amount,0);
+     const before=after;
+     after=combatDamage(after,amount);
+     if(after.concentration&&amount>0)after=concentrationSave(after,amount,rolled.concentrationD20,after.constitutionSaveBonus??0).state;
+     events.push({type:'ongoing-spell-damage',spellId:e.spellId,casterId:e.casterId,damage,hpBefore:before.hp,hpAfter:after.hp});
+    }
+    return accept(update(new Map([[actor.id,after]]),{...turn,startEffectsResolved:true}),events);
+   }
+   if(command.type==='resolve-start-effects')return reject('no-start-effects');
+   if(command.type==='resolve-end-effects'){
+    if(turn.deathSaveRequired&&needsDeathSave(actor))return reject('death-save-required');
+    if(turn.endEffectsResolved||actor.dead)return reject('no-end-effects');
+    const repeating=(state.activeEffects||[]).filter(e=>e.kind==='condition'&&e.targetId===actor.id&&e.repeatSave);
+    if(!repeating.length)return reject('no-end-effects');
+    let activeEffects=state.activeEffects,events=[];
+    for(const e of repeating){
+     const key=e.casterId+':'+e.spellId,rolled=Object.hasOwn(dice.effects||{},key)?dice.effects[key]:{};
+     const save=combatSavingThrow(actor,e.ability,actor.savingThrowBonuses?.[e.ability]??0,e.dc,rolled);
+     if(save.success)activeEffects=activeEffects.filter(x=>x!==e);
+     events.push({type:'condition-repeat-save',spellId:e.spellId,casterId:e.casterId,condition:e.condition,save});
+    }
+    const ended=repeating.filter(e=>!activeEffects.includes(e));
+    const patches=new Map();for(const e of ended){const source=state.actors.find(a=>a.id===e.casterId);if(e.concentration&&source?.concentration?.spellId===e.spellId&&!activeEffects.some(x=>x.casterId===e.casterId&&x.spellId===e.spellId&&x.concentration))patches.set(source.id,endConcentration(source));}
+    const next={...update(patches,{...turn,endEffectsResolved:true}),activeEffects};
+    // Repeating saves are an end-turn boundary. Advance immediately so a
+    // successful save cannot be used to take actions on the expiring turn.
+    const advanced=advanceTurn(next),incoming=next.actors.find(a=>a.id===advanced.order[advanced.index]);
+    if(!incoming)return reject('unknown-next-actor');
+    const reconciled=reconcileSpellConditions(next.actors,activeEffects);
+    const cleaned=cleanupEffects({...advanced,actors:reconciled});
+    const fresh=cleaned.state.actors.find(a=>a.id===incoming.id);
+    events.push({type:'turn-ended',nextActorId:incoming.id},...cleaned.expired.map(e=>({type:'spell-effect-ended',actorId:e.casterId,targetId:e.targetId,spellId:e.spellId,reason:e.reason})));
+    return accept({...cleaned.state,actors:cleaned.state.actors.map(a=>a.id===fresh.id?{...a,reactionAvailable:true,dodging:false}:a),turn:combatTurn(fresh)},events);
+   }
    if(command.type==='death-save'){
     if(!turn.deathSaveRequired||!needsDeathSave(actor))return reject('death-save-not-required');
     const after=deathSave(actor,dice.d20);
@@ -491,6 +594,7 @@
     return accept(update(new Map([[actor.id,after]]),nextTurn),{type:'death-save',roll:dice.d20,hpAfter:after.hp,stable:after.stable,dead:after.dead,successes:after.deathSuccesses,failures:after.deathFailures});
    }
    if(command.type==='end-turn'){
+    if((state.activeEffects||[]).some(e=>e.targetId===actor.id&&e.kind==='condition'&&e.repeatSave)&&!turn.endEffectsResolved&&!actor.dead)return reject('end-effects-required');
     if(turn.deathSaveRequired&&needsDeathSave(actor))return reject('death-save-required');
     const next=advanceTurn(state),incoming=state.actors.find(a=>a.id===next.order[next.index]);
     if(!incoming)return reject('unknown-next-actor');
@@ -533,8 +637,6 @@
     const spell=(actor.spells||[]).find(p=>p.id===command.spellId);
     if(!spell)return reject('unknown-spell');
     if(!spell.componentsReady)return reject('spell-components-unavailable');
-    const target=state.actors.find(a=>a.id===command.targetId);
-    if(!target)return reject('invalid-spell-target');
     const spent=spendTurn(turn,spell.action);if(!spent.ok)return reject(spent.reason);
     let caster={...actor},nextTurn=spent.turn,castLevel=spell.level,slotSource=null;
     if(spell.level===0){if(command.slotLevel!==undefined&&command.slotLevel!==0||command.slotSource!=null)return reject('cantrip-does-not-use-slot');}
@@ -562,14 +664,31 @@
      caster=startConcentration(caster,spell.id);
     }
     const working={...state,activeEffects};
-    const result=resolveSpell(working,caster,target.id===caster.id?caster:target,spell,castLevel,dice);
-    if(!result.ok)return reject(result.reason);
-    const patches=new Map([[caster.id,caster],[target.id,result.after]]);
-    if(spell.kind==='ac-buff'){
-     activeEffects=activeEffects.filter(e=>!(e.casterId===caster.id&&e.targetId===target.id&&e.spellId===spell.id));
-     activeEffects=[...activeEffects,{casterId:caster.id,targetId:target.id,spellId:spell.id,kind:'ac-buff',acBonus:spell.acBonus,concentration:spell.concentration,expiresRound:state.round+spell.durationRounds}];
+    let targets,origin=null;
+    if(spell.area){
+     if(command.targetId!==undefined||command.targetIds!==undefined)return reject('area-targets-are-automatic');
+     const selected=selectAreaTargets(working,caster,spell,command);if(!selected.ok)return reject(selected.reason);
+     targets=selected.targets;origin=selected.origin;
+    }else{
+     const ids=command.targetIds??[command.targetId];
+     if(command.targetIds!==undefined&&command.targetId!==undefined||!Array.isArray(ids)||!ids.length||new Set(ids).size!==ids.length||ids.length>spell.maxTargets+spell.upcastTargets*(castLevel-spell.level))return reject('invalid-spell-targets');
+     targets=ids.map(id=>state.actors.find(a=>a.id===id));
+     if(targets.some(a=>!a))return reject('invalid-spell-target');
     }
-    events.push({...result.event,spellId:spell.id,castLevel,slotSource});
+    const patches=new Map([[caster.id,caster]]);
+    if(spell.area)events.push({type:'spell-area-resolved',spellId:spell.id,origin,targetIds:targets.map(a=>a.id),castLevel,slotSource});
+    for(const target of targets){
+     const targetDice=spell.area||command.targetIds!==undefined?{...(Object.hasOwn(dice.targets||{},target.id)?dice.targets[target.id]:{}),...(spell.kind==='attack'?{}:{damage:dice.damage,healing:dice.healing})}:dice;
+     const result=resolveSpell(working,caster,target.id===caster.id?caster:target,spell,castLevel,targetDice,origin);
+     if(!result.ok)return reject(result.reason);
+     patches.set(target.id,result.after);
+     if(spell.kind==='ac-buff'||spell.kind==='ongoing-damage'||spell.kind==='condition'&&result.event.applied){
+      activeEffects=activeEffects.filter(e=>!(e.casterId===caster.id&&e.targetId===target.id&&e.spellId===spell.id));
+      activeEffects=[...activeEffects,{casterId:caster.id,targetId:target.id,spellId:spell.id,kind:spell.kind,concentration:spell.concentration,createdRound:state.round,createdIndex:state.index,expiresRound:state.round+spell.durationRounds,...(spell.kind==='ac-buff'?{acBonus:spell.acBonus}:spell.kind==='condition'?{condition:spell.condition,repeatSave:spell.repeatSave,ability:spell.ability,dc:spell.dc}:{damage:spell.damage.map(p=>scaledDice(p,castLevel-spell.level))})}];
+     }
+     events.push({...result.event,spellId:spell.id,castLevel,slotSource});
+    }
+    if(spell.concentration&&!activeEffects.some(e=>e.casterId===caster.id&&e.spellId===spell.id&&e.concentration))patches.set(caster.id,endConcentration(patches.get(caster.id)));
     return accept({...update(patches,nextTurn),activeEffects},events);
    }
    if(command.type==='disengage'||command.type==='dodge'){
@@ -612,5 +731,5 @@
    return accept(update(new Map([[target.id,result.after]]),nextTurn),result.event);
   }catch(error){if(error instanceof TypeError||error instanceof RangeError)return reject('invalid-input');throw error;}
  };
- return Object.freeze({version:1,modifier,proficiencyBonus,check,attack,savingThrow,skillCheck,applyDamage,heal,spend,initiativeOrder,startTurn,spendTurn,gridDistance,advanceTurn,CONDITIONS,setCondition,concentrationCheckDC,startConcentration,endConcentration,concentrationSave,spendSpellSlot,restoreSpellSlots,restoreHitPoints,rollMode,chooseD20,conditionEffects,attackRollMode,movementCost,DAMAGE_TYPES,damageAfterDefenses,rollDamage,traceCells,targetCover,attackRange,combatDamage,recoverCombatant,deathSave,stabilizeCombatant,isDodging,combatSavingThrow,opportunityCandidates,normalizeSpell,effectiveAC,createEncounter,encounterCommand});
+ return Object.freeze({version:1,modifier,proficiencyBonus,check,attack,savingThrow,skillCheck,applyDamage,heal,spend,initiativeOrder,startTurn,spendTurn,gridDistance,advanceTurn,CONDITIONS,setCondition,concentrationCheckDC,startConcentration,endConcentration,concentrationSave,spendSpellSlot,restoreSpellSlots,restoreHitPoints,rollMode,chooseD20,conditionEffects,attackRollMode,movementCost,DAMAGE_TYPES,damageAfterDefenses,rollDamage,traceCells,targetCover,attackRange,combatDamage,recoverCombatant,deathSave,stabilizeCombatant,isDodging,combatSavingThrow,opportunityCandidates,normalizeSpell,areaContains,selectAreaTargets,effectiveAC,createEncounter,encounterCommand});
 });
