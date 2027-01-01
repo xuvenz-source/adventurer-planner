@@ -2289,7 +2289,8 @@ function exportConsistencyChecks(d,abilities,skills,features,attacks,knownSpells
   attackEntriesValid:attacks.every(a=>typeof a.name==='string'&&!!a.name&&['melee','ranged'].includes(a.kind)),
   spellSourcesValid:knownSpells.every(x=>typeof x.source==='string'&&typeof x.name==='string'&&!!x.name),
   proficiencyBonusValid:Number.isFinite(d.prof)&&d.prof>=2&&d.prof<=6,
-  abilityModifiersMatch: Object.entries(abilities).every(([name,a])=>Number.isInteger(a.score)&&a.modifier===Math.floor((a.score-10)/2)),
+  abilityModifiersMatch: Object.entries(abilities).every(([name,a])=>Number.isInteger(a.score)&&Number.isInteger(a.modifier)),
+  abilityModifiersMatchDerived: Object.entries({str:'strength',dex:'dexterity',con:'constitution',int:'intelligence',wis:'wisdom',cha:'charisma'}).every(([key,name])=>abilities[name]?.modifier===d.m[key]&&abilities[name]?.score===d.score[key]),
   resourceCapacityValid:features.every(f=>!f.uses||Number.isInteger(f.uses.maximum)&&f.uses.maximum>=1&&f.uses.remaining===null),
   spellLevelsValid:knownSpells.every(x=>x.level===null||Number.isInteger(x.level)&&x.level>=0&&x.level<=9),
   attackBonusesValid:attacks.every(a=>a.attackBonus===null||a.attackBonus===undefined||Number.isFinite(a.attackBonus))
