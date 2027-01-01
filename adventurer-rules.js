@@ -56,5 +56,37 @@
   const next=(index+1)%state.order.length;
   return {...state,index:next,round:integer(state.round,'round',1)+(next===0?1:0)};
  };
- return Object.freeze({version:1,modifier,proficiencyBonus,check,attack,savingThrow,skillCheck,applyDamage,heal,spend,initiativeOrder,startTurn,spendTurn,gridDistance,advanceTurn});
+ const CONDITIONS=Object.freeze(['blinded','charmed','deafened','exhaustion','frightened','grappled','incapacitated','invisible','paralyzed','petrified','poisoned','prone','restrained','stunned','unconscious']);
+ const setCondition=(conditions,name,active=true)=>{
+  if(!CONDITIONS.includes(name))throw new RangeError('unknown condition');
+  if(name==='exhaustion')throw new RangeError('use exhaustion level tracking separately');
+  if(!Array.isArray(conditions)||conditions.some(c=>!CONDITIONS.includes(c)||c==='exhaustion'))throw new TypeError('invalid conditions');
+  return [...new Set(active?[...conditions,name]:conditions.filter(c=>c!==name))];
+ };
+ const concentrationCheckDC=damage=>Math.max(10,Math.floor(integer(damage,'damage')/2));
+ const startConcentration=(state,spellId)=>{
+  if(typeof spellId!=='string'||!spellId)throw new TypeError('spell ID required');
+  return {...state,concentration:{spellId}};
+ };
+ const endConcentration=state=>({...state,concentration:null});
+ const concentrationSave=(state,damage,roll,constitutionSaveBonus)=>{
+  if(!state.concentration)return {state,required:false,success:true,dc:null};
+  const dc=concentrationCheckDC(damage),result=savingThrow(roll,constitutionSaveBonus,dc);
+  return {state:result.success?state:endConcentration(state),required:true,success:result.success,dc};
+ };
+ const spendSpellSlot=(slots,level)=>{
+  integer(level,'spell level',1);
+  if(level>9)throw new RangeError('spell level must be 1 through 9');
+  if(!Array.isArray(slots)||slots.length<level)throw new TypeError('spell slot array must include level');
+  const current=integer(slots[level-1],'remaining spell slots');
+  if(current===0)return {ok:false,reason:'insufficient-spell-slots',slots};
+  const next=slots.slice();next[level-1]=current-1;
+  return {ok:true,slots:next};
+ };
+ const restoreSpellSlots=(remaining,maximum)=>{
+  if(!Array.isArray(remaining)||!Array.isArray(maximum)||remaining.length!==maximum.length)throw new TypeError('slot arrays must have matching lengths');
+  return maximum.map((max,i)=>{integer(max,'maximum spell slots');integer(remaining[i],'remaining spell slots');if(remaining[i]>max)throw new RangeError('remaining slots exceed maximum');return max;});
+ };
+ const restoreHitPoints=(state)=>heal(state,state.maxHp);
+ return Object.freeze({version:1,modifier,proficiencyBonus,check,attack,savingThrow,skillCheck,applyDamage,heal,spend,initiativeOrder,startTurn,spendTurn,gridDistance,advanceTurn,CONDITIONS,setCondition,concentrationCheckDC,startConcentration,endConcentration,concentrationSave,spendSpellSlot,restoreSpellSlots,restoreHitPoints});
 });
