@@ -48,6 +48,13 @@ for(const [level,cha,uses,recharge] of [[1,0,1,'long-rest'],[4,3,3,'long-rest'],
  assert.equal(inspiration.recharge,recharge);
 }
 assert.equal(ctx.exportFeatureMechanics("Monk's Focus",{monk:10},'bard').uses,null);
+for(const [level,uses] of [[2,2],[5,2],[6,3],[17,3],[18,4],[20,4]]){
+ assert.equal(ctx.exportFeatureMechanics('Channel Divinity',{cleric:level},'cleric').uses.maximum,uses);
+}
+for(const [level,uses] of [[2,2],[5,2],[6,3],[16,3],[17,4],[20,4]]){
+ assert.equal(ctx.exportFeatureMechanics('Wild Shape',{druid:level},'druid').uses.maximum,uses);
+}
+assert.equal(ctx.exportFeatureMechanics('Wild Shape',{druid:20},'cleric').uses,null);
 assert.equal(output.derived.rulesCoverage.features.verifiedMechanics,1);
 assert.equal(output.derived.rulesCoverage.features.unclassifiedMechanics.length,0);
 assert.equal(output.derived.rulesCoverage.features.withDescription,1);
