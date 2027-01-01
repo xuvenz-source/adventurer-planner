@@ -256,8 +256,8 @@ console.log('PASS: source-grounded spell attack, damage, saving throw and concen
 
 const verifiedFireBolt=ctx.exportSpellMetadata({name:'Fire Bolt',level:0,damage:['fire'],attack:['R']});
 assert.deepEqual(JSON.parse(JSON.stringify(verifiedFireBolt.damage.dice)),{count:1,sides:10});
-assert.deepEqual(verifiedFireBolt.scaling.steps.map(x=>x.count),[1,2,3,4]);
-assert.deepEqual(verifiedFireBolt.scaling.steps.map(x=>x.level),[1,5,11,17]);
+assert.deepEqual(Array.from(verifiedFireBolt.scaling.steps,x=>x.count),[1,2,3,4]);
+assert.deepEqual(Array.from(verifiedFireBolt.scaling.steps,x=>x.level),[1,5,11,17]);
 const verifiedFireball=ctx.exportSpellMetadata({name:'Fireball',level:3,damage:['fire'],savingThrow:['dexterity']});
 assert.deepEqual(JSON.parse(JSON.stringify(verifiedFireball.damage.dice)),{count:8,sides:6});
 assert.equal(verifiedFireball.scaling.baseSlotLevel,3);
