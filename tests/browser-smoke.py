@@ -141,6 +141,16 @@ for(const level of [1,2,5,6,10,14,18,20]){
  for(let i=5;i<8;i++)changeField('plan:'+i,'paladin');
  tab('review');const halfMulti=(await readExport()).derived;
  test('Wizard 5 Paladin 3 rounded-up slots',()=>JSON.stringify(halfMulti.spellcasting.slots.slots.filter(n=>n>0))==='[4,3,3,1]');
+
+ for(const [level,count,slotLevel] of [[1,1,1],[2,2,1],[3,2,2],[5,2,3],[7,2,4],[9,2,5],[11,3,5],[17,4,5],[20,4,5]]){
+ const x=await singleClass('warlock',level);
+ test('Warlock Pact Magic level '+level,()=>x.spellcasting.slots.pact?.count===count&&x.spellcasting.slots.pact?.level===slotLevel&&x.spellcasting.slots.slots.every(n=>n===0));
+ }
+ await singleClass('wizard',5);
+ tab('levels');changeField('target-level',8);
+ for(let i=5;i<8;i++)changeField('plan:'+i,'warlock');
+ tab('review');const pactMulti=(await readExport()).derived;
+ test('Wizard Warlock separate spell pools',()=>JSON.stringify(pactMulti.spellcasting.slots.slots.filter(n=>n>0))==='[4,3,2]'&&pactMulti.spellcasting.slots.pact?.count===2&&pactMulti.spellcasting.slots.pact?.level===2);
 const result=document.createElement('pre');result.id='browser-smoke-results';result.textContent=checks.join('\n');document.body.appendChild(result);
 })();
 </script>
@@ -162,9 +172,9 @@ with tempfile.TemporaryDirectory() as td:
     from html import unescape
     results=unescape(found.group(1))
     print(results)
-    if 'FAIL ' in results or results.count('PASS ')!=93:
+    if 'FAIL ' in results or results.count('PASS ')!=103:
         raise SystemExit('FAIL: browser smoke checks')
-    print('PASS: all 93 real-browser smoke checks')
+    print('PASS: all 103 real-browser smoke checks')
     # The published GitHub Pages URL is checked separately from the local file.
     # A loaded header alone is not sufficient: JS must populate navigation.
     live=subprocess.run([chrome,'--headless=new','--no-sandbox','--disable-gpu',
