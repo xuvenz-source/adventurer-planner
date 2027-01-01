@@ -347,10 +347,9 @@ console.log('PASS: actual class data HP, saves, initiative and proficiency acros
  build(['fighter'],{purchases:[{item:'longsword',qty:1},{item:'shield',qty:1}]});
  equip('Longsword','Shield');
  reconcileOwnedGear();
- for(const renderPage of [renderCharacter,renderReview]){
-  assert.match(renderPage(),/1d8\+2 slashing/);
-  assert.match(renderPage(),/\+4 to hit/);
- }
+ assert.ok(!renderCharacter().includes('Attacks per Attack Action'),'Character tab must not duplicate the Attacks card');
+ assert.match(renderReview(),/1d8\+2 slashing/);
+ assert.match(renderReview(),/\+4 to hit/);
  state.purchases=[];
  reconcileOwnedGear();
  assert.equal(weaponRows(derived()).filter(x=>x.name!=='Unarmed Strike').length,0);
