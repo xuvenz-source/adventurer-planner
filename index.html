@@ -3048,8 +3048,18 @@ function exportSpellEventProfile(damage,effectRules){
  }
  return events;
 }
+// Expose only choices explicitly encoded by independently verified rules.
+function exportSpellChoiceProfile(effectRules){
+ const choices=[];
+ for(let i=0;i<effectRules.length;i++){
+  const rule=effectRules[i];
+  if(Array.isArray(rule.chooseOne)&&rule.chooseOne.length)choices.push({ruleIndex:i,kind:'choose-one',options:[...rule.chooseOne],source:'verified-effect-rule'});
+  if(typeof rule.restriction==='string'&&rule.restriction.startsWith('chosen-'))choices.push({ruleIndex:i,kind:'chosen-restriction',restriction:rule.restriction,source:'verified-effect-rule'});
+ }
+ return choices;
+}
 function exportSpellMetadata(spell){
- const empty={available:false,level:null,school:null,castingTime:null,range:null,duration:null,components:null,durationProfile:null,rangeProfile:null,componentProfile:null,conditionTags:[],effectRules:[],eventProfile:[],eventProfileStatus:'unverified',effectRulesStatus:'unverified',concentration:null,ritual:null,damage:null,healing:null,temporaryHitPoints:null,savingThrow:null,attackType:null,scaling:null,numericalStatus:'unverified',scalingStatus:'unverified'};
+ const empty={available:false,level:null,school:null,castingTime:null,range:null,duration:null,components:null,durationProfile:null,rangeProfile:null,componentProfile:null,conditionTags:[],effectRules:[],eventProfile:[],eventProfileStatus:'unverified',choiceProfile:[],choiceProfileStatus:'unverified',effectRulesStatus:'unverified',concentration:null,ritual:null,damage:null,healing:null,temporaryHitPoints:null,savingThrow:null,attackType:null,scaling:null,numericalStatus:'unverified',scalingStatus:'unverified'};
  if(!spell)return empty;
  const duration=spell.duration??null;
  const concentration=typeof spell.concentration==='boolean'?spell.concentration:Array.isArray(duration)?duration.some(d=>d?.concentration===true):null;
@@ -3062,7 +3072,7 @@ function exportSpellMetadata(spell){
  const effect=Object.hasOwn(VERIFIED_EXPORT_SPELL_EFFECTS,spell.name)?VERIFIED_EXPORT_SPELL_EFFECTS[spell.name]:null;
  const effectRules=effect&&effect[0]===spell.level?effect.slice(1):[];
  return {...empty,available:true,level:spell.level??null,school:spell.school??null,castingTime:spell.time??null,range:spell.range??null,duration,components:spell.components??null,
-  durationProfile:exportDurationProfile(duration),rangeProfile:exportRangeProfile(spell.range),componentProfile:exportComponentProfile(spell.components),conditionTags:Array.isArray(spell.conditions)?[...spell.conditions]:[],effectRules,eventProfile:exportSpellEventProfile(damage,effectRules),eventProfileStatus:damage?.scope||effectRules.some(r=>r.kind==='damage-trigger')?'verified-partial':'unverified',effectRulesStatus:effectRules.length?'verified-partial':'unverified',
+  durationProfile:exportDurationProfile(duration),rangeProfile:exportRangeProfile(spell.range),componentProfile:exportComponentProfile(spell.components),conditionTags:Array.isArray(spell.conditions)?[...spell.conditions]:[],effectRules,choiceProfile:exportSpellChoiceProfile(effectRules),choiceProfileStatus:exportSpellChoiceProfile(effectRules).length?'verified-partial':'unverified',eventProfile:exportSpellEventProfile(damage,effectRules),eventProfileStatus:damage?.scope||effectRules.some(r=>r.kind==='damage-trigger')?'verified-partial':'unverified',effectRulesStatus:effectRules.length?'verified-partial':'unverified',
   concentration,ritual:typeof spell.ritual==='boolean'?spell.ritual:null,damage,healing:verified?.healing??null,temporaryHitPoints:verified?.temporaryHitPoints??null,savingThrow,attackType,scaling:verified?.scaling??null,numericalStatus:verified?'verified-base-formula':'unverified',scalingStatus:verified?.scaling?'verified':'unverified'};
 }
 // Keep per-source records distinct; the same spell may use different abilities.
