@@ -363,6 +363,7 @@ const notEligible=reactionState(reactHero,[{...reactFoe,attacks:[{...blade,oppor
 assert.equal(moveAway(notEligible).events[0].type,'moved');
 refused(gameRules.encounterCommand(opened.state,{actorId:'foe',type:'reaction-pass',expectedRevision:0}),'stale-revision',opened.state);
 
+{
 
 const bolt={id:'bolt',level:0,action:'action',kind:'attack',attackKind:'ranged',attackBonus:5,target:'enemy',range:60,damage:[{type:'fire',count:1,sides:10}]};
 const burst={id:'burst',level:1,action:'action',kind:'save',ability:'dex',dc:13,onSuccess:'half',target:'enemy',range:30,damage:[{type:'fire',count:2,sides:6,upcastDice:1}]};
@@ -477,6 +478,7 @@ assert.throws(()=>spellState({...caster,spells:[{...burst,action:'reaction'}]}),
 const stacking={...shielded.state,activeEffects:[...shielded.state.activeEffects,{...shielded.state.activeEffects[0],casterId:'another',acBonus:1}]};
 assert.equal(gameRules.effectiveAC(stacking,stacking.actors[0]),17);
 
+}
 const fs=require('node:fs');
 const vm=require('node:vm');
 const html=fs.readFileSync(require('node:path').join(__dirname,'..','index.html'),'utf8');
