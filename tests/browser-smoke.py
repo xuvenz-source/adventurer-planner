@@ -44,3 +44,15 @@ with tempfile.TemporaryDirectory() as td:
     if 'FAIL ' in results or results.count('PASS ')!=13:
         raise SystemExit('FAIL: browser smoke checks')
     print('PASS: all 13 real-browser smoke checks')
+    # The published GitHub Pages URL is checked separately from the local file.
+    # A loaded header alone is not sufficient: JS must populate navigation.
+    live=subprocess.run([chrome,'--headless=new','--no-sandbox','--disable-gpu',
+        '--disable-dev-shm-usage','--disable-extensions','--disable-background-networking',
+        '--virtual-time-budget=5000','--dump-dom',
+        'https://xuvenz-source.github.io/adventurer-planner/'],
+        stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,timeout=65)
+    if live.returncode or len(re.findall(r'data-tab="(?:character|levels|abilities|feats|spells|gear|review|library)"',live.stdout))<8:
+        print(live.stderr[-1000:],file=sys.stderr)
+        raise SystemExit('FAIL: published GitHub Pages planner did not initialize its navigation')
+    print('PASS: published GitHub Pages boots and renders navigation in Chrome')
+
