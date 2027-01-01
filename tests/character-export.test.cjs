@@ -241,3 +241,15 @@ assert.deepEqual(arcanumIssues.selectionIssues,[
 assert.deepEqual(arcanumIssues.retainedIneligible,['Mage Hand','Not a spell']);
 assert.deepEqual(JSON.parse(JSON.stringify(ctx.exportMysticArcanum(17,['Circle of Death','Forcecage','Demiplane','Foresight']))).selectionIssues,[]);
 console.log('PASS: Mystic Arcanum exposes unknown, off-list and conflicting choices without silently discarding them');
+
+const fireball=JSON.parse(JSON.stringify(ctx.exportSpellMetadata({level:3,damage:['fire'],savingThrow:['dexterity'],duration:[{type:'instant'}]})));
+assert.deepEqual(fireball.damage,{types:['fire'],dice:null,bonus:null});
+assert.deepEqual(fireball.savingThrow,{abilities:['dexterity'],dc:null,onSuccess:null});
+assert.equal(fireball.concentration,false);
+const fireBolt=JSON.parse(JSON.stringify(ctx.exportSpellMetadata({level:0,attack:['R'],damage:['fire']})));
+assert.deepEqual(fireBolt.attackType,['R']);
+assert.equal(fireBolt.scaling,null);
+const concentrating=ctx.exportSpellMetadata({duration:[{type:'timed',concentration:true}]});
+assert.equal(concentrating.concentration,true);
+assert.equal(ctx.exportSpellMetadata({duration:[{type:'instant'}]}).concentration,false);
+console.log('PASS: source-grounded spell attack, damage, saving throw and concentration metadata');
