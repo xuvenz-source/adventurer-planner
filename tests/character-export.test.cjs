@@ -512,4 +512,38 @@ assert.ok(!effectsFor('Thunderwave')['Distant Spell']);
 assert.equal(effectsFor('Meteor Swarm')['Distant Spell'].rangeMultiplier,2);
 assert.ok(!effectsFor('Haste')['Empowered Spell']);
 assert.equal(mod({...eb,range:{type:'cone',distance:{type:'feet',amount:120}}}).some(e=>e.source==='Eldritch Spear'),false);
+
+// Geometry and event-integrity contract: never confuse a point's reach with a
+// caster-origin area, and never flatten separately resolved damage components.
+for(const spell of bundledData.spells){
+ const m=actualSpell(spell.name),p=m.rangeProfile;
+ if(spell.range.type==='point'){
+  assert.equal(p.kind,'point',spell.name);
+  assert.equal(p.shape,null,spell.name);
+  assert.equal(p.areaExtent,null,spell.name);
+  assert.equal(p.origin,null,spell.name);
+  assert.equal(p.distance?.unit,spell.range.distance?.type??null,spell.name);
+  assert.equal(p.distance?.amount,spell.range.distance?.amount??null,spell.name);
+ }else if(['cone','emanation','sphere','line','cube'].includes(spell.range.type)){
+  assert.equal(p.kind,'caster-origin-area',spell.name);
+  assert.equal(p.origin,'caster',spell.name);
+  assert.equal(p.shape,spell.range.type,spell.name);
+  assert.equal(p.distance,null,spell.name);
+  assert.equal(p.areaExtent?.amount,spell.range.distance?.amount??null,spell.name);
+ }
+ if(m.damage?.components){
+  assert.ok(m.damage.components.length>1,spell.name);
+  for(const component of m.damage.components){
+   assert.ok(component.type||component.chooseType?.length,spell.name);
+   assert.ok(Number.isInteger(component.dice?.count)&&component.dice.count>0,spell.name);
+   assert.ok(Number.isInteger(component.dice?.sides)&&component.dice.sides>0,spell.name);
+  }
+ }
+ if(m.scaling?.additionalDicePerLevel!=null)assert.ok(Number.isInteger(m.scaling.additionalDicePerLevel)&&m.scaling.additionalDicePerLevel>0,spell.name);
+}
+assert.equal(actualSpell('Witch Bolt').damage?.scope,'initial-hit');
+assert.equal(actualSpell('Thunderwave').rangeProfile.shape,'cube');
+assert.equal(actualSpell('Cone of Cold').rangeProfile.shape,'cone');
+console.log('PASS: point/area geometry invariants, distinct damage components and positive dice scaling');
+
 console.log('PASS: all bundled spell duration, range, component and condition-tag profiles; explicit effect triggers, additional numerical formulas and area-origin restrictions');
