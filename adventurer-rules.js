@@ -63,14 +63,15 @@
   if(!Array.isArray(conditions)||conditions.some(c=>!CONDITIONS.includes(c)||c==='exhaustion'))throw new TypeError('invalid conditions');
   return [...new Set(active?[...conditions,name]:conditions.filter(c=>c!==name))];
  };
- const concentrationCheckDC=damage=>Math.max(10,Math.floor(integer(damage,'damage')/2));
+ const concentrationCheckDC=damage=>Math.min(30,Math.max(10,Math.floor(integer(damage,'damage')/2)));
  const startConcentration=(state,spellId)=>{
   if(typeof spellId!=='string'||!spellId)throw new TypeError('spell ID required');
   return {...state,concentration:{spellId}};
  };
  const endConcentration=state=>({...state,concentration:null});
  const concentrationSave=(state,damage,roll,constitutionSaveBonus)=>{
-  if(!state.concentration)return {state,required:false,success:true,dc:null};
+  integer(damage,'damage');
+  if(!state.concentration||damage===0)return {state,required:false,success:true,dc:null};
   const dc=concentrationCheckDC(damage),result=savingThrow(roll,constitutionSaveBonus,dc);
   return {state:result.success?state:endConcentration(state),required:true,success:result.success,dc};
  };
@@ -101,20 +102,139 @@
   const set=new Set(conditions);
   if([...set].some(c=>!CONDITIONS.includes(c)))throw new RangeError('unknown condition');
   const incapacitated=['incapacitated','paralyzed','petrified','stunned','unconscious'].some(c=>set.has(c));
-  const immobile=['grappled','restrained','paralyzed','petrified','stunned','unconscious'].some(c=>set.has(c));
-  return {incapacitated,canTakeActions:!incapacitated,speedZero:immobile,attackDisadvantage:['blinded','frightened','poisoned','restrained','prone'].some(c=>set.has(c)),attacksAgainstAdvantage:['blinded','paralyzed','petrified','restrained','stunned','unconscious'].some(c=>set.has(c)),attacksAgainstDisadvantage:set.has('invisible'),savingThrowStrengthDexterityAutoFail:['paralyzed','stunned','unconscious'].some(c=>set.has(c))};
+  const immobile=['grappled','restrained','paralyzed','petrified','unconscious'].some(c=>set.has(c));
+  return {incapacitated,canTakeActions:!incapacitated,speedZero:immobile,attackDisadvantage:['blinded','frightened','poisoned','restrained','prone'].some(c=>set.has(c)),attacksAgainstAdvantage:['blinded','paralyzed','petrified','restrained','stunned','unconscious'].some(c=>set.has(c)),attacksAgainstDisadvantage:set.has('invisible'),savingThrowStrengthDexterityAutoFail:['paralyzed','petrified','stunned','unconscious'].some(c=>set.has(c))};
  };
- const attackRollMode=(attackerConditions=[],defenderConditions=[],distanceFeet=null)=>{
+ const attackRollMode=(attackerConditions=[],defenderConditions=[],distanceFeet=null,context={})=>{
   const attacker=conditionEffects(attackerConditions),defender=conditionEffects(defenderConditions);
   const prone=defenderConditions.includes('prone');
-  const advantage=defender.attacksAgainstAdvantage||(prone&&distanceFeet!==null&&distanceFeet<=5);
-  const disadvantage=attacker.attackDisadvantage||defender.attacksAgainstDisadvantage||(prone&&distanceFeet!==null&&distanceFeet>5);
+  const advantage=defender.attacksAgainstAdvantage||(attackerConditions.includes('invisible')&&!context.defenderSeesInvisibleAttacker)||(prone&&distanceFeet!==null&&distanceFeet<=5)||context.advantage===true;
+  const disadvantage=attackerConditions.some(c=>['blinded','poisoned','restrained','prone'].includes(c))||(attackerConditions.includes('frightened')&&context.fearSourceVisible!==false)||(attackerConditions.includes('grappled')&&context.targetIsGrappler===false)||(defender.attacksAgainstDisadvantage&&!context.attackerSeesInvisibleDefender)||(prone&&distanceFeet!==null&&distanceFeet>5)||context.disadvantage===true;
   return rollMode(advantage,disadvantage);
  };
  const movementCost=(feet,conditions=[])=>{
   integer(feet,'movement feet');
   const effects=conditionEffects(conditions);
-  return effects.speedZero&&feet>0?{allowed:false,cost:null,reason:'speed-zero'}:{allowed:true,cost:feet,reason:null};
+  return effects.speedZero&&feet>0?{allowed:false,cost:null,reason:'speed-zero'}:{allowed:true,cost:feet*(conditions.includes('prone')?2:1),reason:null};
  };
- return Object.freeze({version:1,modifier,proficiencyBonus,check,attack,savingThrow,skillCheck,applyDamage,heal,spend,initiativeOrder,startTurn,spendTurn,gridDistance,advanceTurn,CONDITIONS,setCondition,concentrationCheckDC,startConcentration,endConcentration,concentrationSave,spendSpellSlot,restoreSpellSlots,restoreHitPoints,rollMode,chooseD20,conditionEffects,attackRollMode,movementCost});
+
+ // Encounter commands are pure state transitions. Dice are supplied by the trusted
+ // simulation adapter, not by a player/network command. No DOM, clock or random calls.
+ const DAMAGE_TYPES=Object.freeze(['acid','bludgeoning','cold','fire','force','lightning','necrotic','piercing','poison','psychic','radiant','slashing','thunder']);
+ const damageAfterDefenses=(parts,defender={})=>{
+  if(!Array.isArray(parts))throw new TypeError('damage components required');
+  const grouped=new Map();
+  for(const part of parts){
+   if(!DAMAGE_TYPES.includes(part.type))throw new RangeError('unknown damage type');
+   grouped.set(part.type,(grouped.get(part.type)||0)+integer(part.amount,'damage'));
+  }
+  const matches=(list,type)=>Array.isArray(list)&&(list.includes(type)||list.includes('all'));
+  return [...grouped].map(([type,raw])=>{
+   let amount=raw;
+   const immune=matches(defender.immunities,type),resistant=matches(defender.resistances,type)||(defender.conditions||[]).includes('petrified'),vulnerable=matches(defender.vulnerabilities,type);
+   if(immune)amount=0;
+   else {if(resistant)amount=Math.floor(amount/2);if(vulnerable)amount*=2;}
+   return {type,raw,amount,immune,resistant,vulnerable};
+  });
+ };
+ const rollDamage=(profile,rolls,critical=false)=>{
+  if(!Array.isArray(profile)||!Array.isArray(rolls)||!profile.length)throw new TypeError('damage profile and dice required');
+  let cursor=0;
+  const parts=profile.map(part=>{
+   const count=integer(part.count,'dice count')*(critical?2:1);
+   const sides=integer(part.sides,'die sides',2);
+   const bonus=part.bonus??0;
+   if(!Number.isSafeInteger(bonus))throw new TypeError('damage bonus must be integer');
+   let total=bonus;
+   for(let i=0;i<count;i++){const die=integer(rolls[cursor++],'damage die',1);if(die>sides)throw new RangeError('damage die exceeds sides');total+=die;}
+   return {type:part.type,amount:Math.max(0,total)};
+  });
+  if(cursor!==rolls.length)throw new RangeError('unexpected damage dice');
+  return parts;
+ };
+ const sameCell=(a,b)=>a.x===b.x&&a.y===b.y;
+ const encounterCommand=(state,command,dice={})=>{
+  const reject=reason=>({ok:false,reason,state,events:[]});
+  try{
+   if(!state||!command||!Array.isArray(state.actors)||!Array.isArray(state.order)||!state.order.length)return reject('invalid-state');
+   const actor=state.actors.find(a=>a.id===command.actorId);
+   if(!actor)return reject('unknown-actor');
+   if(state.order[state.index]!==actor.id)return reject('not-active-actor');
+   const turn=state.turn,conditions=actor.conditions||[],effects=conditionEffects(conditions);
+   const update=(patches,nextTurn=turn,nextState=state)=>({...nextState,turn:nextTurn,actors:state.actors.map(a=>patches.has(a.id)?patches.get(a.id):a)});
+   const accept=(next,event)=>({ok:true,state:next,events:[{round:state.round,actorId:actor.id,...event}]});
+   if(command.type==='end-turn'){
+    const next=advanceTurn(state),incoming=state.actors.find(a=>a.id===next.order[next.index]);
+    if(!incoming)return reject('unknown-next-actor');
+    return accept(update(new Map(),startTurn(conditionEffects(incoming.conditions||[]).speedZero?0:incoming.speed),next),{type:'turn-ended',nextActorId:incoming.id});
+   }
+   if(actor.hp<=0)return reject('actor-down');
+   if(command.type==='move'){
+    if(conditions.includes('frightened'))return reject('condition-context-required');
+    const destination=command.destination;
+    if(!destination||!Number.isSafeInteger(destination.x)||!Number.isSafeInteger(destination.y)||destination.x<0||destination.y<0||destination.x>=state.grid.width||destination.y>=state.grid.height)return reject('out-of-bounds');
+    if(gridDistance(actor.position,destination)!==5)return reject('non-adjacent-move');
+    if((state.grid.blocked||[]).some(p=>sameCell(p,destination)))return reject('blocked-cell');
+    if(actor.position.x!==destination.x&&actor.position.y!==destination.y&& (state.grid.blocked||[]).some(p=>sameCell(p,{x:actor.position.x,y:destination.y})||sameCell(p,{x:destination.x,y:actor.position.y})))return reject('blocked-corner');
+    if(state.actors.some(a=>a.id!==actor.id&&sameCell(a.position,destination)))return reject('occupied-cell');
+    const movement=movementCost(5,conditions);
+    if(!movement.allowed)return reject(movement.reason);
+    const cost=movement.cost+((state.grid.difficult||[]).some(p=>sameCell(p,destination))?5:0);
+    const spent=spendTurn(turn,'movement',cost);
+    if(!spent.ok)return reject(spent.reason);
+    return accept(update(new Map([[actor.id,{...actor,position:{x:destination.x,y:destination.y}}]]),spent.turn),{type:'moved',from:{...actor.position},to:{...destination},cost});
+   }
+   if(command.type==='stand'){
+    if(!conditions.includes('prone'))return reject('not-prone');
+    if(effects.speedZero||actor.speed===0)return reject('speed-zero');
+    const cost=Math.floor(integer(actor.speed,'speed')/2),spent=spendTurn(turn,'movement',cost);
+    if(!spent.ok)return reject(spent.reason);
+    return accept(update(new Map([[actor.id,{...actor,conditions:setCondition(conditions,'prone',false)}]]),spent.turn),{type:'stood',cost});
+   }
+   if(!effects.canTakeActions)return reject('incapacitated');
+   if(command.type==='dash'){
+    const spent=spendTurn(turn,'action');
+    if(!spent.ok)return reject(spent.reason);
+    const extra=effects.speedZero?0:integer(actor.speed,'speed');
+    return accept(update(new Map(),{...spent.turn,movementRemaining:spent.turn.movementRemaining+extra}),{type:'dashed',extraMovement:extra});
+   }
+   if(command.type!=='attack')return reject('unknown-command');
+   const target=state.actors.find(a=>a.id===command.targetId);
+   if(!target||target.id===actor.id)return reject('invalid-target');
+   if(target.hp<=0)return reject('target-down');
+   const profile=(actor.attacks||[]).find(a=>a.id===command.attackId);
+   if(!profile)return reject('unknown-attack');
+   // Only adjacency-based melee attacks are executable in this slice.
+   // Ranged attacks require line of sight, cover and range-band rules first.
+   const distance=gridDistance(actor.position,target.position);
+   if(profile.kind!=='melee'||profile.reach!==5)return reject('unsupported-attack-profile');
+   if(distance!==5)return reject('out-of-reach');
+   // Source-dependent conditions cannot be safely guessed from a list of tags.
+   if(conditions.some(c=>['frightened','grappled','charmed'].includes(c)))return reject('condition-context-required');
+   let nextTurn;
+   if((turn.attacksRemaining||0)>0)nextTurn={...turn,attacksRemaining:turn.attacksRemaining-1};
+   else {
+    const spent=spendTurn(turn,'action');
+    if(!spent.ok)return reject(spent.reason);
+    nextTurn={...spent.turn,attacksRemaining:integer(actor.attacksPerAction??1,'attacks per action',1)-1};
+   }
+   const mode=attackRollMode(conditions,target.conditions||[],distance);
+   const roll=chooseD20(dice.d20,mode==='normal'?dice.d20:dice.secondD20,mode);
+   const result=attack(roll,profile.bonus,target.ac);
+   let damage=[],after=target,concentration=null;
+   const critical=result.hit&&(result.critical||(target.conditions||[]).some(c=>c==='paralyzed'||c==='unconscious'));
+   if(result.hit){
+    damage=damageAfterDefenses(rollDamage(profile.damage,dice.damage,critical),target);
+    const amount=damage.reduce((sum,p)=>sum+p.amount,0);
+    after=applyDamage(target,amount);
+    if(after.hp===0||conditionEffects(after.conditions||[]).incapacitated){if(after.concentration){after=endConcentration(after);concentration={ended:true,reason:'incapacitated-or-down'};}}
+    else if(after.concentration&&amount>0){
+     const save=concentrationSave(after,amount,dice.concentrationD20,after.constitutionSaveBonus??0);
+     after=save.state;concentration={ended:!save.success,dc:save.dc,success:save.success};
+    }
+   }
+   return accept(update(new Map([[target.id,after]]),nextTurn),{type:'attack-resolved',targetId:target.id,attackId:profile.id,mode,roll,total:result.total,hit:result.hit,critical,damage,hpBefore:target.hp,hpAfter:after.hp,temporaryHpBefore:target.temporaryHp,temporaryHpAfter:after.temporaryHp,concentration});
+  }catch(error){if(error instanceof TypeError||error instanceof RangeError)return reject('invalid-input');throw error;}
+ };
+ return Object.freeze({version:1,modifier,proficiencyBonus,check,attack,savingThrow,skillCheck,applyDamage,heal,spend,initiativeOrder,startTurn,spendTurn,gridDistance,advanceTurn,CONDITIONS,setCondition,concentrationCheckDC,startConcentration,endConcentration,concentrationSave,spendSpellSlot,restoreSpellSlots,restoreHitPoints,rollMode,chooseD20,conditionEffects,attackRollMode,movementCost,DAMAGE_TYPES,damageAfterDefenses,rollDamage,encounterCommand});
 });
