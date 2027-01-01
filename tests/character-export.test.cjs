@@ -17,6 +17,23 @@ assert.equal(gameRules.spend({slots:0},'slots',1).reason,'insufficient-resource'
 assert.throws(()=>gameRules.attack(21,2,15),RangeError);
 assert.throws(()=>gameRules.applyDamage({hp:5,maxHp:5,temporaryHp:0},-1),RangeError);
 console.log('PASS: Adventurer pure rules kernel, attack edge cases, resources and HP state transitions');
+const order=gameRules.initiativeOrder([{id:'a',initiative:14,dexterityModifier:1},{id:'b',initiative:14,dexterityModifier:3},{id:'c',initiative:8,dexterityModifier:4}]);
+assert.deepEqual(order.map(x=>x.id),['b','a','c']);
+assert.throws(()=>gameRules.initiativeOrder([{id:'a',initiative:1,dexterityModifier:0},{id:'a',initiative:2,dexterityModifier:0}]),RangeError);
+const fresh=gameRules.startTurn(30);
+assert.equal(fresh.actionAvailable,true);
+assert.equal(fresh.reactionAvailable,true);
+const used=gameRules.spendTurn(fresh,'action');
+assert.equal(used.ok,true);
+assert.equal(gameRules.spendTurn(used.turn,'action').reason,'already-spent');
+assert.equal(gameRules.spendTurn(fresh,'movement',35).reason,'insufficient-movement');
+assert.deepEqual(gameRules.spendTurn(fresh,'movement',10).turn,{...fresh,movementRemaining:20,movementSpent:10});
+assert.equal(gameRules.gridDistance({x:0,y:0},{x:3,y:2}),15);
+assert.equal(gameRules.gridDistance({x:0,y:0},{x:3,y:2},'no-diagonal'),25);
+assert.deepEqual(gameRules.advanceTurn({order:['a','b'],index:1,round:2}),{order:['a','b'],index:0,round:3});
+assert.throws(()=>gameRules.advanceTurn({order:[],index:0,round:1}),RangeError);
+console.log('PASS: deterministic initiative tie-breaking, action economy, grid movement and turn advancement');
+
 
 const fs=require('node:fs');
 const vm=require('node:vm');
