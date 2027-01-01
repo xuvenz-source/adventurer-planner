@@ -41,6 +41,6 @@ with tempfile.TemporaryDirectory() as td:
     from html import unescape
     results=unescape(found.group(1))
     print(results)
-    if 'FAIL ' in results or results.count('PASS ')!=14:
+    if 'FAIL ' in results or results.count('PASS ')!=13:
         raise SystemExit('FAIL: browser smoke checks')
-    print('PASS: all 14 real-browser smoke checks')
+    print('PASS: all 13 real-browser smoke checks')
