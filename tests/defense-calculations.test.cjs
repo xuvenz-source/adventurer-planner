@@ -921,6 +921,42 @@ console.log('PASS: actual class data HP, saves, initiative and proficiency acros
    audited++;
   }
  }
+
+ // End-to-end character workflow fixtures: level planning, subclass choice,
+ // purchased equipment, equipped attacks, feat selection, spell UI and JSON reload.
+ let completeWorkflows=0;
+ for(const c of D.classes){
+  for(const sub of c.subclasses){
+   const label=c.id+' / '+sub.id+' / complete workflow';
+   build(Array(5).fill(c.id),{
+    name:'QA '+c.name+' '+sub.name,
+    background:'Sage',
+    subclasses:{[c.id]:sub.id},
+    purchases:[{item:'dagger',qty:2},{item:'leather armor',qty:1}],
+    gearSlots:{main:'Dagger',offhand:'Dagger',armor:'Leather Armor'}
+   });
+   const slot=featSlots().find(x=>x.cat.includes('G'));
+   if(slot)state.feats[slot.key]={name:'Ability Score Improvement',a:'dex',b:'wis'};
+   const pages=[renderCharacter(),renderLevels(),renderAbilities(),renderGear(),renderSpells(),renderReview()];
+   for(const [i,page] of pages.entries()){
+    assert.ok(typeof page==='string'&&page.length>500,label+' page '+i+' renders');
+    assert.ok(!page.includes('NaN to hit'),label+' page '+i+' invalid combat output');
+   }
+   assert.ok(renderReview().includes('Dagger'),label+' equipped attack summary');
+   assert.ok(!renderCharacter().includes('Attacks per Attack Action'),label+' no duplicate Character attack card');
+   assert.ok(Array.isArray(warnings()),label+' validation');
+   assert.ok(Array.isArray(castingSources()),label+' spellcasting sources');
+   const restored=loadState(JSON.parse(JSON.stringify(state)));
+   assert.equal(restored.name,state.name,label+' name persists');
+   assert.equal(restored.subclasses[c.id],sub.id,label+' subclass persists');
+   assert.equal(restored.gearSlots.main,'Dagger',label+' equipment persists');
+   assert.ok(restored.purchases.some(p=>p.item==='dagger'),label+' purchases persist');
+   if(slot)assert.equal(restored.feats[slot.key]?.name,'Ability Score Improvement',label+' feat persists');
+   completeWorkflows++;
+  }
+ }
+ assert.equal(completeWorkflows,48,'All subclass end-to-end workflows');
+ console.log('PASS: 48 full character workflows with equipment, attacks, feats, spells and JSON reload');
  assert.equal(audited,288,'All 48 subclasses at six level boundaries');
  console.log('PASS: 288 class/subclass progression scenarios, derived stats, rendering, subclass gates, JSON round trips');
  console.log('PASS: class orders, training, equipment, all weapon options, Fighting Styles and subclass page rendering');
