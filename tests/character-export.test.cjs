@@ -622,6 +622,28 @@ assert.ok(actualSpell('Shield').modifierProfile.every(x=>x.activation.requiresCo
 assert.ok(actualSpell('Bless').modifierProfile.every(x=>Array.isArray(x.activation.durationProfile)&&x.activation.durationProfile.length>0));
 assert.ok(actualSpell('Resistance').modifierProfile.some(x=>x.activation.restriction==='chosen-damage-type'));
 assert.equal(actualSpell('Fireball').modifierProfileStatus,'unverified');
+
+const serializedCharacter=JSON.parse(JSON.stringify(output));
+assert.equal(serializedCharacter.schemaVersion,2);
+assert.equal(serializedCharacter.derived.abilities.dexterity.modifier,4);
+assert.equal(serializedCharacter.derived.skills.stealth.modifier,8);
+assert.equal(serializedCharacter.derived.combat.armorClass,15);
+assert.equal(serializedCharacter.derived.consistency.passed,true);
+assert.ok(serializedCharacter.derived.spellcasting.knownSpellEntries.every(entry=>entry.mechanics&&typeof entry.mechanics.available==='boolean'));
+for(const spell of bundledData.spells){
+ const m=actualSpell(spell.name);
+ for(const modifier of m.modifierProfile){
+  assert.equal(modifier.activation.automatic,false,spell.name);
+  assert.equal(modifier.activation.requiresActiveSpell,true,spell.name);
+  assert.equal(modifier.activation.requiresConcentration,m.concentration===true,spell.name);
+  assert.equal(modifier.activation.concentrationKnown,typeof m.concentration==='boolean',spell.name);
+  assert.deepEqual(modifier.activation.durationProfile,m.durationProfile,spell.name);
+  assert.equal(modifier.source,'verified-effect-rule',spell.name);
+ }
+ for(const key of ['eventProfile','choiceProfile','recurringProfile','modifierProfile'])assert.ok(Array.isArray(m[key]),spell.name+' '+key);
+}
+console.log('PASS: expansion-readiness JSON serialization, core derived-stat access and non-passive spell modifiers');
+
 console.log('PASS: full spell modifier catalog, activation prerequisites and verified-source integrity');
 
 console.log('PASS: complete recurring spell effects catalog parity and unverified recurrence safeguards');
