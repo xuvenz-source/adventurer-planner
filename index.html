@@ -2279,6 +2279,19 @@ function exportRulesCoverage(features,spells,feats){
   ...(group==='features'?{verifiedMechanics:entries.filter(x=>x.interpretationStatus?.startsWith('verified-')).length,unclassifiedMechanics:entries.filter(x=>x.interpretationStatus==='requires-rules-review').map(x=>x.name)}:{})
  }]));
 }
+function exportConsistencyChecks(d,abilities,skills,features,attacks,knownSpells){
+ const checks={
+  abilityCount:Object.keys(abilities).length===6,
+  skillCount:Object.keys(skills).length===Object.keys(SKILLS).length,
+  classLevelSum:Object.values(d.counts).reduce((sum,n)=>sum+n,0)===state.plan.length,
+  featureLevelsValid:features.every(f=>Number.isInteger(f.characterLevel)&&f.characterLevel>=1&&f.characterLevel<=state.plan.length),
+  featureClassLevelsValid:features.every(f=>f.classLevel>=1&&f.classLevel<=(d.counts[f.classId]||0)),
+  attackEntriesValid:attacks.every(a=>typeof a.name==='string'&&!!a.name&&['melee','ranged'].includes(a.kind)),
+  spellSourcesValid:knownSpells.every(x=>typeof x.source==='string'&&typeof x.name==='string'&&!!x.name),
+  proficiencyBonusValid:Number.isFinite(d.prof)&&d.prof>=2&&d.prof<=6
+ };
+ return {checks,passed:Object.values(checks).every(Boolean),failed:Object.keys(checks).filter(key=>!checks[key])};
+}
 function characterExportV2(){
  const d=derived(), expertise=expertiseAllocation(), expert=new Set(expertise.applied);
  const abilityNames={str:'strength',dex:'dexterity',con:'constitution',int:'intelligence',wis:'wisdom',cha:'charisma'};
@@ -2299,13 +2312,15 @@ function characterExportV2(){
  }));
  const featureEntries=exportFeatureEntries(d.counts,d.m);
  const featEntries=selectedFeats().map(({slot,feat,entry})=>({name:feat.name,category:feat.category,acquiredAtLevel:slot.i,source:slot.label,choices:entry,rules:exportRulesDescription('feat',feat.name)}));
+ const attackEntries=reviewAttackRows(d).map(r=>({name:r.name,hand:r.hand,kind:r.kind,mode:r.mode,range:r.range,attackBonus:r.hit,damage:r.damage,mastery:r.mastery||null,extraAttack:!!r.extra,notes:r.info}));
  const spellSelections=Object.fromEntries(Object.entries(state.spells||{}).map(([source,names])=>[source,Array.isArray(names)?[...names]:[]]));
  return {format:'AdventurerPlanner2024',schemaVersion:2,...state,derived:{
   abilities,skills,proficiencyBonus:d.prof,
   combat:{armorClass:d.ac,initiative:d.initiative,initiativeAdvantage:d.initiativeAdvantage,maxHitPoints:d.hp,speed:d.speed,speeds:d.speeds,attacksPerAction:attackActionCount(d)},
   classLevels:d.counts,
   passiveSkills,
-  attacks:reviewAttackRows(d).map(r=>({name:r.name,hand:r.hand,kind:r.kind,mode:r.mode,range:r.range,attackBonus:r.hit,damage:r.damage,mastery:r.mastery||null,extraAttack:!!r.extra,notes:r.info})),
+  attacks:attackEntries,
+  consistency:exportConsistencyChecks(d,abilities,skills,featureEntries,attackEntries,knownSpellEntries),
   languages:{known:knownLanguages(),selected:languageSelections,automatic:automaticLanguages(),classGranted:classLanguageRows().flatMap(g=>g.picks),legacy:state.languages||''},
   identity:{name:state.name,player:state.player,species:state.species,lineage:state.variant,background:state.background,alignment:state.alignment,size:state.size,level:state.plan.length},
   progression:timeline().map(t=>({characterLevel:t.i,classId:t.id,classLevel:t.l,className:t.c?.name||null,subclass:t.sub?.name||null,features:t.features})),
