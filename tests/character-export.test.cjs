@@ -223,3 +223,13 @@ assert.equal(ctx.exportRulesDescription('feature','Sneak Attack',{owner:'Rogue',
 assert.equal(caster.derived.equipment.currency.remainingCopper,400);
 assert.equal(caster.derived.spellcasting.slotPools.standard[0].maximum,4);
 console.log('PASS: structured recovery, subclass-specific dice, Arcanum thresholds, contextual references and currency');
+
+const arcanumIssues=JSON.parse(JSON.stringify(ctx.exportMysticArcanum(11,['Circle of Death','Eyebite','Mage Hand','Not a spell'])));
+assert.deepEqual(arcanumIssues.selectionIssues,[
+ {name:'Not a spell',reason:'unknown-spell'},
+ {name:'Mage Hand',reason:'not-warlock-spell'},
+ {spellLevel:6,reason:'multiple-selections',names:['Circle of Death','Eyebite']}
+]);
+assert.deepEqual(arcanumIssues.retainedIneligible,['Mage Hand','Not a spell']);
+assert.deepEqual(JSON.parse(JSON.stringify(ctx.exportMysticArcanum(17,['Circle of Death','Forcecage','Demiplane','Foresight']))).selectionIssues,[]);
+console.log('PASS: Mystic Arcanum exposes unknown, off-list and conflicting choices without silently discarding them');
