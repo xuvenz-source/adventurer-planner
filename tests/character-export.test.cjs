@@ -24,11 +24,14 @@ assert.equal(ctx.exportFeatureMechanics('Unknown Feature').actionEconomy,null);
 assert.equal(ctx.exportFeatureMechanics('Cunning Action').actionEconomy,'bonus-action');
 assert.equal(ctx.exportFeatureMechanics('Uncanny Dodge').actionEconomy,'reaction');
 for(const [level,actionSurge,secondWind] of [[1,null,2],[2,1,2],[4,1,3],[10,1,4],[17,2,4]]){
- const surge=ctx.exportFeatureMechanics('Action Surge',{fighter:level});
+ const surge=ctx.exportFeatureMechanics('Action Surge',{fighter:level},'fighter');
  assert.equal(surge.uses?.maximum??null,actionSurge);
- assert.equal(ctx.exportFeatureMechanics('Second Wind',{fighter:level}).uses.maximum,secondWind);
+ assert.equal(ctx.exportFeatureMechanics('Second Wind',{fighter:level},'fighter').uses.maximum,secondWind);
 }
-assert.equal(ctx.exportFeatureMechanics('Second Wind',{fighter:10}).uses.remaining,null);
+assert.equal(ctx.exportFeatureMechanics('Second Wind',{fighter:10},'fighter').uses.remaining,null);
+assert.equal(ctx.exportFeatureMechanics('Second Wind',{fighter:10},'cleric').uses,null);
+assert.equal(output.derived.rulesCoverage.features.verifiedMechanics,1);
+assert.equal(output.derived.rulesCoverage.features.unclassifiedMechanics.length,0);
 assert.equal(output.derived.rulesCoverage.features.withDescription,1);
 assert.equal(output.derived.rulesCoverage.spells.withDescription,1);
 assert.equal(output.derived.abilities.dexterity.modifier,4);
