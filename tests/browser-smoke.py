@@ -78,6 +78,19 @@ for(const [id,die,saves] of classCases){
  const x=(await readExport()).derived;
  test('independent level 1 '+id,()=>x.classLevels[id]===1&&x.proficiencyBonus===2&&x.combat.maxHitPoints===die+2&&Object.entries(x.abilities).every(([name,a])=>a.savingThrowProficient===saves.includes(name)&&a.savingThrow===a.modifier+(saves.includes(name)?2:0)));
 }
+
+ // Level boundary tests use literal expected values, not planner progression tables.
+ for(const [level,bonus,attacks,hp] of [[4,2,1,36],[5,3,2,44],[8,3,2,68],[9,4,2,76],[11,4,3,92],[13,5,3,108],[17,6,3,140],[20,6,4,164]]){
+ tab('levels');changeField('target-level',level);
+ for(let i=0;i<level;i++)if(window.AdventurerPlanner.getState().plan[i]!=='fighter')changeField('plan:'+i,'fighter');
+ tab('review');const x=(await readExport()).derived;
+ test('independent Fighter level '+level,()=>x.classLevels.fighter===level&&x.proficiencyBonus===bonus&&x.combat.attacksPerAction===attacks&&x.combat.maxHitPoints===hp);
+ }
+ // Extra Attack is not additive when two classes grant it.
+ tab('levels');changeField('target-level',10);
+ for(let i=5;i<10;i++)changeField('plan:'+i,'barbarian');
+ tab('review');const martial=(await readExport()).derived;
+ test('independent Fighter 5 Barbarian 5 multiclass',()=>martial.classLevels.fighter===5&&martial.classLevels.barbarian===5&&martial.proficiencyBonus===4&&martial.combat.attacksPerAction===2&&martial.combat.maxHitPoints===89&&martial.combat.armorClass===14);
 const result=document.createElement('pre');result.id='browser-smoke-results';result.textContent=checks.join('\n');document.body.appendChild(result);
 })();
 </script>
@@ -99,9 +112,9 @@ with tempfile.TemporaryDirectory() as td:
     from html import unescape
     results=unescape(found.group(1))
     print(results)
-    if 'FAIL ' in results or results.count('PASS ')!=42:
+    if 'FAIL ' in results or results.count('PASS ')!=51:
         raise SystemExit('FAIL: browser smoke checks')
-    print('PASS: all 42 real-browser smoke checks')
+    print('PASS: all 51 real-browser smoke checks')
     # The published GitHub Pages URL is checked separately from the local file.
     # A loaded header alone is not sufficient: JS must populate navigation.
     live=subprocess.run([chrome,'--headless=new','--no-sandbox','--disable-gpu',
