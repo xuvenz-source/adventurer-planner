@@ -255,7 +255,7 @@ for(const cls of data.classes)for(let level=1;level<=20;level++){
  assert.equal(d.hp,die+2+(level-1)*(die/2+3),cls.name+' HP at '+level);
  assert.equal(d.prof,2+Math.floor((level-1)/4));
  assert.equal(d.initiative,2);
- const expected=[...cls.saves];if(cls.id==='rogue'&&level>=15)expected.push('wis','cha');
+ const expected=[...cls.saves];if(cls.id==='rogue'&&level>=15)expected.push('wis','cha');if(cls.id==='monk'&&level>=14)expected.push('str','dex','con','int','wis','cha');
  assert.deepEqual(Array.from(d.saves),[...new Set(expected)]);
 }
 console.log('PASS: actual class data HP, saves, initiative and proficiency across 240 class-level scenarios');
@@ -670,6 +670,56 @@ console.log('PASS: actual class data HP, saves, initiative and proficiency acros
  build(['warlock']);
  assert.ok(renderReview().includes('Eldritch Invocation acquisition'));
  console.log('PASS: spellcasting resource headings, abbreviated abilities and Warlock-only acquisition review');
+ // Late-class capstones, saves, aura and extra attack follow class levels rather than total level.
+ build(Array(20).fill('barbarian'),{scores:{str:20,dex:16,con:20,int:12,wis:16,cha:8}});
+ assert.equal(abilityTotals(19).str,20);
+ assert.equal(derived().score.str,24);assert.equal(derived().score.con,24);
+ assert.equal(derived().hp,12+7+19*(7+7));
+ state.plan[19]='fighter';assert.equal(derived().score.str,20);
+ build(Array(20).fill('monk'),{scores:{str:10,dex:23,con:14,int:10,wis:22,cha:10}});
+ // Imported base values are bounded; capstones still grant four points up to 25.
+ state.scores.dex=23;state.scores.wis=22;
+ assert.equal(derived().score.dex,25);assert.equal(derived().score.wis,25);
+ assert.equal(derived().saves.length,6);
+ state.plan=Array(13).fill('monk');assert.equal(derived().saves.length,2);
+ state.plan.push('fighter');assert.equal(derived().saves.length,2);
+ state.plan[13]='monk';assert.equal(derived().saves.length,6);
+ build(Array(6).fill('paladin'),{scores:{str:14,dex:12,con:14,int:10,wis:10,cha:16}});
+ assert.equal(protectionAura().bonus,3);assert.equal(protectionAura().range,10);
+ assert.equal(savingThrowModifier('str'),5);assert.equal(savingThrowModifier('wis'),6);
+ assert.equal(savingThrowModifier('wis',derived(),false),3);
+ assert.ok(renderReview().includes('Aura of Protection'));
+ state.plan.length=5;assert.equal(protectionAura(),null);assert.equal(savingThrowModifier('str'),2);
+ state.plan=Array(18).fill('paladin');state.subclasses.paladin='Glory';
+ assert.equal(protectionAura().range,30);assert.equal(derived().speed,40);
+ state.scores.cha=8;assert.equal(protectionAura().bonus,1);
+ build([...Array(5).fill('fighter'),...Array(5).fill('ranger')]);
+ assert.equal(attackActionCount(),2);
+ state.plan=Array(11).fill('fighter');assert.equal(attackActionCount(),3);
+ state.plan=Array(20).fill('fighter');assert.equal(attackActionCount(),4);
+ // Reliable Talent requires Rogue 7 and the actual skill proficiency.
+ build(Array(7).fill('rogue'),{classSkills:['stealth'],expertise:['stealth']});
+ assert.equal(reliableTalentMinimum('stealth',derived(),true),19);
+ assert.equal(reliableTalentMinimum('arcana'),null);
+ assert.ok(renderReview().includes('Min 19'));
+ state.plan.length=6;assert.equal(reliableTalentMinimum('stealth',derived(),true),null);
+ // A conjured pact weapon is not an inventory item and scales with eligible invocations.
+ build(Array(12).fill('warlock'),{scores:{str:10,dex:16,con:10,int:12,wis:16,cha:18},options:{EI:['Pact of the Blade','Thirsting Blade','Devouring Blade','Lifedrinker']},pactWeapon:'Greatsword',pactWeaponDamage:'Radiant'});
+ assert.equal(pactWeaponProfile().hit,8);
+ assert.equal(pactWeaponProfile().damage,'2d6+4 Radiant');
+ assert.equal(pactWeaponProfile().attacks,3);
+ assert.equal(pactWeaponProfile().heavy,true);
+ assert.equal(pactWeaponProfile().lifedrinker,true);
+ assert.ok(renderReview().includes('Pact of the Blade weapon'));
+ assert.equal(state.gearSlots.main,'');
+ state=loadState(JSON.parse(JSON.stringify(state)));
+ assert.equal(state.pactWeapon,'Greatsword');assert.equal(state.pactWeaponDamage,'Radiant');
+ state.pactWeapon='Rapier';state.pactWeaponAbility='normal';
+ assert.equal(pactWeaponProfile().ability,'dex');assert.equal(pactWeaponProfile().hit,7);
+ state.plan.length=5;assert.equal(pactWeaponProfile().attacks,2);assert.equal(pactWeaponProfile().lifedrinker,false);
+ state.options.EI=['Pact of the Blade','Devouring Blade'];assert.equal(pactWeaponProfile().attacks,1);
+ state.options.EI=[];assert.equal(pactWeaponProfile(),null);
+ console.log('PASS: capstone ability increases, Monk saving throws, Paladin aura, Extra Attack, Reliable Talent and pact weapon planning');
  for(const c of D.classes)for(const sub of c.subclasses){
   build(Array(3).fill(c.id),{subclasses:{[c.id]:sub.id}});
   for(const fn of [renderCharacter,renderAbilities,renderReview])assert.ok(fn().length>500,c.id+' '+sub.id);
