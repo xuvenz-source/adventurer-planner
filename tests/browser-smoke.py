@@ -60,6 +60,24 @@ test('independent Wizard spellcasting',()=>wizard.spellcasting.sources.some(x=>x
 test('independent Wizard spell slots',()=>JSON.stringify(wizard.spellcasting.slots.slots.slice(0,3))==='[4,3,2]');
 test('independent unarmored defense and initiative',()=>wizard.combat.armorClass===12&&wizard.combat.initiative===2);
 test('independent passive perception',()=>wizard.passiveSkills.perception===10+wizard.skills.perception.modifier);
+
+test('independent Wizard average hit points',()=>wizard.combat.maxHitPoints===32);
+// Each class is selected through the real level-plan controls. Fixed ability scores
+// from the previous fixture make expected saves and HP independent of the engine.
+const classCases=[
+ ['barbarian',12,['strength','constitution']],['bard',8,['dexterity','charisma']],
+ ['cleric',8,['wisdom','charisma']],['druid',8,['intelligence','wisdom']],
+ ['fighter',10,['strength','constitution']],['monk',8,['strength','dexterity']],
+ ['paladin',10,['wisdom','charisma']],['ranger',10,['strength','dexterity']],
+ ['rogue',8,['dexterity','intelligence']],['sorcerer',6,['constitution','charisma']],
+ ['warlock',8,['wisdom','charisma']],['wizard',6,['intelligence','wisdom']]
+];
+tab('levels');changeField('target-level',1);
+for(const [id,die,saves] of classCases){
+ tab('levels');changeField('plan:0',id);tab('review');
+ const x=(await readExport()).derived;
+ test('independent level 1 '+id,()=>x.classLevels[id]===1&&x.proficiencyBonus===2&&x.combat.maxHitPoints===die+2&&Object.entries(x.abilities).every(([name,a])=>a.savingThrowProficient===saves.includes(name)&&a.savingThrow===a.modifier+(saves.includes(name)?2:0)));
+}
 const result=document.createElement('pre');result.id='browser-smoke-results';result.textContent=checks.join('\n');document.body.appendChild(result);
 })();
 </script>
@@ -81,9 +99,9 @@ with tempfile.TemporaryDirectory() as td:
     from html import unescape
     results=unescape(found.group(1))
     print(results)
-    if 'FAIL ' in results or results.count('PASS ')!=29:
+    if 'FAIL ' in results or results.count('PASS ')!=42:
         raise SystemExit('FAIL: browser smoke checks')
-    print('PASS: all 29 real-browser smoke checks')
+    print('PASS: all 42 real-browser smoke checks')
     # The published GitHub Pages URL is checked separately from the local file.
     # A loaded header alone is not sufficient: JS must populate navigation.
     live=subprocess.run([chrome,'--headless=new','--no-sandbox','--disable-gpu',
