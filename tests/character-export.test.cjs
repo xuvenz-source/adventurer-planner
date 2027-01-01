@@ -581,6 +581,23 @@ for(const spell of bundledData.spells){
 assert.ok(actualSpell('Lesser Restoration').choiceProfile.some(x=>x.kind==='choose-one'&&x.options.includes('paralyzed')));
 assert.ok(actualSpell('Hex').choiceProfile.some(x=>x.restriction==='chosen-ability'));
 assert.equal(actualSpell('Fireball').choiceProfileStatus,'unverified');
+
+for(const spell of bundledData.spells){
+ const m=actualSpell(spell.name),expected=[];
+ if(m.healing?.recurring)expected.push({kind:'healing',timing:m.healing.recurring.timing??null,amount:m.healing.recurring.amount??null,source:'verified-numerical-profile'});
+ for(const rule of m.effectRules){
+  if(rule.kind!=='damage-trigger')continue;
+  const triggers=Array.isArray(rule.triggers)?rule.triggers:rule.trigger?[rule.trigger]:[];
+  for(const trigger of triggers)expected.push({kind:'damage-trigger',timing:trigger,frequency:rule.frequency??null,source:'verified-effect-rule'});
+ }
+ assert.deepEqual(m.recurringProfile,expected,spell.name);
+ assert.equal(m.recurringProfileStatus,expected.length?'verified-partial':'unverified',spell.name);
+}
+assert.ok(actualSpell('Regenerate').recurringProfile.some(x=>x.kind==='healing'&&x.amount===1&&x.timing==='start-of-target-turn'));
+assert.ok(actualSpell('Spirit Guardians').recurringProfile.some(x=>x.timing==='creature-ends-turn-in-area'&&x.frequency==='once-per-turn'));
+assert.equal(actualSpell('Witch Bolt').recurringProfileStatus,'unverified');
+console.log('PASS: complete recurring spell effects catalog parity and unverified recurrence safeguards');
+
 console.log('PASS: bundled spell casting-choice parity and unverified choice safeguards');
 
 console.log('PASS: complete bundled spell event catalog parity, event provenance and unknown-status invariants');
