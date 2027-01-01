@@ -232,6 +232,108 @@
  };
  const combatTurn=a=>({...startTurn(a.hp===0||conditionEffects(a.conditions||[]).speedZero?0:a.speed),deathSaveRequired:needsDeathSave(a)});
 
+
+ // The adapter supplies executable profiles, not prose. Unsupported spells must
+ // not be exposed as executable until their targeting and effect rules exist.
+ const ABILITIES=['str','dex','con','int','wis','cha'];
+ const normalizeSpell=p=>{
+  if(typeof p.id!=='string'||!p.id)throw new TypeError('spell ID required');
+  const level=integer(p.level,'spell level');if(level>9)throw new RangeError('invalid spell level');
+  if(!['action','bonusAction'].includes(p.action))throw new RangeError('unsupported casting time');
+  if(!['attack','save','damage','heal','ac-buff'].includes(p.kind))throw new RangeError('unsupported spell resolution');
+  if(!['self','ally','enemy','any'].includes(p.target))throw new RangeError('invalid spell target');
+  const range=integer(p.range,'spell range');
+  if(p.target==='self'&&range!==0)throw new RangeError('self range must be zero');
+  if(p.requiresSight!==undefined&&typeof p.requiresSight!=='boolean')throw new TypeError('invalid sight requirement');
+  if(p.concentration!==undefined&&typeof p.concentration!=='boolean')throw new TypeError('invalid concentration flag');
+  if(p.componentsReady!==undefined&&typeof p.componentsReady!=='boolean')throw new TypeError('invalid component availability');
+  if(p.concentration&&p.kind!=='ac-buff')throw new RangeError('unsupported concentration effect');
+  const dicePart=d=>{
+   if(!Number.isSafeInteger(d.bonus??0))throw new TypeError('invalid spell bonus');
+   return {count:integer(d.count,'dice count'),sides:integer(d.sides,'die sides',2),bonus:d.bonus??0,upcastDice:integer(d.upcastDice??0,'upcast dice')};
+  };
+  let resolution={};
+  if(['attack','save','damage'].includes(p.kind)){
+   if(!Array.isArray(p.damage)||!p.damage.length)throw new TypeError('spell damage required');
+   resolution.damage=p.damage.map(d=>{if(!DAMAGE_TYPES.includes(d.type))throw new RangeError('invalid damage type');return {...dicePart(d),type:d.type};});
+  }
+  if(p.kind==='attack'){
+   if(!['melee','ranged'].includes(p.attackKind)||!Number.isSafeInteger(p.attackBonus)||range<5)throw new RangeError('invalid spell attack');
+   resolution={...resolution,attackKind:p.attackKind,attackBonus:p.attackBonus};
+  }
+  if(p.kind==='save'){
+   if(!ABILITIES.includes(p.ability)||!['none','half'].includes(p.onSuccess))throw new RangeError('invalid spell save');
+   resolution={...resolution,ability:p.ability,dc:integer(p.dc,'spell DC',1),onSuccess:p.onSuccess};
+  }
+  if(p.kind==='heal')resolution.healing=dicePart(p.healing);
+  if(p.kind==='ac-buff')resolution={acBonus:integer(p.acBonus,'AC bonus',1),durationRounds:integer(p.durationRounds,'duration rounds',1)};
+  return {id:p.id,level,action:p.action,kind:p.kind,target:p.target,range,requiresSight:p.requiresSight===true,componentsReady:p.componentsReady!==false,concentration:p.concentration===true,...resolution};
+ };
+ const effectiveAC=(state,a)=>{
+  const bonuses=new Map();
+  for(const e of state.activeEffects||[])if(e.targetId===a.id&&e.kind==='ac-buff')bonuses.set(e.spellId,Math.max(bonuses.get(e.spellId)||0,e.acBonus));
+  return a.ac+[...bonuses.values()].reduce((sum,n)=>sum+n,0);
+ };
+ const cleanupEffects=state=>{
+  const effects=state.activeEffects||[],expired=[];
+  const active=effects.filter(e=>{
+   const source=state.actors.find(a=>a.id===e.casterId),target=state.actors.find(a=>a.id===e.targetId);
+   const durationEnded=state.round>=e.expiresRound&&state.order[state.index]===e.casterId;
+   const concentrationEnded=e.concentration&&(!source||source.hp<=0||source.dead||conditionEffects(source.conditions||[]).incapacitated||source.concentration?.spellId!==e.spellId);
+   if(durationEnded||concentrationEnded||!target||target.dead){expired.push({...e,reason:durationEnded?'duration-ended':concentrationEnded?'concentration-ended':'target-unavailable'});return false;}
+   return true;
+  });
+  if(!expired.length)return {state,expired};
+  // Expiring the final linked effect also clears its matching concentration.
+  const actors=state.actors.map(a=>a.concentration&&expired.some(e=>e.casterId===a.id&&e.concentration&&e.spellId===a.concentration.spellId)&&!active.some(e=>e.casterId===a.id&&e.concentration&&e.spellId===a.concentration.spellId)?endConcentration(a):a);
+  return {state:{...state,actors,activeEffects:active},expired};
+ };
+ const scaledDice=(p,extra)=>({...p,count:p.count+p.upcastDice*extra});
+ const resolveSpell=(state,actor,target,spell,castLevel,dice)=>{
+  const extra=castLevel-spell.level;
+  const cover=targetCover(state.grid,state.actors,actor,target);
+  if(cover.kind==='total')return {ok:false,reason:'total-cover'};
+  if(spell.requiresSight&&actor.id!==target.id&&((actor.conditions||[]).includes('blinded')||(target.conditions||[]).includes('invisible')))return {ok:false,reason:'target-not-visible'};
+  const targetAllied=(actor.team??actor.id)===(target.team??target.id);
+  if(spell.target==='self'&&target.id!==actor.id||spell.target==='ally'&&!targetAllied||spell.target==='enemy'&&targetAllied)return {ok:false,reason:'invalid-spell-target'};
+  if(gridDistance(actor.position,target.position)>spell.range)return {ok:false,reason:'out-of-range'};
+  if(target.dead||target.hp===0&&target.deathSaveEnabled!==true)return {ok:false,reason:'target-down'};
+  if(spell.kind==='attack'){
+   const profile={id:spell.id,kind:spell.attackKind,bonus:spell.attackBonus,reach:spell.range,normalRange:spell.range,longRange:spell.range,damage:spell.damage.map(p=>scaledDice(p,extra))};
+   const result=resolveCombatAttack(state,actor,target,profile,dice);
+   return result.ok?{...result,event:{...result.event,type:'spell-attack-resolved'}}:result;
+  }
+  let after=target,event={type:'spell-resolved',targetId:target.id,kind:spell.kind};
+  if(spell.kind==='heal'){
+   const amount=rollDamage([{...scaledDice(spell.healing,extra),type:'healing'}],dice.healing)[0].amount;
+   after=recoverCombatant(target,amount);
+   event={...event,healing:after.hp-target.hp,hpBefore:target.hp,hpAfter:after.hp};
+  }else if(spell.kind==='ac-buff'){
+   if(target.hp===0)return {ok:false,reason:'target-down'};
+  }else {
+   let save=null;
+   if(spell.kind==='save'){
+    const bonus=(target.savingThrowBonuses?.[spell.ability]??(spell.ability==='con'?target.constitutionSaveBonus??0:0))+(spell.ability==='dex'?cover.acBonus:0);
+    save=combatSavingThrow(target,spell.ability,bonus,spell.dc,dice.save||{});
+   }
+   let parts=[];
+   if(!save?.success||spell.onSuccess==='half'){
+    parts=rollDamage(spell.damage.map(p=>scaledDice(p,extra)),dice.damage);
+    if(save?.success){
+     const grouped=new Map();for(const p of parts)grouped.set(p.type,(grouped.get(p.type)||0)+p.amount);
+     parts=[...grouped].map(([type,amount])=>({type,amount:Math.floor(amount/2)}));
+    }
+   }
+   const damage=damageAfterDefenses(parts,target),amount=damage.reduce((sum,p)=>sum+p.amount,0);
+   after=combatDamage(target,amount);
+   let concentration=null;
+   if(target.concentration&&(!after.concentration||after.hp===0)){after=endConcentration(after);concentration={ended:true,reason:'incapacitated-or-down'};}
+   else if(after.concentration&&amount>0){const result=concentrationSave(after,amount,dice.concentrationD20,after.constitutionSaveBonus??0);after=result.state;concentration={ended:!result.success,dc:result.dc,success:result.success};}
+   event={...event,save,damage,hpBefore:target.hp,hpAfter:after.hp,concentration,dead:after.dead===true};
+  }
+  return {ok:true,after,event};
+ };
+
  // Validate encounter inputs once, at the boundary between character/NPC data
  // and runtime state. The caller supplies fully resolved attack profiles.
  const createEncounter=({actors,grid})=>{
@@ -282,12 +384,17 @@
    if(a.team!==undefined&&(typeof a.team!=='string'||!a.team))throw new TypeError('invalid team');
    if(!Number.isSafeInteger(a.medicineBonus??0))throw new TypeError('Medicine bonus must be integer');
    if(a.deathSaveEnabled!==undefined&&typeof a.deathSaveEnabled!=='boolean')throw new TypeError('invalid death save flag');
-   const runtime={id:a.id,reactionAvailable:true,dodging:false,team:a.team??a.id,medicineBonus:a.medicineBonus??0,deathSaveEnabled:a.deathSaveEnabled===true,dead:false,stable:false,deathSuccesses:0,deathFailures:0,unconsciousFromZero:false,hp,maxHp,temporaryHp:integer(a.temporaryHp??0,'temporary HP'),ac:integer(a.ac,'AC'),speed:integer(a.speed,'speed'),position:p,conditions,attacks,attacksPerAction:integer(a.attacksPerAction??1,'attacks per action',1),resistances:defenses('resistances'),immunities:defenses('immunities'),vulnerabilities:defenses('vulnerabilities'),constitutionSaveBonus:a.constitutionSaveBonus??0,concentration:hp===0||conditionEffects(conditions).incapacitated||!a.concentration?null:{spellId:a.concentration.spellId}};
+   const spellIds=new Set(),spells=(a.spells||[]).map(p=>{const normalized=normalizeSpell(p);if(spellIds.has(normalized.id))throw new RangeError('duplicate spell ID');spellIds.add(normalized.id);return normalized;});
+   const spellSlots=(a.spellSlots||[]).map(n=>integer(n,'spell slot count'));if(spellSlots.length>9)throw new RangeError('invalid spell slots');
+   const pactSlots=a.pactSlots==null?null:{level:integer(a.pactSlots.level,'pact slot level',1),remaining:integer(a.pactSlots.remaining,'pact slots remaining')};
+   if(pactSlots&&pactSlots.level>5)throw new RangeError('invalid pact slot level');
+   const savingThrowBonuses={};for(const ability of ABILITIES){const bonus=a.savingThrowBonuses?.[ability]??(ability==='con'?a.constitutionSaveBonus??0:0);if(!Number.isSafeInteger(bonus))throw new TypeError('invalid saving throw bonus');savingThrowBonuses[ability]=bonus;}
+   const runtime={id:a.id,spells,spellSlots,pactSlots,savingThrowBonuses,reactionAvailable:true,dodging:false,team:a.team??a.id,medicineBonus:a.medicineBonus??0,deathSaveEnabled:a.deathSaveEnabled===true,dead:false,stable:false,deathSuccesses:0,deathFailures:0,unconsciousFromZero:false,hp,maxHp,temporaryHp:integer(a.temporaryHp??0,'temporary HP'),ac:integer(a.ac,'AC'),speed:integer(a.speed,'speed'),position:p,conditions,attacks,attacksPerAction:integer(a.attacksPerAction??1,'attacks per action',1),resistances:defenses('resistances'),immunities:defenses('immunities'),vulnerabilities:defenses('vulnerabilities'),constitutionSaveBonus:savingThrowBonuses.con,concentration:hp===0||conditionEffects(conditions).incapacitated||!a.concentration?null:{spellId:a.concentration.spellId}};
    if(hp===0){if(!runtime.deathSaveEnabled)return markDead(runtime);return {...runtime,unconsciousFromZero:!conditions.includes('unconscious'),conditions:setCondition(setCondition(conditions,'unconscious'),'prone')};}
    return runtime;
   });
   const first=copy.find(a=>a.id===order[0]);
-  return {version:1,revision:0,round:1,index:0,order,actors:copy,grid:{width,height,blocked,difficult,cover},turn:combatTurn(first)};
+  return {version:1,revision:0,round:1,index:0,order,actors:copy,grid:{width,height,blocked,difficult,cover},activeEffects:[],turn:combatTurn(first)};
  };
  const resolveCombatAttack=(state,actor,target,profile,dice)=>{
    const conditions=actor.conditions||[];
@@ -300,7 +407,7 @@
    if(conditions.some(c=>['frightened','grappled','charmed'].includes(c)))return {ok:false,reason:'condition-context-required'};
    const mode=attackRollMode(conditions,target.conditions||[],distance,{disadvantage:range==='long'||threatened||(isDodging(target)&&!(target.conditions||[]).includes('blinded')&&!conditions.includes('invisible'))});
    const roll=chooseD20(dice.d20,mode==='normal'?dice.d20:dice.secondD20,mode);
-   const result=attack(roll,profile.bonus,target.ac+cover.acBonus);
+   const result=attack(roll,profile.bonus,effectiveAC(state,target)+cover.acBonus);
    let damage=[],after=target,concentration=null;
    const critical=result.hit&&(result.critical||(distance<=5&&(target.conditions||[]).some(c=>c==='paralyzed'||c==='unconscious')));
    if(result.hit){
@@ -341,7 +448,7 @@
    if(!state.pendingMovement&&state.order[state.index]!==actor.id)return reject('not-active-actor');
    const turn=state.turn,conditions=actor.conditions||[],effects=conditionEffects(conditions);
    const update=(patches,nextTurn=turn,nextState=state)=>({...nextState,turn:nextTurn,actors:state.actors.map(a=>patches.has(a.id)?patches.get(a.id):a)});
-   const accept=(next,event)=>{const revision=integer(state.revision??0,'revision')+1;return {ok:true,state:{...next,revision},events:(Array.isArray(event)?event:[event]).map(e=>({revision,round:state.round,actorId:actor.id,...e}))};};
+   const accept=(next,event)=>{const revision=integer(state.revision??0,'revision')+1,cleaned=cleanupEffects(next);const events=[...(Array.isArray(event)?event:[event]),...cleaned.expired.map(e=>({type:'spell-effect-ended',actorId:e.casterId,targetId:e.targetId,spellId:e.spellId,reason:e.reason}))];return {ok:true,state:{...cleaned.state,revision},events:events.map(e=>({revision,round:state.round,actorId:actor.id,...e}))};};
    if(state.pendingMovement){
     const pending=state.pendingMovement,choice=pending.candidates[0];
     if(!choice||choice.actorId!==actor.id)return reject('reaction-pending');
@@ -417,7 +524,54 @@
     if(!spent.ok)return reject(spent.reason);
     return accept(update(new Map([[actor.id,{...actor,conditions:setCondition(conditions,'prone',false)}]]),spent.turn),{type:'stood',cost});
    }
+   if(command.type==='end-concentration'){
+    if(!actor.concentration)return reject('not-concentrating');
+    return accept(update(new Map([[actor.id,endConcentration(actor)]])),{type:'concentration-ended',spellId:actor.concentration.spellId});
+   }
    if(!effects.canTakeActions)return reject('incapacitated');
+   if(command.type==='cast-spell'){
+    const spell=(actor.spells||[]).find(p=>p.id===command.spellId);
+    if(!spell)return reject('unknown-spell');
+    if(!spell.componentsReady)return reject('spell-components-unavailable');
+    const target=state.actors.find(a=>a.id===command.targetId);
+    if(!target)return reject('invalid-spell-target');
+    const spent=spendTurn(turn,spell.action);if(!spent.ok)return reject(spent.reason);
+    let caster={...actor},nextTurn=spent.turn,castLevel=spell.level,slotSource=null;
+    if(spell.level===0){if(command.slotLevel!==undefined&&command.slotLevel!==0||command.slotSource!=null)return reject('cantrip-does-not-use-slot');}
+    else{
+     if(turn.spellSlotSpent)return reject('spell-slot-already-spent-this-turn');
+     slotSource=command.slotSource??'standard';
+     if(slotSource==='pact'){
+      if(!caster.pactSlots||caster.pactSlots.remaining===0)return reject('insufficient-spell-slots');
+      castLevel=caster.pactSlots.level;
+      if(command.slotLevel!==undefined&&command.slotLevel!==castLevel||castLevel<spell.level)return reject('invalid-slot-level');
+      caster.pactSlots={...caster.pactSlots,remaining:caster.pactSlots.remaining-1};
+     }else if(slotSource==='standard'){
+      castLevel=command.slotLevel??spell.level;
+      if(!Number.isSafeInteger(castLevel)||castLevel<spell.level||castLevel>9)return reject('invalid-slot-level');
+      if((caster.spellSlots||[]).length<castLevel)return reject('insufficient-spell-slots');
+      const slot=spendSpellSlot(caster.spellSlots,castLevel);if(!slot.ok)return reject(slot.reason);
+      caster.spellSlots=slot.slots;
+     }else return reject('unknown-slot-source');
+     nextTurn={...nextTurn,spellSlotSpent:true};
+    }
+    let activeEffects=state.activeEffects||[],events=[];
+    if(spell.concentration){
+     if(caster.concentration)events.push({type:'concentration-ended',spellId:caster.concentration.spellId,reason:'replaced'});
+     activeEffects=activeEffects.filter(e=>!(e.casterId===caster.id&&e.concentration));
+     caster=startConcentration(caster,spell.id);
+    }
+    const working={...state,activeEffects};
+    const result=resolveSpell(working,caster,target.id===caster.id?caster:target,spell,castLevel,dice);
+    if(!result.ok)return reject(result.reason);
+    const patches=new Map([[caster.id,caster],[target.id,result.after]]);
+    if(spell.kind==='ac-buff'){
+     activeEffects=activeEffects.filter(e=>!(e.casterId===caster.id&&e.targetId===target.id&&e.spellId===spell.id));
+     activeEffects=[...activeEffects,{casterId:caster.id,targetId:target.id,spellId:spell.id,kind:'ac-buff',acBonus:spell.acBonus,concentration:spell.concentration,expiresRound:state.round+spell.durationRounds}];
+    }
+    events.push({...result.event,spellId:spell.id,castLevel,slotSource});
+    return accept({...update(patches,nextTurn),activeEffects},events);
+   }
    if(command.type==='disengage'||command.type==='dodge'){
     const spent=spendTurn(turn,'action');if(!spent.ok)return reject(spent.reason);
     if(command.type==='disengage')return accept(update(new Map(),{...spent.turn,disengaged:true}),{type:'disengaged'});
@@ -458,5 +612,5 @@
    return accept(update(new Map([[target.id,result.after]]),nextTurn),result.event);
   }catch(error){if(error instanceof TypeError||error instanceof RangeError)return reject('invalid-input');throw error;}
  };
- return Object.freeze({version:1,modifier,proficiencyBonus,check,attack,savingThrow,skillCheck,applyDamage,heal,spend,initiativeOrder,startTurn,spendTurn,gridDistance,advanceTurn,CONDITIONS,setCondition,concentrationCheckDC,startConcentration,endConcentration,concentrationSave,spendSpellSlot,restoreSpellSlots,restoreHitPoints,rollMode,chooseD20,conditionEffects,attackRollMode,movementCost,DAMAGE_TYPES,damageAfterDefenses,rollDamage,traceCells,targetCover,attackRange,combatDamage,recoverCombatant,deathSave,stabilizeCombatant,isDodging,combatSavingThrow,opportunityCandidates,createEncounter,encounterCommand});
+ return Object.freeze({version:1,modifier,proficiencyBonus,check,attack,savingThrow,skillCheck,applyDamage,heal,spend,initiativeOrder,startTurn,spendTurn,gridDistance,advanceTurn,CONDITIONS,setCondition,concentrationCheckDC,startConcentration,endConcentration,concentrationSave,spendSpellSlot,restoreSpellSlots,restoreHitPoints,rollMode,chooseD20,conditionEffects,attackRollMode,movementCost,DAMAGE_TYPES,damageAfterDefenses,rollDamage,traceCells,targetCover,attackRange,combatDamage,recoverCombatant,deathSave,stabilizeCombatant,isDodging,combatSavingThrow,opportunityCandidates,normalizeSpell,effectiveAC,createEncounter,encounterCommand});
 });
