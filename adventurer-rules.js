@@ -88,5 +88,33 @@
   return maximum.map((max,i)=>{integer(max,'maximum spell slots');integer(remaining[i],'remaining spell slots');if(remaining[i]>max)throw new RangeError('remaining slots exceed maximum');return max;});
  };
  const restoreHitPoints=(state)=>heal(state,state.maxHp);
- return Object.freeze({version:1,modifier,proficiencyBonus,check,attack,savingThrow,skillCheck,applyDamage,heal,spend,initiativeOrder,startTurn,spendTurn,gridDistance,advanceTurn,CONDITIONS,setCondition,concentrationCheckDC,startConcentration,endConcentration,concentrationSave,spendSpellSlot,restoreSpellSlots,restoreHitPoints});
+ const rollMode=(advantage=false,disadvantage=false)=>advantage===disadvantage?'normal':advantage?'advantage':'disadvantage';
+ const chooseD20=(first,second,mode='normal')=>{
+  for(const [i,v] of [first,second].entries()){integer(v,'d20 roll '+i,1);if(v>20)throw new RangeError('d20 must be <= 20');}
+  if(mode==='advantage')return Math.max(first,second);
+  if(mode==='disadvantage')return Math.min(first,second);
+  if(mode==='normal')return first;
+  throw new RangeError('invalid roll mode');
+ };
+ const conditionEffects=conditions=>{
+  if(!Array.isArray(conditions))throw new TypeError('conditions must be an array');
+  const set=new Set(conditions);
+  if([...set].some(c=>!CONDITIONS.includes(c)))throw new RangeError('unknown condition');
+  const incapacitated=['incapacitated','paralyzed','petrified','stunned','unconscious'].some(c=>set.has(c));
+  const immobile=['grappled','restrained','paralyzed','petrified','stunned','unconscious'].some(c=>set.has(c));
+  return {incapacitated,canTakeActions:!incapacitated,speedZero:immobile,attackDisadvantage:['blinded','frightened','poisoned','restrained','prone'].some(c=>set.has(c)),attacksAgainstAdvantage:['blinded','paralyzed','petrified','restrained','stunned','unconscious'].some(c=>set.has(c)),attacksAgainstDisadvantage:set.has('invisible'),savingThrowStrengthDexterityAutoFail:['paralyzed','stunned','unconscious'].some(c=>set.has(c))};
+ };
+ const attackRollMode=(attackerConditions=[],defenderConditions=[],distanceFeet=null)=>{
+  const attacker=conditionEffects(attackerConditions),defender=conditionEffects(defenderConditions);
+  const prone=defenderConditions.includes('prone');
+  const advantage=defender.attacksAgainstAdvantage||(prone&&distanceFeet!==null&&distanceFeet<=5);
+  const disadvantage=attacker.attackDisadvantage||defender.attacksAgainstDisadvantage||(prone&&distanceFeet!==null&&distanceFeet>5);
+  return rollMode(advantage,disadvantage);
+ };
+ const movementCost=(feet,conditions=[])=>{
+  integer(feet,'movement feet');
+  const effects=conditionEffects(conditions);
+  return effects.speedZero&&feet>0?{allowed:false,cost:null,reason:'speed-zero'}:{allowed:true,cost:feet,reason:null};
+ };
+ return Object.freeze({version:1,modifier,proficiencyBonus,check,attack,savingThrow,skillCheck,applyDamage,heal,spend,initiativeOrder,startTurn,spendTurn,gridDistance,advanceTurn,CONDITIONS,setCondition,concentrationCheckDC,startConcentration,endConcentration,concentrationSave,spendSpellSlot,restoreSpellSlots,restoreHitPoints,rollMode,chooseD20,conditionEffects,attackRollMode,movementCost});
 });
