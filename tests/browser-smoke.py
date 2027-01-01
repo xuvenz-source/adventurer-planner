@@ -20,6 +20,11 @@ for(const tab of ['character','levels','abilities','feats','spells','gear','revi
 test('return to Character',()=>{document.querySelector('#nav [data-tab="character"]').click();return document.querySelector('#nav [data-tab="character"]').classList.contains('active')});
 test('theme toggle',()=>{const before=document.documentElement.dataset.theme;document.querySelector('#theme-toggle').click();const after=document.documentElement.dataset.theme;document.querySelector('#theme-toggle').click();return before!==after});
 test('summary API',()=>Array.isArray(window.AdventurerPlanner?.getSummary()?.warnings));
+test('select Wizard through character UI',()=>{document.querySelector('[data-action="starting-class"][data-id="wizard"]').click();return window.AdventurerPlanner.getState().plan[0]==='wizard'});
+test('change character name through UI',()=>{const input=document.querySelector('[data-change="name"]');input.value='Browser Wizard';input.dispatchEvent(new Event('change',{bubbles:true}));return window.AdventurerPlanner.getState().name==='Browser Wizard'});
+test('review selected character',()=>{document.querySelector('#nav [data-tab="review"]').click();return document.querySelector('#main').textContent.includes('Wizard')});
+test('export button generates JSON download',()=>{let blob=null,filename=null;const create=URL.createObjectURL,click=HTMLAnchorElement.prototype.click;try{URL.createObjectURL=b=>{blob=b;return create.call(URL,b)};HTMLAnchorElement.prototype.click=function(){filename=this.download};document.querySelector('[data-action="export"]').click();return blob instanceof Blob && blob.type==='application/json' && blob.size>100 && filename==='Browser-Wizard-2024.json'}finally{URL.createObjectURL=create;HTMLAnchorElement.prototype.click=click}});
+
 const result=document.createElement('pre');result.id='browser-smoke-results';result.textContent=checks.join('\n');document.body.appendChild(result);
 })();
 </script>
@@ -41,9 +46,9 @@ with tempfile.TemporaryDirectory() as td:
     from html import unescape
     results=unescape(found.group(1))
     print(results)
-    if 'FAIL ' in results or results.count('PASS ')!=13:
+    if 'FAIL ' in results or results.count('PASS ')!=17:
         raise SystemExit('FAIL: browser smoke checks')
-    print('PASS: all 13 real-browser smoke checks')
+    print('PASS: all 17 real-browser smoke checks')
     # The published GitHub Pages URL is checked separately from the local file.
     # A loaded header alone is not sufficient: JS must populate navigation.
     live=subprocess.run([chrome,'--headless=new','--no-sandbox','--disable-gpu',
