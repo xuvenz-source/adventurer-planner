@@ -3064,6 +3064,7 @@ function exportSpellRecurringProfile(healing,effectRules){
  const recurring=[];
  if(healing?.recurring)recurring.push({kind:'healing',timing:healing.recurring.timing??null,amount:healing.recurring.amount??null,source:'verified-numerical-profile'});
  for(const rule of effectRules){
+  if(rule.kind==='temporary-hit-points'&&rule.timing)recurring.push({kind:'temporary-hit-points',timing:rule.timing,amount:rule.amount??null,source:'verified-effect-rule'});
   if(rule.kind!=='damage-trigger')continue;
   const triggers=Array.isArray(rule.triggers)?rule.triggers:rule.trigger?[rule.trigger]:[];
   for(const trigger of triggers)recurring.push({kind:'damage-trigger',timing:trigger,frequency:rule.frequency??null,source:'verified-effect-rule'});
