@@ -4,6 +4,16 @@ const fs=require('node:fs');
 const vm=require('node:vm');
 const path=require('node:path');
 const html=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
+// Compile every inline browser script before running rules tests. A malformed
+// brace in a render function previously left the whole planner blank despite
+// isolated rule tests passing.
+const inlineScripts=[...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi)];
+assert.ok(inlineScripts.length>=4,'Expected planner inline scripts');
+for(const [index,match] of inlineScripts.entries()){
+ assert.doesNotThrow(()=>new vm.Script(match[1],{filename:'index.html inline script '+(index+1)}),'Browser script '+(index+1)+' must parse');
+}
+console.log('PASS: all '+inlineScripts.length+' inline browser scripts compile');
+
 const speciesStart=html.indexOf('window.PLANNER_DATA = ')+'window.PLANNER_DATA = '.length;
 const speciesData=JSON.parse(html.slice(speciesStart,html.indexOf(';\n',speciesStart))).species;
 const begin=html.indexOf('function equipmentAC('),end=html.indexOf('\nfunction ironMindAlternativeRequired()',begin);
