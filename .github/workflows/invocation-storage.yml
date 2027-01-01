@@ -8,6 +8,7 @@ on:
       - 'tests/character-options.test.cjs'
       - 'tests/multiclass-spellcasting.test.cjs'
       - 'tests/defense-calculations.test.cjs'
+      - 'tests/character-export.test.cjs'
       - 'tests/qa-data.mjs'
       - 'tests/qa-feat-progression.mjs'
       - 'tests/browser-smoke.py'
@@ -20,6 +21,7 @@ on:
       - 'tests/character-options.test.cjs'
       - 'tests/multiclass-spellcasting.test.cjs'
       - 'tests/defense-calculations.test.cjs'
+      - 'tests/character-export.test.cjs'
       - 'tests/qa-data.mjs'
       - 'tests/qa-feat-progression.mjs'
       - '.github/workflows/invocation-storage.yml'
@@ -39,6 +41,7 @@ jobs:
           node tests/character-options.test.cjs
           node tests/multiclass-spellcasting.test.cjs
           node tests/defense-calculations.test.cjs
+          node tests/character-export.test.cjs
           node tests/qa-data.mjs
           node tests/qa-feat-progression.mjs
 
