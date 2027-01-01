@@ -195,6 +195,8 @@ function normalizeInvocationCantrips(raw,selected){const out={};for(const name o
 function loadState(raw){
   const base=defaults(), obj=raw&&typeof raw==='object'?raw:{};
   const result={...base,...obj};
+  // Computed export values are snapshots, never authoritative saved choices.
+  delete result.derived;delete result.schemaVersion;delete result.format;
   result.invocationCantrips=normalizeInvocationCantrips(obj.invocationCantrips,Array.isArray(obj.options?.EI)?obj.options.EI:[]);
   for(const key of ['name','player','alignment','species','variant','size','background','method','humanFeat','notes','languages','equipment','profNotes','ac','hp'])result[key]=String(obj[key]??base[key]).slice(0,key==='notes'||key==='equipment'?20000:200);
   result.languageChoices=uniq(Array.isArray(obj.languageChoices)?obj.languageChoices.filter(x=>typeof x==='string').slice(0,12):[]);
@@ -2182,7 +2184,19 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')hideReference();});
 document.addEventListener('scroll',e=>{if(!e.target?.closest?.('#reference-preview'))positionReference();},true);
 window.addEventListener?.('resize',positionReference);
 function render(){reconcileOwnedGear();hideReference();const nav=$('#nav');nav.innerHTML=TABS.map(([id,label,icon],i)=>(i===6?'<div class="nav-section-label">Reference &amp; Review</div>':i===8?'<div class="nav-section-label">Saved Characters</div>':'')+'<button class="nav-button '+(active===id?'active':'')+'" data-action="nav" data-tab="'+id+'"'+(active===id?' aria-current="page"':'')+'><span class="nav-glyph" aria-hidden="true">'+(i<6?['I','II','III','IV','V','VI'][i]:icon)+'</span><span class="nav-entry-label">'+esc(title(label))+'</span></button>').join('');$('#header-name').textContent=state.name||'Untitled adventurer';const main=$('#main');main.innerHTML=({character:renderCharacter,levels:renderLevels,abilities:renderAbilities,feats:renderFeats,spells:renderSpells,gear:renderGear,compendium:renderCompendium,review:renderReview,library:renderLibrary}[active]||renderCharacter)();if(active==='spells')renderSpellResults();if(active==='compendium')renderCompResults();renderSummary();}
-function exportBuild(){let blob=new Blob([JSON.stringify({format:'AdventurerPlanner2024',...state},null,2)],{type:'application/json'});let url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=(state.name.trim().replace(/[^a-zA-Z0-9_-]+/g,'-')||'character')+'-2024.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);notify('Character exported.');}
+function characterExportV2(){
+ const d=derived();
+ const abilities=Object.fromEntries(A.map(key=>[({str:'strength',dex:'dexterity',con:'constitution',int:'intelligence',wis:'wisdom',cha:'charisma'})[key],{
+  score:d.score[key],modifier:d.m[key],savingThrow:savingThrowModifier(key,d),
+  savingThrowProficient:d.saves.includes(key)
+ }]));
+ return {format:'AdventurerPlanner2024',schemaVersion:2,...state,derived:{
+  abilities,proficiencyBonus:d.prof,
+  combat:{armorClass:d.ac,initiative:d.initiative,initiativeAdvantage:d.initiativeAdvantage,maxHitPoints:d.hp,speed:d.speed,speeds:d.speeds},
+  classLevels:d.counts
+ }};
+}
+function exportBuild(){let blob=new Blob([JSON.stringify(characterExportV2(),{type:'application/json'});let url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=(state.name.trim().replace(/[^a-zA-Z0-9_-]+/g,'-')||'character')+'-2024.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);notify('Character exported.');}
 let characterFolder=null,rememberedFolder=null,folderWriteQueue=Promise.resolve(),folderConnecting=false;
 let storageBrowser='Unknown';
 async function detectStorageBrowser(){
