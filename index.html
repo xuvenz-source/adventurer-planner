@@ -2216,14 +2216,27 @@ const VERIFIED_EXPORT_FEATURE_MECHANICS={
  'evasion':{actionEconomy:'passive',mechanicalClassification:'defense',recharge:null,uses:null},
  'extra attack':{actionEconomy:'passive',mechanicalClassification:'attack-modifier',recharge:null,uses:null},
  'sneak attack':{actionEconomy:'passive',mechanicalClassification:'damage-modifier',recharge:'turn',uses:null},
- 'rage':{actionEconomy:'bonus-action',mechanicalClassification:'resource',recharge:'long-rest-and-short-rest-recovery',uses:null}
+ 'rage':{actionEconomy:'bonus-action',mechanicalClassification:'resource',recharge:'long-rest-and-short-rest-recovery',uses:null},
+ "monk's focus":{actionEconomy:'varies-by-feature',mechanicalClassification:'resource-pool',recharge:'short-or-long-rest',uses:null},
+ 'bardic inspiration':{actionEconomy:'bonus-action',mechanicalClassification:'resource',recharge:'long-rest',uses:null}
 };
-function exportFeatureMechanics(name,classLevels={},classId=null){
+function exportFeatureMechanics(name,classLevels={},classId=null,abilityModifiers={}){
  const key=String(name).toLowerCase(),match=VERIFIED_EXPORT_FEATURE_MECHANICS[key];
  if(!match)return {actionEconomy:null,uses:null,recharge:null,mechanicalClassification:'unclassified',interpretationStatus:'requires-rules-review'};
  const mechanics={...match,interpretationStatus:'verified-basic-timing'};
  const fighter=Number(classLevels.fighter)||0;
  const barbarian=Number(classLevels.barbarian)||0;
+ const monk=Number(classLevels.monk)||0;
+ const bard=Number(classLevels.bard)||0;
+ if(key==="monk's focus"&&classId==='monk'&&monk>=2){
+  mechanics.uses={maximum:monk,remaining:null,tracking:'pool',basis:'monk-level'};
+  mechanics.interpretationStatus='verified-resource-capacity';
+ }
+ if(key==='bardic inspiration'&&classId==='bard'&&bard>=1){
+  mechanics.uses={maximum:Math.max(1,Number(abilityModifiers.cha)||0),remaining:null,tracking:'per-rest',basis:'charisma-modifier'};
+  mechanics.recharge=bard>=5?'short-or-long-rest':'long-rest';
+  mechanics.interpretationStatus='verified-resource-capacity';
+ }
  if(key==='rage'&&classId==='barbarian'&&barbarian>=1){
   mechanics.uses={maximum:barbarian>=17?6:barbarian>=12?5:barbarian>=6?4:barbarian>=3?3:2,remaining:null,tracking:'per-long-rest',basis:'barbarian-level'};
   mechanics.interpretationStatus='verified-resource-capacity';
@@ -2238,11 +2251,11 @@ function exportFeatureMechanics(name,classLevels={},classId=null){
  }
  return mechanics;
 }
-function exportFeatureEntries(classLevels={}){
+function exportFeatureEntries(classLevels={},abilityModifiers={}){
  return timeline().flatMap(t=>t.features.map(name=>({
   name,characterLevel:t.i,classId:t.id,classLevel:t.l,subclass:t.sub?.name||null,
   rules:exportRulesDescription('feature',name),
-  ...exportFeatureMechanics(name,classLevels,t.id)
+  ...exportFeatureMechanics(name,classLevels,t.id,abilityModifiers)
  })));
 }
 function exportRulesCoverage(features,spells,feats){
@@ -2272,7 +2285,7 @@ function characterExportV2(){
   const spell=D.spells.find(x=>x.name===name);
   return {source,name,level:spell?.level??null,school:spell?.school??null,castingTime:spell?.time??null,range:spell?.range??null,duration:spell?.duration??null,components:spell?.components??null,rules:exportRulesDescription('spell',name)};
  }));
- const featureEntries=exportFeatureEntries(d.counts);
+ const featureEntries=exportFeatureEntries(d.counts,d.m);
  const featEntries=selectedFeats().map(({slot,feat,entry})=>({name:feat.name,category:feat.category,acquiredAtLevel:slot.i,source:slot.label,choices:entry,rules:exportRulesDescription('feat',feat.name)}));
  const spellSelections=Object.fromEntries(Object.entries(state.spells||{}).map(([source,names])=>[source,Array.isArray(names)?[...names]:[]]));
  return {format:'AdventurerPlanner2024',schemaVersion:2,...state,derived:{
