@@ -649,6 +649,27 @@ console.log('PASS: actual class data HP, saves, initiative and proficiency acros
  assert.equal(classResourceRows().find(x=>x.label==='Lay on Hands HP pool').value,'25');
  assert.ok(renderReview().includes('Class resources'));
  console.log('PASS: subclass resistance selections, permanent and conditional defenses, epic boon effects, class resources and Psychic Blades');
+ // All spellcasting source headings share typography, and ability labels are abbreviated.
+ build(Array(4).fill('druid'),{species:'Elf',variant:'Wood Elf Lineage',background:'Sage',magicInitiate:{'mi-background':{list:'Wizard',ability:'wis'}},speciesSpellAbilities:{'Elf:Wood Elf Lineage':'wis'}});
+ const spellPage=renderSpells();
+ assert.ok(spellPage.includes(spellResourceHeading('Druid','druid')));
+ assert.ok(spellPage.includes(spellResourceHeading('Magic Initiate · Wizard (Sage)','mi-background')));
+ assert.ok(spellPage.includes(spellResourceHeading('Wood Elf Lineage')));
+ assert.ok(spellPage.includes('Spellcasting ability: WIS'));
+ const miCard=renderMagicInitiateCard(magicInitiateSources()[0]);
+ assert.ok(miCard.includes('value="wis" selected>WIS'));
+ assert.ok(miCard.includes('value="int">INT'));
+ assert.ok(miCard.includes('value="cha">CHA'));
+ assert.ok(!miCard.includes('>Wisdom<'));
+ // Hide Warlock-only review for all non-Warlocks, even builds with retained invocations.
+ assert.ok(!renderReview().includes('Eldritch Invocation acquisition'));
+ state.options.EI=['Pact of the Tome'];
+ assert.ok(!renderReview().includes('Eldritch Invocation acquisition'));
+ state.plan.push('warlock');
+ assert.ok(renderReview().includes('Eldritch Invocation acquisition'));
+ build(['warlock']);
+ assert.ok(renderReview().includes('Eldritch Invocation acquisition'));
+ console.log('PASS: spellcasting resource headings, abbreviated abilities and Warlock-only acquisition review');
  for(const c of D.classes)for(const sub of c.subclasses){
   build(Array(3).fill(c.id),{subclasses:{[c.id]:sub.id}});
   for(const fn of [renderCharacter,renderAbilities,renderReview])assert.ok(fn().length>500,c.id+' '+sub.id);

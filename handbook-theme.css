@@ -546,3 +546,6 @@ html[data-theme="light"] .highlight{background:var(--accent-bg);color:var(--text
 html[data-theme="light"] .dialog h2{color:var(--accent)}
 html[data-theme="light"] dialog{background:var(--surface);color:var(--text);border-color:var(--line-light)}
 html[data-theme="light"] .spell-table .iconbtn.remove{border-color:var(--red);color:var(--red)}
+
+/* Spell resource names use the same typography whether interactive or static. */
+.choice-card .spell-resource-heading>button,html[data-theme] .choice-card .spell-resource-heading>button{font:inherit;letter-spacing:inherit;color:inherit;line-height:inherit;display:block;}
