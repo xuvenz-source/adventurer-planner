@@ -857,6 +857,70 @@ assert.equal(JSON.stringify(initial),JSON.stringify(make()));
 console.log('PASS: Cunning Action, Monk Focus and unarmed economy, Rage lifecycle and resistance, Reckless Attack, Divine Smite slots and free uses');
 }
 
+
+{
+const a={...reactHero,team:'party',position:{x:2,y:2},initiative:20,hp:30,maxHp:30,concentration:null,attacks:[blade],attacksPerAction:2,abilityModifiers:{str:3},proficiencyBonus:2,freeHands:1};
+const b={...reactFoe,team:'foes',position:{x:3,y:2},initiative:10,hp:30,maxHp:30,temporaryHp:0,concentration:null,athleticsBonus:3,acrobaticsBonus:2};
+const c={...b,id:'other',position:{x:3,y:3},initiative:5,team:'party'};
+const make=(first=a,second=b,others=[])=>gameRules.createEncounter({actors:[first,second,...others],grid:{width:10,height:10}});
+const initial=make();
+const shove=(s,fields={},dice={d20:1,targetAbility:'str'})=>cmd(s,'shove',{targetId:'foe',effect:'push',...fields},dice);
+const pushed=shove(initial);assert.equal(pushed.ok,true);assert.equal(pushed.state.actors[1].position.x,4);assert.equal(pushed.state.turn.attacksRemaining,1);
+const prone=shove(initial,{effect:'prone'});assert.equal(prone.state.actors[1].conditions.includes('prone'),true);
+assert.equal(shove(initial,{}, {d20:20,targetAbility:'dex'}).state.actors[1].position.x,3);
+refused(shove(initial,{}, {d20:1}),'target-save-choice-required',initial);
+const huge=make(a,{...b,size:'huge'});refused(shove(huge),'target-too-large',huge);
+const grapple=(s)=>cmd(s,'grapple',{targetId:'foe'},{d20:1,targetAbility:'dex'});
+const grappled=grapple(initial);assert.equal(grappled.ok,true);assert.equal(grappled.state.actors[1].conditions.includes('grappled'),true);
+assert.equal(gameRules.effectiveSpeed(grappled.state,grappled.state.actors[1]),0);
+assert.equal(grappled.state.activeEffects[0].dc,13);
+refused(cmd(grappled.state,'move',{destination:{x:1,y:2}}),'release-grapple-or-drag-required',grappled.state);
+const released=cmd(grappled.state,'release-grapple',{targetId:'foe'});assert.equal(released.state.actors[1].conditions.includes('grappled'),false);
+const hands=make({...a,freeHands:0});refused(grapple(hands),'free-hand-required',hands);
+const foeTurn=cmd(grappled.state,'end-turn');
+const escape=(s,d20)=>gameRules.encounterCommand(s,{actorId:'foe',type:'escape-grapple',targetId:'hero',skill:'athletics'},{d20});
+assert.equal(escape(foeTurn.state,1).state.actors[1].conditions.includes('grappled'),true);
+assert.equal(escape(foeTurn.state,18).state.actors[1].conditions.includes('grappled'),false);
+const third=make(a,b,[c]);const link=grapple(third);const enemy=cmd(link.state,'end-turn').state;
+const vsGrappler=gameRules.encounterCommand(enemy,{actorId:'foe',type:'attack',targetId:'hero',attackId:'blade'},{d20:18,damage:[4]});
+assert.equal(vsGrappler.events[0].mode,'normal');
+const vsOther=gameRules.encounterCommand(enemy,{actorId:'foe',type:'attack',targetId:'other',attackId:'blade'},{d20:18,secondD20:1});
+assert.equal(vsOther.events[0].mode,'disadvantage');
+const pushedFree=shove(grappled.state);assert.equal(pushedFree.state.actors[1].conditions.includes('grappled'),false);
+assert.equal(JSON.stringify(initial),JSON.stringify(make()));
+console.log('PASS: shove, target size and saving throw choice, source-owned grapples, release, escape and attack disadvantage');
+}
+
+{
+const monk={...reactHero,position:{x:2,y:2},initiative:20,team:'party',attacksPerAction:2,attacks:[{...blade,monkWeapon:true}],classResources:{focus:{max:3,remaining:3,shortRest:'all',longRest:'all'}},classAbilities:[{id:'stun',kind:'stunning-strike',resourceId:'focus',dc:14}],concentration:null};
+const foe={...reactFoe,team:'foes',position:{x:3,y:2},initiative:10,hp:50,maxHp:50,temporaryHp:0,concentration:null};
+const make=(overrides={})=>gameRules.createEncounter({actors:[monk,{...foe,...overrides}],grid:{width:10,height:10}});
+const stun=(s,save)=>cmd(s,'attack',{attackId:'blade',targetId:'foe',stunningStrike:true},{d20:18,damage:[4],stunningSave:{d20:save}});
+const initial=make();
+const failed=stun(initial,1);
+assert.equal(failed.ok,true);
+assert.equal(failed.state.actors[0].classResources.focus.remaining,2);
+assert.equal(failed.state.actors[1].conditions.includes('stunned'),true);
+refused(cmd(failed.state,'attack',{attackId:'blade',targetId:'foe',stunningStrike:true},{d20:18,secondD20:18,damage:[4],stunningSave:{d20:1}}),'stunning-strike-unavailable',failed.state);
+const foeTurn=cmd(failed.state,'end-turn');
+refused(gameRules.encounterCommand(foeTurn.state,{actorId:'foe',type:'attack',targetId:'hero',attackId:'blade'},{d20:18,damage:[4]}),'incapacitated',foeTurn.state);
+assert.equal(react(foeTurn.state,'foe','end-turn').state.actors[1].conditions.includes('stunned'),false);
+const saved=stun(initial,20);
+assert.equal(gameRules.effectiveSpeed(saved.state,saved.state.actors[1]),Math.floor(foe.speed/2));
+assert.equal(saved.state.actors[1].conditions.includes('stunned'),false);
+const follow=cmd(saved.state,'attack',{attackId:'blade',targetId:'foe'},{d20:1,secondD20:18,damage:[4]});
+assert.equal(follow.events[0].mode,'advantage');
+assert.equal(follow.state.activeEffects[0].advantagePending,false);
+assert.equal(gameRules.effectiveSpeed(follow.state,follow.state.actors[1]),Math.floor(foe.speed/2));
+const expired=react(cmd(follow.state,'end-turn').state,'foe','end-turn');
+assert.equal(gameRules.effectiveSpeed(expired.state,expired.state.actors[1]),foe.speed);
+const miss=cmd(initial,'attack',{attackId:'blade',targetId:'foe',stunningStrike:true},{d20:1});
+assert.equal(miss.state.actors[0].classResources.focus.remaining,3);
+const immune=stun(make({conditionImmunities:['stunned']}),1);
+assert.equal(immune.state.actors[1].conditions.includes('stunned'),false);
+console.log('PASS: Stunning Strike hit/once-per-turn Focus expenditure, successful save slowdown, one attack advantage and expiration');
+}
+
 const fs=require('node:fs');
 const vm=require('node:vm');
 const html=fs.readFileSync(require('node:path').join(__dirname,'..','index.html'),'utf8');
@@ -870,6 +934,45 @@ let castingRows=[],spellSlots={slots:[]},sourceRows=[],grantRows=[];
 const ctx=vm.createContext({BUNDLED_REFERENCE_ENTRIES:{'spell:mage hand':['Spectral hand appears.'],'feature:sneak attack':['Deal extra damage.']},flattenEntry:x=>x.join(' '),refKey:(_type,name)=>name,D:{spells:[{name:'Mage Hand',level:0,school:'C'}]},ITEM_PREVIEW_METADATA:{'dagger':{name:'Dagger',category:'Melee weapon',weight:1,value:200,damageDice:'1d4',dmg1:'1d4',dmgType:'P',page:215}},START_PACKAGES:{items:{}},selectedPackage:()=>['Dagger'],subclassGrantedItems:()=>[],state,A:Object.keys(d.score),SKILLS:{stealth:'dex'},derived:()=>d,expertiseAllocation:()=>({applied:['stealth']}),savingThrowModifier:(key)=>d.m[key]+(key==='dex'?2:0),skillCheckModifier:()=>8,spellSaveDCs:()=>castingRows,slotTotals:()=>spellSlots,autoGrants:()=>grantRows,spellSources:()=>sourceRows,subOf:()=>null,invocationReviewRows:()=>[],isLegalSpell:(spell,source)=>!source.invalid,defenseProfile:()=>({resistances:[]}),companionProfile:()=>null,activeKnownSpells:()=>['Mage Hand'],startingMoney:()=>500,purchaseTotal:()=>100,equipmentTraining:()=>({armor:new Set(),martial:false}),carryingWeight:()=>({}),masteryGroups:()=>[],warnings:()=>[],attackActionCount:()=>1,timeline:()=>[{i:1,id:state.plan[0],l:1,sub:null,features:state.plan[0]==='rogue'?['Sneak Attack']:[]}],selectedFeats:()=>[],effectiveDarkvision:()=>0,knownLanguages:()=>['Common','Elvish'],automaticLanguages:()=>['Common'],classLanguageRows:()=>[],reviewAttackRows:()=>[{name:'Dagger',hand:'Main',kind:'melee',mode:'One-handed',range:'5 ft',hit:6,damage:'1d4+4',mastery:'Nick',extra:false,info:['Proficient']}],effectiveToolProficiencies:()=>[]});
 vm.runInContext(code,ctx);
 const output=JSON.parse(JSON.stringify(ctx.characterExportV2()));
+
+{
+state.background='Acolyte';
+const importOutput=JSON.parse(JSON.stringify(ctx.characterExportV2()));
+state.background='';
+const original=JSON.stringify(importOutput);
+const opts={id:'imported-hero',position:{x:1,y:1},initiative:16,attackProfiles:[{rowIndex:0,profile:{id:'dagger',kind:'melee',reach:5,bonus:6,damage:[{type:'piercing',count:1,sides:4,bonus:4}],mastery:'nick',abilityModifier:4,ability:'dex',light:true,finesse:true}}]};
+const imported=gameRules.importCharacter(importOutput,opts);
+assert.equal(imported.actor.ac,15);
+assert.equal(imported.actor.hp,9);
+assert.equal(imported.actor.abilityModifiers.dex,4);
+assert.equal(imported.actor.savingThrowBonuses.dex,6);
+assert.equal(imported.actor.attacks[0].bonus,6);
+assert.equal(imported.actor.sneakAttackDice,1);
+assert.equal(imported.coverage.unsupportedAttacks.length,0);
+assert.equal(imported.coverage.unsupportedSpells.length,1);
+const encounter=gameRules.createEncounter({actors:[imported.actor],grid:{width:5,height:5}});
+assert.equal(encounter.actors[0].name,'Test');
+assert.equal(encounter.actors[0].abilityModifiers.dex,4);
+assert.equal(encounter.actors[0].attacks[0].mastery,'nick');
+assert.equal(gameRules.importCharacter(importOutput,{...opts,attackProfiles:[]}).coverage.unsupportedAttacks.length,1);
+assert.throws(()=>gameRules.importCharacter({...importOutput,schemaVersion:1},opts),/unsupported character export/);
+assert.throws(()=>gameRules.importCharacter({...importOutput,derived:{...importOutput.derived,consistency:{passed:false}}},opts),/incomplete or inconsistent/);
+assert.throws(()=>gameRules.importCharacter(importOutput,{...opts,attackProfiles:[{...opts.attackProfiles[0],profile:{...opts.attackProfiles[0].profile,bonus:99}}]}),/invalid attack binding/);
+const importCaster=JSON.parse(original);
+importCaster.derived.spellcasting.slotPools={standard:[{spellLevel:1,maximum:2,remaining:null}],pact:{spellLevel:2,maximum:2,remaining:1}};
+importCaster.derived.spellcasting.spellEntries=[{name:'Fire Bolt',source:'test',level:0,availability:'eligible-selection',casting:{spellAttackBonus:6},castingMethods:[{mode:'cantrip'}]}];
+const fireBolt={id:'fire-bolt',level:0,kind:'attack',attackKind:'ranged',action:'action',target:'enemy',range:120,damage:[{type:'fire',count:1,sides:10}]};
+const readyCaster=gameRules.importCharacter(importCaster,{...opts,spellProfiles:[{entryIndex:0,profile:fireBolt}]});
+assert.equal(readyCaster.actor.spells[0].attackBonus,6);
+assert.equal(readyCaster.actor.spellSlots[0],2);
+assert.equal(readyCaster.actor.pactSlots.remaining,1);
+assert.throws(()=>gameRules.importCharacter(importCaster,{...opts,spellProfiles:[{entryIndex:0,profile:{...fireBolt,attackBonus:99}}]}),/spell attack bonus mismatch/);
+importCaster.derived.spellcasting.spellEntries[0].castingMethods=[{mode:'limited-free-use'}];
+assert.throws(()=>gameRules.importCharacter(importCaster,{...opts,spellProfiles:[{entryIndex:0,profile:fireBolt}]}),/unsupported casting method/);
+assert.equal(JSON.stringify(importOutput),original);
+console.log('PASS: actual V2 character export import, core statistics, explicit attack bindings, unsupported mechanics and snapshot immutability');
+}
+
 assert.equal(output.schemaVersion,2);
 assert.equal(output.derived.sourceInfo.derivedValuesAreSnapshots,true);
 assert.equal(output.derived.completeness.hasClass,true);
