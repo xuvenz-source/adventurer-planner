@@ -30,6 +30,13 @@ for(const [level,actionSurge,secondWind] of [[1,null,2],[2,1,2],[4,1,3],[10,1,4]
 }
 assert.equal(ctx.exportFeatureMechanics('Second Wind',{fighter:10},'fighter').uses.remaining,null);
 assert.equal(ctx.exportFeatureMechanics('Second Wind',{fighter:10},'cleric').uses,null);
+for(const [level,uses] of [[1,2],[2,2],[3,3],[6,4],[12,5],[17,6],[20,6]]){
+ const rage=ctx.exportFeatureMechanics('Rage',{barbarian:level},'barbarian');
+ assert.equal(rage.uses.maximum,uses);
+ assert.equal(rage.uses.remaining,null);
+ assert.equal(rage.actionEconomy,'bonus-action');
+}
+assert.equal(ctx.exportFeatureMechanics('Rage',{barbarian:17},'fighter').uses,null);
 assert.equal(output.derived.rulesCoverage.features.verifiedMechanics,1);
 assert.equal(output.derived.rulesCoverage.features.unclassifiedMechanics.length,0);
 assert.equal(output.derived.rulesCoverage.features.withDescription,1);
