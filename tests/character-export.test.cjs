@@ -151,4 +151,18 @@ assert.equal(appended,1);
 assert.equal(removed,1);
 assert.equal(downloadName,'Test-Wizard-2024.json');
 assert.match(notification,/consistency warnings: classLevelSum/);
+// Success path and filename sanitization through the same download handler.
+exportContext.characterExportV2=()=>({derived:{consistency:{passed:true,failed:[]}}});
+exportContext.state.name='A/B: C*';
+exportContext.exportBuild();
+assert.equal(clicked,2);
+assert.equal(appended,2);
+assert.equal(removed,2);
+assert.equal(downloadName,'A-B-C--2024.json');
+assert.equal(notification,'Character exported.');
+// Missing name uses a safe default filename.
+exportContext.state.name='  ';
+exportContext.exportBuild();
+assert.equal(downloadName,'character-2024.json');
+assert.equal(clicked,3);
 console.log('PASS: versioned character export exposes readable derived statistics');
