@@ -153,16 +153,65 @@
   return parts;
  };
  const sameCell=(a,b)=>a.x===b.x&&a.y===b.y;
+
+ // Validate encounter inputs once, at the boundary between character/NPC data
+ // and runtime state. The caller supplies fully resolved attack profiles.
+ const createEncounter=({actors,grid})=>{
+  if(!Array.isArray(actors)||!actors.length)throw new TypeError('encounter actors required');
+  const width=integer(grid.width,'grid width',1),height=integer(grid.height,'grid height',1);
+  const position=p=>{
+   const x=integer(p.x,'grid x'),y=integer(p.y,'grid y');
+   if(x>=width||y>=height)throw new RangeError('grid position out of bounds');
+   return {x,y};
+  };
+  const blocked=(grid.blocked||[]).map(position),difficult=(grid.difficult||[]).map(position);
+  const occupied=new Set(),key=p=>p.x+','+p.y;
+  const order=initiativeOrder(actors.map(a=>({id:a.id,initiative:a.initiative,dexterityModifier:a.dexterityModifier}))).map(a=>a.id);
+  const copy=actors.map(a=>{
+   const p=position(a.position);
+   if(occupied.has(key(p))||blocked.some(b=>sameCell(b,p)))throw new RangeError('occupied or blocked starting cell');
+   occupied.add(key(p));
+   const maxHp=integer(a.maxHp,'max HP',1),hp=integer(a.hp,'HP');
+   if(hp>maxHp)throw new RangeError('HP exceeds maximum');
+   const conditions=[...new Set(a.conditions||[])];
+   conditionEffects(conditions);
+   if(conditions.includes('exhaustion'))throw new RangeError('exhaustion levels not yet implemented');
+   const defenses=field=>{
+    const values=a[field]||[];
+    if(!Array.isArray(values)||values.some(v=>v!=='all'&&!DAMAGE_TYPES.includes(v)))throw new RangeError('invalid damage defense');
+    return [...new Set(values)];
+   };
+   const attackIds=new Set();
+   const attacks=(a.attacks||[]).map(profile=>{
+    if(typeof profile.id!=='string'||!profile.id||attackIds.has(profile.id))throw new RangeError('attack IDs must be unique nonempty strings');
+    attackIds.add(profile.id);
+    if(profile.kind!=='melee'||profile.reach!==5)throw new RangeError('unsupported attack profile');
+    if(!Number.isSafeInteger(profile.bonus))throw new TypeError('attack bonus must be integer');
+    if(!Array.isArray(profile.damage)||!profile.damage.length)throw new TypeError('damage profile required');
+    const damage=profile.damage.map(d=>{
+     if(!DAMAGE_TYPES.includes(d.type)||!Number.isSafeInteger(d.bonus??0))throw new RangeError('invalid damage component');
+     return {type:d.type,count:integer(d.count,'dice count'),sides:integer(d.sides,'die sides',2),bonus:d.bonus??0};
+    });
+    return {id:profile.id,kind:profile.kind,reach:profile.reach,bonus:profile.bonus,damage};
+   });
+   if(a.concentration!=null&&(typeof a.concentration.spellId!=='string'||!a.concentration.spellId))throw new TypeError('invalid concentration');
+   if(!Number.isSafeInteger(a.constitutionSaveBonus??0))throw new TypeError('Constitution save bonus must be integer');
+   return {id:a.id,hp,maxHp,temporaryHp:integer(a.temporaryHp??0,'temporary HP'),ac:integer(a.ac,'AC'),speed:integer(a.speed,'speed'),position:p,conditions,attacks,attacksPerAction:integer(a.attacksPerAction??1,'attacks per action',1),resistances:defenses('resistances'),immunities:defenses('immunities'),vulnerabilities:defenses('vulnerabilities'),constitutionSaveBonus:a.constitutionSaveBonus??0,concentration:hp===0||conditionEffects(conditions).incapacitated||!a.concentration?null:{spellId:a.concentration.spellId}};
+  });
+  const first=copy.find(a=>a.id===order[0]);
+  return {version:1,revision:0,round:1,index:0,order,actors:copy,grid:{width,height,blocked,difficult},turn:startTurn(conditionEffects(first.conditions).speedZero?0:first.speed)};
+ };
  const encounterCommand=(state,command,dice={})=>{
   const reject=reason=>({ok:false,reason,state,events:[]});
   try{
    if(!state||!command||!Array.isArray(state.actors)||!Array.isArray(state.order)||!state.order.length)return reject('invalid-state');
+   if(command.expectedRevision!==undefined&&command.expectedRevision!==(state.revision??0))return reject('stale-revision');
    const actor=state.actors.find(a=>a.id===command.actorId);
    if(!actor)return reject('unknown-actor');
    if(state.order[state.index]!==actor.id)return reject('not-active-actor');
    const turn=state.turn,conditions=actor.conditions||[],effects=conditionEffects(conditions);
    const update=(patches,nextTurn=turn,nextState=state)=>({...nextState,turn:nextTurn,actors:state.actors.map(a=>patches.has(a.id)?patches.get(a.id):a)});
-   const accept=(next,event)=>({ok:true,state:next,events:[{round:state.round,actorId:actor.id,...event}]});
+   const accept=(next,event)=>{const revision=integer(state.revision??0,'revision')+1;return {ok:true,state:{...next,revision},events:[{revision,round:state.round,actorId:actor.id,...event}]};};
    if(command.type==='end-turn'){
     const next=advanceTurn(state),incoming=state.actors.find(a=>a.id===next.order[next.index]);
     if(!incoming)return reject('unknown-next-actor');
@@ -236,5 +285,5 @@
    return accept(update(new Map([[target.id,after]]),nextTurn),{type:'attack-resolved',targetId:target.id,attackId:profile.id,mode,roll,total:result.total,hit:result.hit,critical,damage,hpBefore:target.hp,hpAfter:after.hp,temporaryHpBefore:target.temporaryHp,temporaryHpAfter:after.temporaryHp,concentration});
   }catch(error){if(error instanceof TypeError||error instanceof RangeError)return reject('invalid-input');throw error;}
  };
- return Object.freeze({version:1,modifier,proficiencyBonus,check,attack,savingThrow,skillCheck,applyDamage,heal,spend,initiativeOrder,startTurn,spendTurn,gridDistance,advanceTurn,CONDITIONS,setCondition,concentrationCheckDC,startConcentration,endConcentration,concentrationSave,spendSpellSlot,restoreSpellSlots,restoreHitPoints,rollMode,chooseD20,conditionEffects,attackRollMode,movementCost,DAMAGE_TYPES,damageAfterDefenses,rollDamage,encounterCommand});
+ return Object.freeze({version:1,modifier,proficiencyBonus,check,attack,savingThrow,skillCheck,applyDamage,heal,spend,initiativeOrder,startTurn,spendTurn,gridDistance,advanceTurn,CONDITIONS,setCondition,concentrationCheckDC,startConcentration,endConcentration,concentrationSave,spendSpellSlot,restoreSpellSlots,restoreHitPoints,rollMode,chooseD20,conditionEffects,attackRollMode,movementCost,DAMAGE_TYPES,damageAfterDefenses,rollDamage,createEncounter,encounterCommand});
 });
