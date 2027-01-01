@@ -552,6 +552,23 @@ assert.ok(actualSpell('Armor of Agathys').eventProfile.some(e=>e.trigger==='mele
 assert.equal(actualSpell('Witch Bolt').eventProfileStatus,'unverified');
 assert.deepEqual(actualSpell('Witch Bolt').eventProfile,[]);
 assert.equal(actualSpell('Fireball').eventProfileStatus,'unverified');
+
+for(const spell of bundledData.spells){
+ const m=actualSpell(spell.name);
+ assert.ok(Array.isArray(m.eventProfile),spell.name);
+ const expected=[];
+ if(m.damage?.scope)expected.push({kind:'damage',scope:m.damage.scope,trigger:null,source:'verified-numerical-profile'});
+ for(const rule of m.effectRules){
+  if(rule.kind!=='damage-trigger')continue;
+  const triggers=Array.isArray(rule.triggers)?rule.triggers:rule.trigger?[rule.trigger]:[];
+  for(const trigger of triggers)expected.push({kind:'damage-trigger',scope:null,trigger,frequency:rule.frequency??null,source:'verified-effect-rule'});
+ }
+ assert.deepEqual(m.eventProfile,expected,spell.name);
+ assert.equal(m.eventProfileStatus,expected.length?'verified-partial':'unverified',spell.name);
+ assert.ok(m.eventProfile.every(e=>e.source==='verified-numerical-profile'||e.source==='verified-effect-rule'),spell.name);
+}
+console.log('PASS: complete bundled spell event catalog parity, event provenance and unknown-status invariants');
+
 console.log('PASS: distinct verified spell events, repeated trigger frequencies and unknown-event safeguards');
 
 console.log('PASS: point/area geometry invariants, distinct damage components and positive dice scaling');
