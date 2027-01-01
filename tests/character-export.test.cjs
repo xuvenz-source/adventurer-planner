@@ -55,6 +55,9 @@ for(const [level,uses] of [[2,2],[5,2],[6,3],[16,3],[17,4],[20,4]]){
  assert.equal(ctx.exportFeatureMechanics('Wild Shape',{druid:level},'druid').uses.maximum,uses);
 }
 assert.equal(ctx.exportFeatureMechanics('Wild Shape',{druid:20},'cleric').uses,null);
+const invalid=ctx.exportConsistencyChecks({...d,counts:{rogue:2}},output.derived.abilities,output.derived.skills,output.derived.features,output.derived.attacks,output.derived.spellcasting.knownSpellEntries);
+assert.equal(invalid.passed,false);
+assert.ok(invalid.failed.includes('classLevelSum'));
 assert.equal(output.derived.rulesCoverage.features.verifiedMechanics,1);
 assert.equal(output.derived.rulesCoverage.features.unclassifiedMechanics.length,0);
 assert.equal(output.derived.rulesCoverage.features.withDescription,1);
@@ -64,6 +67,8 @@ assert.equal(output.derived.abilities.dexterity.savingThrow,6);
 assert.equal(output.derived.skills.stealth.modifier,8);
 assert.equal(output.derived.skills.stealth.expertise,true);
 assert.equal(output.derived.combat.armorClass,15);
+assert.equal(output.derived.consistency.passed,true);
+assert.deepEqual(output.derived.consistency.failed,[]);
 assert.equal(output.derived.attacks[0].attackBonus,6);
 assert.equal(output.derived.attacks[0].mastery,'Nick');
 assert.deepEqual(output.derived.languages.known,['Common','Elvish']);
