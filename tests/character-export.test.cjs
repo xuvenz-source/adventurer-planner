@@ -253,3 +253,14 @@ const concentrating=ctx.exportSpellMetadata({duration:[{type:'timed',concentrati
 assert.equal(concentrating.concentration,true);
 assert.equal(ctx.exportSpellMetadata({duration:[{type:'instant'}]}).concentration,false);
 console.log('PASS: source-grounded spell attack, damage, saving throw and concentration metadata');
+
+const verifiedFireBolt=ctx.exportSpellMetadata({name:'Fire Bolt',level:0,damage:['fire'],attack:['R']});
+assert.deepEqual(JSON.parse(JSON.stringify(verifiedFireBolt.damage.dice)),{count:1,sides:10});
+assert.deepEqual(verifiedFireBolt.scaling.steps.map(x=>x.count),[1,2,3,4]);
+assert.deepEqual(verifiedFireBolt.scaling.steps.map(x=>x.level),[1,5,11,17]);
+const verifiedFireball=ctx.exportSpellMetadata({name:'Fireball',level:3,damage:['fire'],savingThrow:['dexterity']});
+assert.deepEqual(JSON.parse(JSON.stringify(verifiedFireball.damage.dice)),{count:8,sides:6});
+assert.equal(verifiedFireball.scaling.baseSlotLevel,3);
+assert.equal(verifiedFireball.scaling.additionalDicePerLevel,1);
+assert.equal(ctx.exportSpellMetadata({name:'Unverified Spell',damage:['fire']}).damage.dice,null);
+console.log('PASS: allowlisted cantrip and spell-slot dice scaling; unknown spells remain explicitly unverified');
