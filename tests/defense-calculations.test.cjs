@@ -149,7 +149,7 @@ console.log('PASS: starting class, subclass and feat saving throw proficiencies'
 const tb=html.indexOf('function effectiveToolProficiencies()'),te=html.indexOf('\nfunction existingSkillProficiencies()',tb);
 const cb=html.indexOf('function toolProficiencyTaken('),ce=html.indexOf('\nfunction loreBonusSkills()',cb);
 assert.ok(tb>=0&&te>tb&&cb>=0&&ce>cb);
-const toolsContext=vm.createContext({uniq:a=>[...new Set(a)],baseToolProficiencies:()=>["Smith's Tools","Thieves' Tools"],subclassToolProficiencies:()=>["Disguise Kit"],studentOfWarTools:()=>["Carpenter's Tools"],skilledGrants:()=>[{value:"tool:Smith's Tools"},{value:"tool:Herbalism Kit"},{value:"skill:arcana"}]});
+const toolsContext=vm.createContext({hasFeat:()=>false,uniq:a=>[...new Set(a)],baseToolProficiencies:()=>["Smith's Tools","Thieves' Tools"],subclassToolProficiencies:()=>["Disguise Kit"],studentOfWarTools:()=>["Carpenter's Tools"],skilledGrants:()=>[{value:"tool:Smith's Tools"},{value:"tool:Herbalism Kit"},{value:"skill:arcana"}]});
 vm.runInContext(html.slice(tb,te)+'\n'+html.slice(cb,ce),toolsContext);
 assert.deepEqual(Array.from(toolsContext.effectiveToolProficiencies()),["Smith's Tools","Thieves' Tools","Disguise Kit","Carpenter's Tools","Herbalism Kit"]);
 for(const tool of toolsContext.effectiveToolProficiencies())assert.ok(toolsContext.toolProficiencyTaken(tool),'Duplicate guard missing '+tool);
@@ -319,7 +319,7 @@ console.log('PASS: actual class data HP, saves, initiative and proficiency acros
  assert.equal(derived().ac,13);
  build(['fighter']);
  for(const n of GEAR_OPTIONS.main.filter(Boolean)){
-  const rows=equip(n);
+  const rows=equip(n).filter(x=>x.name!=='Unarmed Strike');
   assert.ok(rows.length,n);
   for(const r of rows){
    assert.ok(Number.isFinite(r.hit),n);
@@ -327,7 +327,7 @@ console.log('PASS: actual class data HP, saves, initiative and proficiency acros
   }
  }
  assert.equal(equip('Longsword')[1].damage,'1d10+2 slashing');
- assert.equal(equip('Longsword','Shield').length,1);
+ assert.equal(equip('Longsword','Shield').filter(x=>x.name!=='Unarmed Strike').length,1);
  style('Dueling');
  assert.equal(equip('Longsword','Shield')[0].damage,'1d8+4 slashing');
  assert.equal(equip('Longsword')[1].damage,'1d10+2 slashing');
@@ -353,7 +353,7 @@ console.log('PASS: actual class data HP, saves, initiative and proficiency acros
  }
  state.purchases=[];
  reconcileOwnedGear();
- assert.equal(weaponRows(derived()).length,0);
+ assert.equal(weaponRows(derived()).filter(x=>x.name!=='Unarmed Strike').length,0);
  build(['rogue'],{speciesSkills:{Human:'perception',Elf:'survival'},expertise:['perception']});
  assert.ok(derived().skills.includes('perception'));
  assert.ok(expertiseAllocation().applied.includes('perception'));
@@ -745,6 +745,63 @@ console.log('PASS: actual class data HP, saves, initiative and proficiency acros
  assert.ok(renderReview().includes('<h2>Class feature choices</h2>'));
  assert.ok(renderReview().includes("Hunter's Prey · Horde Breaker"));
  console.log('PASS: responsive two-column review, complete-character warning suppression, unique language display, conditional sections and preserved choices');
+ // General feat benefits, one active selection per non-repeatable feat, and distinct repeatable choices.
+ build(Array(8).fill('fighter'),{species:'Human',humanFeat:'Tavern Brawler'});
+ let general=featSlots().filter(x=>x.cat.includes('G')),firstFeat=general[0].key,secondFeat=general[1].key;
+ state.feats[firstFeat]={name:'Athlete',a:'dex'};
+ assert.equal(derived().speeds.climb,derived().speed);
+ assert.equal(equip('').find(x=>x.name==='Unarmed Strike').damage,'1d4+2 bludgeoning');
+ state.feats[secondFeat]={name:'Athlete',a:'dex'};
+ assert.equal(selectedFeats().filter(x=>x.feat.name==='Athlete').length,1);
+ assert.ok(classChoiceWarnings().some(x=>x.includes('duplicate Athlete')));
+ assert.equal(lessonFeatAllowed(secondFeat,'Athlete'),false);
+ state.feats[secondFeat]={name:'Chef',a:'wis'};
+ assert.ok(effectiveToolProficiencies().includes("Cook's Utensils"));
+ assert.ok(featEffectRows().some(x=>x.label==='Chef treats'&&x.value.includes('3 treats')));
+ state.feats[firstFeat]={name:'Poisoner',a:'int'};
+ assert.ok(effectiveToolProficiencies().includes("Poisoner's Kit"));
+ assert.ok(featEffectRows().some(x=>x.label==='Brew Poison'&&x.value.includes('DC 12')));
+ state.feats[firstFeat]={name:'Telekinetic',a:'wis'};
+ assert.ok(autoGrants().some(g=>g.name==='Mage Hand'&&g.ability==='wis'));
+ assert.ok(featEffectRows().some(x=>x.label==='Telekinetic Shove'&&x.value.includes('DC 15')));
+ state.feats[secondFeat]={name:'Telepathic',a:'int'};
+ assert.ok(autoGrants().some(g=>g.name==='Detect Thoughts'&&g.kind==='prepared'&&g.ability==='int'));
+ assert.ok(renderSpells().includes('Detect Thoughts'));
+ assert.ok(renderReview().includes('Telekinetic Shove'));
+ state.feats[firstFeat]={name:'Weapon Master',a:'dex',masteryWeapon:'Longsword'};
+ state.masteryChoices.fighter=['Dagger','Shortsword','Longbow'];
+ let featMastery=masteryGroups().find(g=>g.featKey===firstFeat);
+ assert.equal(featMastery.picked[0],'Longsword');
+ assert.ok(!featMastery.eligible.includes('Dagger'));
+ assert.match(renderAbilities(),/feat-mastery:/);
+ state=loadState(JSON.parse(JSON.stringify(state)));
+ assert.equal(masteryGroups().find(g=>g.featKey===firstFeat).picked[0],'Longsword');
+ build(Array(4).fill('wizard'));
+ let wizardFeat=featSlots().find(x=>x.cat.includes('G')).key;
+ state.feats[wizardFeat]={name:'Weapon Master',a:'dex',masteryWeapon:'Longsword'};
+ assert.equal(masteryGroups().find(g=>g.featKey===wizardFeat).picked.length,0);
+ assert.ok(masteryGroups().find(g=>g.featKey===wizardFeat).eligible.includes('Dagger'));
+ build(Array(8).fill('wizard'));
+ general=featSlots().filter(x=>x.cat.includes('G'));firstFeat=general[0].key;secondFeat=general[1].key;
+ state.feats[firstFeat]={name:'Elemental Adept',a:'int',damageType:'Fire'};
+ state.feats[secondFeat]={name:'Elemental Adept',a:'int',damageType:'Fire'};
+ assert.equal(elementalAdeptRows().filter(x=>x.active).length,1);
+ assert.ok(classChoiceWarnings().some(x=>x.includes('distinct damage type')));
+ state.feats[secondFeat].damageType='Cold';
+ assert.equal(elementalAdeptRows().filter(x=>x.active).length,2);
+ assert.ok(renderReview().includes('Elemental Adept · Cold'));
+ build(['fighter']);style('Unarmed Fighting');
+ assert.equal(equip('').find(x=>x.name==='Unarmed Strike').damage,'1d8+2 bludgeoning');
+ assert.equal(equip('Longsword','Shield').find(x=>x.name==='Unarmed Strike').damage,'1d6+2 bludgeoning');
+ style('Blind Fighting');assert.ok(featEffectRows().some(x=>x.label==='Blindsight'&&x.value==='10 ft.'));
+ build(Array(19).fill('fighter'),{species:'Goliath',variant:'Stone Giant Ancestry'});
+ state.feats[featSlots().find(x=>x.cat.includes('EB')).key]={name:'Boon of Truesight',a:'wis'};
+ assert.ok(featEffectRows().some(x=>x.label==='Truesight'&&x.value==='60 ft.'));
+ assert.ok(renderReview().includes('Large Form'));
+ build(['fighter'],{background:'Criminal',humanFeat:'Alert'});
+ assert.equal(humanOriginAllowed('Alert'),false);
+ assert.ok(classChoiceWarnings().some(x=>x.includes('Human origin feat duplicates')));
+ console.log('PASS: duplicate feat prevention, feat mastery and damage choices, automatic feat spells, tool grants, unarmed options and species benefits');
  for(const c of D.classes)for(const sub of c.subclasses){
   build(Array(3).fill(c.id),{subclasses:{[c.id]:sub.id}});
   for(const fn of [renderCharacter,renderAbilities,renderReview])assert.ok(fn().length>500,c.id+' '+sub.id);

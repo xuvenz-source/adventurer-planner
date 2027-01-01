@@ -278,9 +278,18 @@ function featSlots(){
  }return [...r,...lessonFeatSlots(state.options.EI||[],timeline().filter(t=>t.id==='warlock'))];
 }
 function originFeatName(){let b=background(), key=Object.keys(b?.feats?.[0]||{})[0];if(!key)return '';let name=key.split('|')[0];return name.split(';').map(title).join(' ·');}
-function lessonFeatConflict(key,name,others,repeatable){return others.some(x=>x.key!==key&&x.name===name&&(key.startsWith('invocation:lesson:')&&x.key.startsWith('invocation:lesson:')||!repeatable&&(key.startsWith('invocation:lesson:')||x.key.startsWith('invocation:lesson:'))));}
+function lessonFeatConflict(key,name,others,repeatable){return others.some(x=>x.key!==key&&x.name===name&&(!repeatable||key.startsWith('invocation:lesson:')&&x.key.startsWith('invocation:lesson:')));}
 function lessonFeatAllowed(key,name){if(!name)return true;const feat=findFeat(name),slot=featSlots().find(x=>x.key===key);if(!feat||!slot?.cat.includes(feat.category))return false;const others=selectedFeats().map(x=>({key:x.slot.key,name:x.feat.name}));const origin=originFeatName();if(origin)others.push({key:'background',name:origin.split(' ·')[0]});if(state.species==='Human'&&state.humanFeat)others.push({key:'human',name:state.humanFeat});return !lessonFeatConflict(key,name,others,!!feat.repeatable);}
-function selectedFeats(max=20){const out=[];for(const slot of featSlots().filter(s=>s.i<=max)){let entry=state.feats[slot.key], feat=findFeat(entry?.name);if(feat&&slot.cat.includes(feat.category))out.push({slot,entry,feat});}return out;}
+function featSelectionAudit(max=20){
+ const out=[],duplicates=[],seen=new Set([originFeatName().split(' ·')[0],state.species==='Human'?state.humanFeat:''].filter(Boolean)),lessons=new Set();
+ for(const slot of featSlots().filter(s=>s.i<=max)){const entry=state.feats[slot.key],feat=findFeat(entry?.name);if(!feat||!slot.cat.includes(feat.category))continue;
+ const lesson=slot.key.startsWith('invocation:lesson:');
+ if(!feat.repeatable&&seen.has(feat.name)||lesson&&lessons.has(feat.name)){duplicates.push({slot,feat});continue;}
+ seen.add(feat.name);if(lesson)lessons.add(feat.name);out.push({slot,entry,feat});
+ }return {out,duplicates};
+}
+function selectedFeats(max=20){return featSelectionAudit(max).out;}
+function humanOriginAllowed(name){const feat=findFeat(name);return !!feat&&feat.category==='O'&&(feat.repeatable||name!==originFeatName().split(' ·')[0]&&!selectedFeats().some(x=>x.feat.name===name));}
 // Each acquisition of Magic Initiate has its own list, casting ability, and spell selections.
 function magicInitiateSources(){
  const out=[];const add=(id,origin,fixedList='')=>{
@@ -391,7 +400,7 @@ function baseToolData(){
 function baseToolProficiencies(){const {fixed,choices}=baseToolData(),out=[...fixed];for(const c of choices){const v=state.toolChoices?.[c.key];if(c.options.includes(v)&&!out.includes(v))out.push(v);}return out;}
 function renderBaseTools(){const {choices}=baseToolData(),known=effectiveToolProficiencies();return card('Tool proficiencies',tags(known)+(choices.length?'<div class="grid-2">'+choices.map(c=>field(c.label,'<select class="control" data-change="base-tool:'+esc(c.key)+'">'+selectOptions(c.options.filter(v=>v===state.toolChoices?.[c.key]||!known.includes(v)),state.toolChoices?.[c.key],'Choose tool')+'</select>')).join('')+'</div>':'')+(!known.length&&!choices.length?'<p class="small">No tool proficiencies acquired.</p>':''));}
 function effectiveToolProficiencies(){
- return uniq([...baseToolProficiencies(),...subclassToolProficiencies(),...studentOfWarTools(),...skilledGrants().filter(g=>g.value.startsWith('tool:')).map(g=>g.value.slice(5))]);
+ return uniq([...baseToolProficiencies(),...subclassToolProficiencies(),...studentOfWarTools(),...skilledGrants().filter(g=>g.value.startsWith('tool:')).map(g=>g.value.slice(5)),...(hasFeat('Chef')?["Cook's Utensils"]:[]),...(hasFeat('Poisoner')?["Poisoner's Kit"]:[])]);
 }
 function speciesSkillOptions(){
  return state.species==='Human'?Object.keys(SKILLS):state.species==='Elf'?['insight','perception','survival']:[];
@@ -427,6 +436,10 @@ function speciesBenefits(d,review=false){
   const dice=1+[5,11,17].filter(n=>getLevel()>=n).length;
   rows.push('Breath Weapon · '+dice+'d10 '+dragon+' · DEX save DC '+(8+d.prof+d.m.con)+' for half damage · '+d.prof+' uses per Long Rest');
  }
+ if(name==='Aasimar'){rows.push('Healing Hands · '+d.prof+'d4 healing / Long Rest');if(getLevel()>=3)rows.push('Celestial Revelation · '+d.prof+' bonus damage when applicable · once per Long Rest');}
+ if(name==='Dragonborn'&&getLevel()>=5)rows.push('Draconic Flight · fly speed equal to walking speed while feature is active · once per Long Rest');
+ if(name==='Goliath'){rows.push('Giant Ancestry · '+(v?esc(v)+' · ':'')+d.prof+' uses / Long Rest');if(getLevel()>=5)rows.push('Large Form · +10 ft. walking speed while transformed · once per Long Rest');}
+ if(name==='Orc')rows.push('Adrenaline Rush · '+d.prof+' uses / Short or Long Rest · '+d.prof+' Temporary HP each');
  const profile=speciesSpellProfile();
  if(profile){
   const spells=autoGrants().filter(g=>g.source===name||g.source==='High Elf Lineage').map(g=>g.name);
@@ -592,6 +605,7 @@ function derived(){const score=abilityTotals(), m=Object.fromEntries(A.map(a=>[a
  const initiative=m.dex+(hasFeat('Alert')?pb():0)+(counts.ranger>=3&&subOf('ranger',counts.ranger)?.id==='Gloom Stalker'?m.wis:0);
  const initiativeAdvantage=!!(counts.barbarian>=7||(counts.rogue>=3&&subOf('rogue',counts.rogue)?.id==='Assassin')||(counts.fighter>=3&&subOf('fighter',counts.fighter)?.id==='Champion'));
  const speeds={walk:speed};
+ if(typeof speed==='number'&&hasFeat('Athlete'))speeds.climb=speed;
  if(typeof speed==='number'&&counts.ranger>=6&&ARMOR_AC[armor]?.[1]!=='heavy'){
   speeds.climb=speed;
   speeds.swim=speed;
@@ -629,7 +643,10 @@ function autoGrants(){let grants=[];const spellMap=new Map(D.spells.map(s=>[s.na
  for(const [id,l] of Object.entries(levelCount())){let c=cl(id),s=subOf(id,l);extract(c.additionalSpells,l,c.name,state.subOptions[id]);if(id==='druid')for(const g of grants)if(g.source===c.name&&g.name==='Find Familiar'){g.source='Wild Companion';g.kind='feature casting (spell slot or Wild Shape)';}if(s)extract(s.additionalSpells,l,s.name,state.subOptions[id]);}
  const r=species();if(r){let choice=r.additionalSpells?.find(x=>x.name&&state.variant.toLowerCase().includes(x.name.toLowerCase()))?.name;extract(r.additionalSpells,getLevel(),r.name,choice);}
  if(isHighElf())grants.push({name:state.highElfCantrip||'Prestidigitation',source:'High Elf Lineage',kind:'known'});
- for(const {slot,feat} of selectedFeats())if(['Fey-Touched','Shadow-Touched'].includes(feat.name))extract(feat.additionalSpells,slot.i,feat.name);
+ for(const {slot,feat,entry} of selectedFeats())if(['Fey-Touched','Shadow-Touched','Telekinetic','Telepathic'].includes(feat.name)){
+  const before=grants.length;extract(feat.additionalSpells,slot.i,feat.name);
+  for(const g of grants.slice(before)){if(['int','wis','cha'].includes(entry.a))g.ability=entry.a;if(feat.name==='Telepathic'&&g.name==='Detect Thoughts')g.kind='prepared';}
+ }
  const warlockLevel=levelCount().warlock||0;
  if(warlockLevel)for(const name of uniq(state.options.EI||[])){
   const invocation=D.optional.find(x=>x.name===name&&x.types.includes('EI'));
@@ -806,9 +823,13 @@ function weaponRows(d){
    rows.push({hand:'Manifested',name:'Psychic Blade',mode,hit:m+d.prof,damage:'1d'+die+(damage?sign(damage):'')+' psychic',info});
   }
  }
- if(d.counts.monk){
-  const l=d.counts.monk,ability=arts&&d.m.dex>d.m.str?'dex':'str',m=d.m[ability],die=l>=17?12:l>=11?10:l>=5?8:6;
-  rows.push({hand:'Unarmed',name:'Unarmed Strike',mode:'Damage',hit:m+d.prof,damage:(arts?'1d'+die+(m?sign(m):''):String(Math.max(0,1+m)))+' bludgeoning',info:[ability.toUpperCase(),'Proficient',...(arts?['Martial Arts']:[])]});
+ if(Object.keys(d.counts).length){
+  const l=d.counts.monk||0,ability=arts&&d.m.dex>d.m.str?'dex':'str',m=d.m[ability],martialDie=arts?(l>=17?12:l>=11?10:l>=5?8:6):0,emptyHands=!main&&!offhand;
+  const styleDie=feats.has('Unarmed Fighting')?(emptyHands?8:6):0,tavernDie=hasFeat('Tavern Brawler')?4:0,die=Math.max(martialDie,styleDie,tavernDie),info=[ability.toUpperCase(),'Proficient'];
+  if(martialDie&&die===martialDie)info.push('Martial Arts');
+  if(styleDie&&die===styleDie)info.push('Unarmed Fighting');
+  if(tavernDie)info.push('Tavern Brawler · reroll damage dice of 1');
+  rows.push({hand:'Unarmed',name:'Unarmed Strike',mode:'Damage',hit:m+d.prof,damage:(die?'1d'+die+(m?sign(m):''):String(Math.max(0,1+m)))+' bludgeoning',info});
  }
  return rows;
 }
@@ -921,6 +942,24 @@ function renderPactWeapon(d=derived(),review=false){
  else if(review)html+='<p>Choose a conjured weapon.</p>';
  return card('Pact of the Blade weapon',html+'<p class="small">Conjured weapon preview only; no inventory item is created or equipped. Fighting styles, magic weapon bonuses, and situational effects are not included.</p>');
 }
+function elementalTypes(){return ['Acid','Cold','Fire','Lightning','Thunder'];}
+function elementalAdeptRows(){const used=new Set();return selectedFeats().filter(x=>x.feat.name==='Elemental Adept').map(x=>{const damage=x.entry.damageType,active=elementalTypes().includes(damage)&&!used.has(damage);if(active)used.add(damage);return {...x,damage,active};});}
+function featEffectRows(d=derived()){const out=[],add=(label,value)=>out.push({label,value});
+ if(hasFeat('Blind Fighting')||hasFeat('Skulker'))add('Blindsight','10 ft.');
+ if(hasFeat('Boon of Truesight'))add('Truesight','60 ft.');
+ if(hasFeat('Durable'))add('Durable','Advantage on Death Saving Throws');
+ if(hasFeat('Heavy Armor Master'))add('Heavy Armor Master', 'Reduce Bludgeoning, Piercing and Slashing damage from attacks by '+d.prof+' while wearing Heavy armor');
+ if(hasFeat('Chef')){add('Chef treats',d.prof+' treats · '+d.prof+' Temporary HP each');add('Chef meal','Up to '+(4+d.prof)+' creatures; extra 1d8 HP on a qualifying Short Rest');}
+ if(hasFeat('Poisoner')){add('Poisoner','Ignore Poison damage resistance · '+d.prof+' doses per batch');}
+ for(const {slot,entry,feat} of selectedFeats()){
+  if(feat.name==='Poisoner'&&['dex','int'].includes(entry.a))add('Brew Poison','CON save DC '+(8+d.prof+d.m[entry.a])+' · '+entry.a.toUpperCase()+' · 2d8 Poison on failed save');
+  if(feat.name==='Telekinetic'&&['int','wis','cha'].includes(entry.a))add('Telekinetic Shove','STR save DC '+(8+d.prof+d.m[entry.a])+' · '+entry.a.toUpperCase());
+  if(feat.name==='Telepathic'&&['int','wis','cha'].includes(entry.a))add('Telepathic','60 ft. telepathy · Detect Thoughts, one free cast / Long Rest');
+  if(feat.name==='Inspiring Leader'&&['wis','cha'].includes(entry.a))add('Inspiring Leader',Math.max(0,getLevel()+d.m[entry.a])+' Temporary HP per eligible creature (after rest)');
+ }
+ for(const row of elementalAdeptRows().filter(x=>x.active))add('Elemental Adept · '+row.damage,'Spells ignore resistance to '+row.damage+' damage; damage dice of 1 may count as 2');
+ return out;}
+function renderFeatEffects(d=derived()){const rows=featEffectRows(d);return rows.length?card('Feat benefits','<div class="stack">'+rows.map(x=>'<div><b>'+esc(x.label)+'</b><p class="small">'+esc(x.value)+'</p></div>').join('')+'</div>'):'';}
 function classFeatureGroups(){const c=levelCount();return [
  {key:'blessedStrikes',label:'Blessed Strikes',active:c.cleric>=7,options:['Divine Strike','Potent Spellcasting']},
  {key:'elementalFury',label:'Elemental Fury',active:c.druid>=7,options:['Primal Strike','Potent Spellcasting']},
@@ -944,10 +983,13 @@ function renderClassChoices(review=false){
 }
 function classChoiceWarnings(){
  const w=wildShapeWarnings(),seen=new Set(baseToolData().fixed);
+ for(const {slot,feat} of featSelectionAudit().duplicates)w.push('Level '+slot.i+': duplicate '+feat.name+' — choose a different feat.');
+ if(state.species==='Human'&&state.humanFeat&&state.humanFeat===originFeatName().split(' ·')[0]&&!findFeat(state.humanFeat)?.repeatable)w.push('Human origin feat duplicates the background feat. Choose a different origin feat.');
+ for(const r of elementalAdeptRows())if(!r.active)w.push('Level '+r.slot.i+': Elemental Adept needs a distinct damage type.');
  if(pactInvocationActive('Pact of the Blade')&&!pactWeaponOptions().includes(state.pactWeapon))w.push('Pact of the Blade: choose a conjured melee weapon.');
  if(hasFeat('Boon of Energy Resistance')&&activeEnergyResistances().length!==2)w.push('Boon of Energy Resistance: choose two distinct damage types.');
  for(const c of baseToolData().choices){const v=state.toolChoices?.[c.key];if(!c.options.includes(v))w.push(c.label+': choose a tool proficiency.');else if(seen.has(v))w.push(c.label+': '+v+' duplicates another tool proficiency.');else seen.add(v);}
- for(const g of masteryGroups()){if(g.picked.length!==g.limit)w.push(cl(g.id).name+' Weapon Mastery: '+g.picked.length+'/'+g.limit+' selected.');if(g.saved.length>g.picked.length)w.push(cl(g.id).name+' Weapon Mastery: review inactive or duplicate choices.');}
+ for(const g of masteryGroups()){if(g.picked.length!==g.limit)w.push(g.label+' Weapon Mastery: '+g.picked.length+'/'+g.limit+' selected.');if(g.saved.length>g.picked.length)w.push(g.label+' Weapon Mastery: review inactive or duplicate choices.');}
  if(cl(state.plan[0])){const n=uniq(state.languageChoices.filter(v=>STANDARD_LANGUAGES.includes(v))).length;if(n!==2)w.push('Choose two additional Standard languages on Character ('+n+'/2 selected).');}
  for(const g of classLanguageRows()){if(g.picks.length!==g.limit)w.push(g.label+': choose '+g.limit+' additional language(s).');if(g.saved.length>g.picks.length)w.push(g.label+': review duplicate or invalid language choices.');}
  if(primalKnowledgeOptions().length&&!primalKnowledgeSkills().length)w.push('Primal Knowledge: choose a Barbarian skill proficiency.');
@@ -1047,7 +1089,7 @@ let ironMindChoices=ironMindAlternativeRequired()?card('Gloom Stalker — Iron M
 let skills=card('Skills','<div class="row space" style="margin-bottom:12px"><span class="small">Starting class choices: <b class="accent">'+skillSelect+' / '+r.count+'</b> · Background skills automatic · Only eligible skills shown</span>'+pill('Proficiency '+sign(d.prof),'gold')+'</div>'+(otherworldlyGlamourBonus(d.m)?'<p class="small">Otherworldly Glamour: +'+otherworldlyGlamourBonus(d.m)+' to all Charisma checks (including checks without a skill).</p>':'')+(d.counts.rogue>=7?'<p class="small">Reliable Talent: minimum natural roll 10 on proficient skill and tool checks. Build review lists minimum skill totals.</p>':'')+expertiseDisplay(ex)+'<div class="skills-grid">'+Object.entries(SKILLS).filter(([s])=>r.from.includes(s)||d.skills.includes(s)||state.expertise.includes(s)).map(([s,a])=>{let automatic=bgSkills().includes(s),inClass=state.classSkills.includes(s)&&r.from.includes(s),extra=state.extraSkills.includes(s),prof=d.skills.includes(s),picked=state.expertise.includes(s),expert=ex.applied.includes(s),racial=speciesSkills().includes(s),primal=primalKnowledgeSkills().includes(s),multi=multiclassSkillGrants().includes(s),mercy=mercySkills().includes(s),can=r.from.includes(s)&&(inClass||(!automatic&&!racial&&!primal&&!multi&&!mercy&&skillSelect<r.count&&!prof));
 return '<div class="skill-row '+(prof?'is-proficient':'')+'"><input type="checkbox" class="check" data-change="skill:'+esc(s)+'" '+(inClass?'checked':'')+' '+(!can?'disabled':'')+' aria-label="Starting class proficiency: '+esc(s)+'"><div class="grow"><b>'+esc(title(s))+'</b><div class="small">'+a.toUpperCase()+(automatic?' · Background':racial?' · Species':primal?' · Primal Knowledge':mercy?' · Mercy':multi?' · Multiclass':inClass?' · Class':extra?' · Other':'')+'</div></div><button class="expertise '+(extra?'active':'')+'" data-action="extra-skill" data-id="'+esc(s)+'" '+(prof&&!extra?'disabled':'')+' title="Toggle additional proficiency">P</button><button class="expertise '+(expert?'active':picked?'invalid':'')+'" data-action="expertise" data-id="'+esc(s)+'" '+(!picked&&!canAssignExpertise(s,ex)?'disabled':'')+' aria-pressed="'+picked+'" title="Toggle Expertise ('+ex.remaining+' remaining)">E</button><strong class="score">'+sign(skillCheckModifier(s,d,expert))+'</strong></div>';}).join('')+'</div><p class="small" style="margin-top:12px">Use P only for additional proficiencies granted by the DM or an unautomated feature. Use E to assign or remove Expertise. Eligible skills require proficiency; the counter uses planned class levels and supported feat grants.</p>');
 let combat=card('Combat & saves','<div class="grid-3">'+input('Armor Class override','ac',state.ac,{type:'number',min:0,max:50,placeholder:String(d.ac)})+input('Max HP override','hp',state.hp,{type:'number',min:0,max:9999,placeholder:String(d.baseHP)})+'<div class="info-grid" style="grid-template-columns:1fr"><div><span class="subtle">Initiative</span><b>'+sign(d.initiative)+(d.initiativeAdvantage?' (Advantage)':'')+'</b></div></div></div><div class="divider"></div>'+renderSavingThrows(d)+'<p class="small" style="margin-top:12px">HP uses the maximum first Hit Die and fixed average gains, Constitution, Dwarven Toughness and Tough. AC automatically uses equipped armor and shield selections. An override takes precedence for magical bonuses, spells or special features.</p>');
-return '<div class="abilities-page handbook-build-page">'+head('Statistics','Abilities & skills','Allocate your ability scores, skill proficiencies, Expertise and combat overrides.')+scores+renderOrders(d)+renderClassChoices()+renderPactWeapon(d)+renderWildShape()+renderCompanion()+renderDefenses(d)+renderClassResources(d)+renderMulticlassSkills()+loreChoices+studentChoices+glamourChoices+ironMindChoices+skills+renderBaseTools()+combat+renderMastery()+'</div>';
+return '<div class="abilities-page handbook-build-page">'+head('Statistics','Abilities & skills','Allocate your ability scores, skill proficiencies, Expertise and combat overrides.')+scores+renderOrders(d)+renderClassChoices()+renderPactWeapon(d)+renderWildShape()+renderCompanion()+renderDefenses(d)+renderFeatEffects(d)+renderClassResources(d)+renderMulticlassSkills()+loreChoices+studentChoices+glamourChoices+ironMindChoices+skills+renderBaseTools()+combat+renderMastery()+'</div>';
 }
 function featAbilitySummary(f){
  if(!f||f.category==='O')return 'Origin feat · No ability score increase';
@@ -1100,7 +1142,7 @@ function featAbilityChoiceWarning(feat,entry,level){
  return issues.join(' ');
 }
 function renderFeats(){let fs=featSlots(),sf=selectedFeats(),orig=originFeatName(),origins=D.feats.filter(f=>f.category==='O');
-let top=card('Origin feats','<div class="row space"><div><div class="label">Background origin feat</div>'+(orig?referenceLink('feat',orig,'',orig,'','pill gold'):'<span class="muted">Choose a background first.</span>')+'</div>'+(background()?sourceLink('background',background().name,background().page):'')+'</div>'+(state.species==='Human'?'<div class="divider"></div>'+choiceBrowser('humanFeat','humanFeat',featBrowserItems(origins),state.humanFeat,'Human — additional origin feat'):''));
+let top=card('Origin feats','<div class="row space"><div><div class="label">Background origin feat</div>'+(orig?referenceLink('feat',orig,'',orig,'','pill gold'):'<span class="muted">Choose a background first.</span>')+'</div>'+(background()?sourceLink('background',background().name,background().page):'')+'</div>'+(state.species==='Human'?'<div class="divider"></div>'+choiceBrowser('humanFeat','humanFeat',featBrowserItems(origins.filter(f=>f.name===state.humanFeat||humanOriginAllowed(f.name))),state.humanFeat,'Human — additional origin feat'):''));
 const skilled=skilledSources();if(skilled.length)top+=card('Feat proficiency choices',skilled.map(source=>'<div class="choice-card"><h3>'+esc(source.feat+' — '+source.label)+'</h3>'+Array.from({length:3},(_,i)=>select('Proficiency '+(i+1),skilledOptions(source.feat).filter(o=>!skilledGrants().some(g=>g.value===o.value&&g.id!==source.id)&&!(state.skilledChoices[source.id]||[]).some((v,j)=>j!==i&&v===o.value)),state.skilledChoices[source.id]?.[i]||'','skilled:'+source.id+'|'+i,source.feat==='Skilled'?'Choose skill or tool':'Choose tool')).join('')+'</div>').join(''));
 const mi=magicInitiateSources();if(mi.length)top+=card('Magic Initiate spell choices','<div class="grid-2">'+mi.map(m=>'<div class="choice-card"><b>'+esc(m.name)+'</b><div class="small">2 cantrips · 1 first-level spell</div><div style="margin-top:10px">'+btn('Configure spells','spell-source','data-id="'+esc(m.id)+'"','tiny')+'</div></div>').join('')+'</div>',sourceLink('feat','Magic Initiate',201));
 let slots=card('Level-up feats & ability increases',fs.length?fs.map(s=>{let e=state.feats[s.key]||{},f=findFeat(e.name),available=D.feats.filter(x=>s.cat.includes(x.category)).map(x=>({value:x.name,label:x.name+(x.category==='EB'?' (Epic Boon)':'')}));
@@ -1108,6 +1150,7 @@ let ab=f?.ability?.[0],extra='';
 if(f?.name==='Ability Score Improvement')extra='<div class="grid-2">'+select('Increase +1',A.map(a=>({value:a,label:a.toUpperCase()})),e.a||'','feat-a:'+s.key,'Ability')+select('Increase +1',A.map(a=>({value:a,label:a.toUpperCase()})),e.b||'','feat-b:'+s.key,'Ability')+'</div>';
 else if(ab?.choose)extra=select('Ability increase',ab.choose.from.map(a=>({value:a,label:a.toUpperCase()})),e.a||'','feat-a:'+s.key,'Choose');
 else if(ab)extra='<span class="small">'+Object.entries(ab).filter(([a])=>A.includes(a)).map(([a,v])=>a.toUpperCase()+' +'+v).join(', ')+'</span>';
+if(f?.name==='Elemental Adept'){const used=elementalAdeptRows().filter(x=>x.slot.key!==s.key&&x.active).map(x=>x.damage);extra+=select('Damage type',elementalTypes().filter(n=>n===e.damageType||!used.includes(n)),e.damageType||'','feat-element:'+s.key,'Choose damage type');}
 if(f?.name==='Skill Expert'){
  const prior=conditionalFeatSkills(s.i-1),eligible=Object.keys(SKILLS).filter(x=>!prior.proficient.includes(x));
  const expertise=uniq([...prior.proficient,...(eligible.includes(e.skill)?[e.skill]:[])]).filter(x=>!prior.expert.includes(x));
@@ -1159,7 +1202,7 @@ let combined=card('Spellcasting resources','<div class="grid-2">'+(srcCards||'<d
 const controls='<div class="controls">'+select('Spell list',available,spellView.source,'spell-source')+field('Search','<input id="spell-search" value="'+esc(spellView.search)+'" placeholder="Name, class, school, damage, effect..." autocomplete="off">','search')+select('Spell level',[{value:'all',label:'All levels'},{value:'0',label:'Cantrips'},...Array.from({length:9},(_,i)=>({value:String(i+1),label:'Level '+(i+1)}))],spellView.level,'spell-level')+select('School',[{value:'all',label:'All schools'},...Object.entries(SCHOOL).map(([value,label])=>({value,label}))],spellView.school,'spell-school')+'</div><div class="spell-toolbar"><label class="row"><input type="checkbox" class="check" data-change="spell-selected" '+(spellView.selected?'checked':'')+'> Selected only</label><label class="row"><input type="checkbox" class="check" data-change="spell-ritual" '+(spellView.ritual?'checked':'')+'> Ritual</label><label class="row"><input type="checkbox" class="check" data-change="spell-concentration" '+(spellView.concentration?'checked':'')+'> Concentration</label>'+btn('Reset filters','clear-spell-filter','','tiny')+'</div>';
 let description=source?.id==='wizard'?'<div class="info">Record your Wizard spellbook here, including transcribed spells. Use Wizard · Prepared Spells to choose your prepared spells separately.</div>':source?.caster==='wizard-prepared'?'<div class="info">Choose prepared spells from your recorded spellbook. Spell Mastery and Signature Spells are tracked separately.</div>':source?.caster==='touched'?'<div class="info" style="margin-bottom:12px">Choose one level 1 spell from '+esc(source.schools.map(x=>SCHOOL[x]).join(' or '))+'. Your feat also grants '+(source.name==='Fey-Touched'?'Misty Step':'Invisibility')+'.</div>':source?.caster==='ritual-caster'?'<div class="info" style="margin-bottom:12px">Ritual Caster: choose '+source.prepared+' level 1 Ritual spells (equal to your proficiency bonus). These spells are always prepared. Add one when your proficiency bonus increases. Spellcasting ability: '+esc(({int:'Intelligence',wis:'Wisdom',cha:'Charisma'})[source.ability])+'.</div>':source?.caster==='magic-initiate'?'<div class="info" style="margin-bottom:12px">'+(source.list?'Choose two '+esc(source.list)+' cantrips and one level 1 '+esc(source.list)+' spell. The level 1 spell is always prepared, with one free casting per Long Rest; you can also cast it using any available spell slots. These selections are separate from class spell allowances.':'Choose your Magic Initiate spell list in the card above to see eligible spells.')+'</div>':source?'<p class="small" style="margin-bottom:12px">This list uses the selected class and subclass’s spell access at its current class level. Additional grants appear separately below. Hover spell names for previews; click to open the full reference.</p>':spellView.source==='arcanum'?'<p class="small" style="margin-bottom:12px">Choose one Warlock spell per available Mystic Arcanum level. These do not count toward normal prepared spells.</p>':'<p class="small" style="margin-bottom:12px">All 391 handbook spells. Use this list to record extra spells from feats, species, homebrew or other manually reviewed sources.</p>';
 let library=card('Spell library',description+controls+'<div id="spell-results"></div>',pill('391 PHB spells','gold'));
-let granted=card('Automatic spell references',grants.length?'<div class="listing">'+grants.map(g=>{let s=findSpell(g.name);return '<div class="listing-item"><div class="level-marker">'+(s.level||'C')+'</div><div class="grow"><h3>'+referenceLink('spell',g.name,s.page,g.name, g.name,'spell-name')+'</h3><div class="detail">'+esc(g.source)+' · '+title(g.kind)+'</div></div>'+sourceLink('spell',s.name,s.page)+'</div>';}).join('')+'</div>':'<div class="empty">Fixed spells granted by class, subclass or species choices will appear here.</div>')+ '<p class="small" style="margin-top:8px">Other selectable grants or special conditions can be recorded using the Other / bonus spells list. Magic Initiate has its own dedicated list above.</p>';
+let granted=card('Automatic spell references',grants.length?'<div class="listing">'+grants.map(g=>{let s=findSpell(g.name);return '<div class="listing-item"><div class="level-marker">'+(s.level||'C')+'</div><div class="grow"><h3>'+referenceLink('spell',g.name,s.page,g.name, g.name,'spell-name')+'</h3><div class="detail">'+esc(g.source)+' · '+title(g.kind)+(g.ability?' · '+g.ability.toUpperCase():'')+'</div></div>'+sourceLink('spell',s.name,s.page)+'</div>';}).join('')+'</div>':'<div class="empty">Fixed spells granted by class, subclass or species choices will appear here.</div>')+ '<p class="small" style="margin-top:8px">Other selectable grants or special conditions can be recorded using the Other / bonus spells list. Magic Initiate has its own dedicated list above.</p>';
 return head('Magic','Spellbook','Plan your character’s spells by source, spell level, school and prepared allowance.')+combined+library+granted;
 }
 function renderCompendium(){return head('Reference','2024 compendium','Search the handbook reference data. Hover over links for a preview, or open the original entry.')+card('Reference previews','<div class="row space"><div class="grow"><p class="small">Built-in previews contain structured rules information. Import your own 5e.tools XPHB JSON files to include their full entry text locally.</p><div class="small" style="margin-top:5px">'+Object.keys(referenceDescriptions).length+' imported descriptions</div></div><div class="row">'+btn('Import reference JSON','import-reference','','tiny')+btn('Clear imported text','clear-reference','','tiny')+'</div></div>')+card('Reference library','<div class="controls">'+select('Category',[{value:'classes',label:'Classes & subclasses'},{value:'species',label:'Species'},{value:'backgrounds',label:'Backgrounds'},{value:'feats',label:'Feats'},{value:'spells',label:'Spells'},{value:'optional',label:'Class options'}],compView.type,'comp-type')+field('Search','<input id="comp-search" value="'+esc(compView.query)+'" placeholder="Search the reference library..." autocomplete="off">','search')+'</div><div id="comp-results"></div>');}
@@ -1306,9 +1349,13 @@ function renderWeight(){
 let shopCategory='Weapons';
 function masteryLimit(id,n){if(!n)return 0;if(id==='fighter')return n>=16?6:n>=10?5:n>=4?4:3;if(id==='barbarian')return n>=10?4:n>=4?3:2;return 2;}
 function masteryEligible(id,w,martial){if(id==='barbarian')return w.melee;if(id==='rogue'){return w.category==='simple'||martial||w.props.includes('F')||w.props.includes('L');}return true;}
-function masteryGroups(){const c=levelCount(),martial=c.rogue&&equipmentTraining({counts:c,orders:{cleric:c.cleric&&state.clericOrder,druid:c.druid&&state.druidOrder}}).martial;return ['fighter','barbarian','paladin','ranger','rogue'].filter(id=>c[id]).map(id=>{const limit=masteryLimit(id,c[id]),eligible=Object.keys(MASTERY_WEAPONS).filter(n=>!['Staff','Wooden Staff'].includes(n)&&masteryEligible(id,MASTERY_WEAPONS[n],martial)),saved=state.masteryChoices[id]||[],picked=uniq(saved.map(n=>['Staff','Wooden Staff'].includes(n)?'Quarterstaff':n).filter(n=>eligible.includes(n))).slice(0,limit);return {id,limit,eligible,picked,saved};});}
+function masteryGroups(){const c=levelCount(),martial=c.rogue&&equipmentTraining({counts:c,orders:{cleric:c.cleric&&state.clericOrder,druid:c.druid&&state.druidOrder}}).martial;const groups= ['fighter','barbarian','paladin','ranger','rogue'].filter(id=>c[id]).map(id=>{const limit=masteryLimit(id,c[id]),eligible=Object.keys(MASTERY_WEAPONS).filter(n=>!['Staff','Wooden Staff'].includes(n)&&masteryEligible(id,MASTERY_WEAPONS[n],martial)),saved=state.masteryChoices[id]||[],picked=uniq(saved.map(n=>['Staff','Wooden Staff'].includes(n)?'Quarterstaff':n).filter(n=>eligible.includes(n))).slice(0,limit);return {id,label:cl(id).name,limit,eligible,picked,saved};});
+ const allMartial=equipmentTraining({counts:c,orders:{cleric:c.cleric&&state.clericOrder,druid:c.druid&&state.druidOrder}}).martial;
+ const classPicks=new Set(groups.flatMap(g=>g.picked)),eligible=Object.keys(MASTERY_WEAPONS).filter(n=>!['Staff','Wooden Staff'].includes(n)&&!classPicks.has(n)).filter(n=>{const w=MASTERY_WEAPONS[n];return w.category==='simple'||allMartial||c.rogue&&(w.props.includes('F')||w.props.includes('L'))||c.monk&&w.props.includes('L');});
+ for(const {slot,entry,feat} of selectedFeats().filter(x=>x.feat.name==='Weapon Master')){const saved=entry.masteryWeapon?[entry.masteryWeapon]:[];groups.push({id:'feat:'+slot.key,label:'Weapon Master feat',featKey:slot.key,limit:1,eligible,saved,picked:saved.filter(n=>eligible.includes(n))});}
+ return groups;}
 function masteryLink(n){return referenceLink('mastery',n,214,n);}
-function renderMastery(review=false){const groups=masteryGroups().filter(g=>!review||g.picked.length);if(!groups.length)return '';return card('Weapon Mastery',groups.map(g=>'<div class="choice-card" style="margin-bottom:10px"><div class="row space"><b>'+esc(cl(g.id).name)+'</b>'+pill(g.picked.length+' / '+g.limit+' selected · '+(g.limit-g.picked.length)+' remaining')+'</div>'+(review?'':Array.from({length:g.limit},(_,i)=>select('Weapon '+(i+1),g.eligible.filter(n=>!g.picked.includes(n)||g.picked[i]===n).map(n=>({value:n,label:n+' — '+MASTERY_WEAPONS[n].mastery})),g.picked[i]||'','mastery:'+g.id+':'+i,'Choose weapon')).join(''))+'<div class="tag-list">'+g.picked.map(n=>referenceLink('item',n,'',n)+' — '+masteryLink(MASTERY_WEAPONS[n].mastery)).join(' · ')+'</div>'+(g.saved.length>g.picked.length?'<p class="warn">Some saved choices are inactive at the current class level or proficiency.</p>':'')+'</div>').join('')+(review?'':'<p class="small">Choose weapon types, not individual owned items. Each class has its own allowance. Hover a mastery below for its effect.</p><div class="tag-list">'+Object.keys(MASTERY_TEXT).map(masteryLink).join(' · ')+'</div><p class="small">Fighter Tactical Master substitutions and feat-granted mastery are not automated.</p>'));}
+function renderMastery(review=false){const groups=masteryGroups().filter(g=>!review||g.picked.length);if(!groups.length)return '';return card('Weapon Mastery',groups.map(g=>'<div class="choice-card" style="margin-bottom:10px"><div class="row space"><b>'+esc(g.label)+'</b>'+pill(g.picked.length+' / '+g.limit+' selected · '+(g.limit-g.picked.length)+' remaining')+'</div>'+(review?'':Array.from({length:g.limit},(_,i)=>select('Weapon '+(i+1),g.eligible.filter(n=>!g.picked.includes(n)||g.picked[i]===n).map(n=>({value:n,label:n+' — '+MASTERY_WEAPONS[n].mastery})),g.picked[i]||'',g.featKey?'feat-mastery:'+g.featKey:'mastery:'+g.id+':'+i,'Choose weapon')).join(''))+'<div class="tag-list">'+g.picked.map(n=>referenceLink('item',n,'',n)+' — '+masteryLink(MASTERY_WEAPONS[n].mastery)).join(' · ')+'</div>'+(g.saved.length>g.picked.length?'<p class="warn">Some saved choices are inactive at the current class level or proficiency.</p>':'')+'</div>').join('')+(review?'':'<p class="small">Choose weapon types, not individual owned items. Each class has its own allowance. Hover a mastery below for its effect.</p><div class="tag-list">'+Object.keys(MASTERY_TEXT).map(masteryLink).join(' · ')+'</div><p class="small">Fighter Tactical Master substitutions remain situational.</p>'));}
 
 function renderShopGroups(items){
  const groups=new Map();
@@ -1417,7 +1464,7 @@ const weight=carryingWeight(),weightCard=weight.total>0?card('Carrying weight',w
 return '<div class="review-page">'+head('Summary','Build review','Review and export your planned build. Print this page for a readable build record.','<div class="row">'+btn('Print build','print','','primary')+'</div>')+details+
  reviewColumns(
   [validation,progress,renderOrders(d,true),renderClassChoices(true),fr,renderMastery(true),invocationRows,renderWildShape(true),notes],
-  [card('Saving throws',renderSavingThrows(d)),speciesBenefits(d,true),renderDefenses(d),renderClassResources(d),renderPactWeapon(d,true),renderCompanion(),renderAttacks(d,true),weightCard,spells,spellLevels]
+  [card('Saving throws',renderSavingThrows(d)),speciesBenefits(d,true),renderDefenses(d),renderFeatEffects(d),renderClassResources(d),renderPactWeapon(d,true),renderCompanion(),renderAttacks(d,true),weightCard,spells,spellLevels]
  )+'</div>';
 }
 function spellSaveDCs(d){
@@ -1430,6 +1477,7 @@ function spellSaveDCs(d){
   if(!groups.has(ability))groups.set(ability,{ability,dc:8+d.prof+d.m[ability],names:[]});
   groups.get(ability).names.push(source.name);
  }
+ for(const grant of autoGrants().filter(g=>['int','wis','cha'].includes(g.ability)&&findSpell(g.name)?.savingThrow?.length)){const ability=grant.ability;if(!groups.has(ability))groups.set(ability,{ability,dc:8+d.prof+d.m[ability],names:[]});if(!groups.get(ability).names.includes(grant.source))groups.get(ability).names.push(grant.source);}
  const profile=speciesSpellProfile();
  if(profile&&['int','wis','cha'].includes(profile.ability)&&autoGrants().some(g=>(g.source===state.species||isHighElf()&&g.source==='High Elf Lineage')&&findSpell(g.name)?.savingThrow?.length)){
  const ability=profile.ability;if(!groups.has(ability))groups.set(ability,{ability,dc:8+d.prof+d.m[ability],names:[]});groups.get(ability).names.push(profile.name);}
@@ -2442,7 +2490,7 @@ document.addEventListener('input',e=>{if(!e.target.matches('.choice-search'))ret
 document.addEventListener('click',e=>{const b=e.target.closest('[data-action]');if(!b)return;if(b.tagName==='BUTTON')e.preventDefault();const {action,id,name,group,tab}=b.dataset;
 if(action==='magical-defense'){if(id==='mage-armor'&&hasMageArmor()&&!state.gearSlots.armor)state.mageArmor=!state.mageArmor;if(id==='barkskin'&&hasBarkskin())state.barkskin=!state.barkskin;updateUI();return;}
 if(action==='toggle-chooser'){const panel=document.getElementById(b.dataset.target);if(panel){panel.hidden=!panel.hidden;if(!panel.hidden)panel.querySelector('input')?.focus();}return;}
-if(action==='pick-choice'){const kind=b.dataset.kind,key=b.dataset.key,name=b.dataset.name;if(kind==='background')state.background=name;else if(kind==='humanFeat')state.humanFeat=name;else if(kind==='feat'){if(!lessonFeatAllowed(key,name)){notify('Choose a different eligible feat.');return;}state.feats[key]=state.feats[key]?.name===name?state.feats[key]:{name,a:'',b:'',skill:''};}updateUI();return;}
+if(action==='pick-choice'){const kind=b.dataset.kind,key=b.dataset.key,name=b.dataset.name;if(kind==='background')state.background=name;else if(kind==='humanFeat'){if(!humanOriginAllowed(name)){notify('Choose a different origin feat.');return;}state.humanFeat=name;}else if(kind==='feat'){if(!lessonFeatAllowed(key,name)){notify('Choose a different eligible feat.');return;}state.feats[key]=state.feats[key]?.name===name?state.feats[key]:{name,a:'',b:'',skill:''};}updateUI();return;}
 if(action==='shop-tab'){shopCategory=b.dataset.shop;updateUI();return;}
 if(action==='buy-item'){
  const item=b.dataset.item,qty=Number(b.closest('.shop-card')?.querySelector('.shop-qty')?.value);
@@ -2553,6 +2601,7 @@ else if(key==='skill'){const r=classSkillRule();if(el.checked&&(!r.from.includes
 else if(key==='feat'){if(v&&!lessonFeatAllowed(arg,v)){notify('Choose a different eligible feat.');render();return;}if(v)state.feats[arg]={name:v,a:'',b:''};else delete state.feats[arg];}
 else if(key==='skilled'){const split=arg.lastIndexOf('|'),id=arg.slice(0,split),i=Number(arg.slice(split+1));if(skilledSources().some(x=>x.id===id&&(v===''||skilledOptions(x.feat).some(o=>o.value===v)))&&Number.isInteger(i)&&i>=0&&i<3){const picks=Array.isArray(state.skilledChoices[id])?state.skilledChoices[id].slice(0,3):['','',''];picks[i]=v;state.skilledChoices[id]=picks;}}
 else if(key==='feat-skill'){const e=state.feats[arg];if(e&&(v===''||CONDITIONAL_FEAT_SKILLS[e.name]?.includes(v)||e.name==='Skill Expert'&&Object.hasOwn(SKILLS,v)))e.skill=v;}
+else if(key==='feat-element'){const e=state.feats[arg];if(e?.name==='Elemental Adept'&&(!v||elementalTypes().includes(v)&&!elementalAdeptRows().some(x=>x.slot.key!==arg&&x.active&&x.damage===v)))e.damageType=v;}
 else if(key==='feat-expert'){const e=state.feats[arg];if(e?.name==='Skill Expert'&&(v===''||Object.hasOwn(SKILLS,v)))e.expertSkill=v;}
 else if(key==='feat-a'||key==='feat-b'){if(state.feats[arg])state.feats[arg][key==='feat-a'?'a':'b']=v;}
 else if(key==='mi-list'||key==='mi-ability'){const mi=magicInitiateSources().find(x=>x.id===arg);if(!mi)return;
@@ -2565,6 +2614,7 @@ else if(key==='spell-selected'){spellView.selected=el.checked;renderSpellResults
 else if(key==='spell-ritual'){spellView.ritual=el.checked;renderSpellResults();return;}
 else if(key==='spell-concentration'){spellView.concentration=el.checked;renderSpellResults();return;}
 else if(key==='comp-type'){compView.type=v;renderCompResults();return;}
+else if(key==='feat-mastery'){const g=masteryGroups().find(x=>x.featKey===arg);if(g&&(!v||g.eligible.includes(v)))state.feats[arg].masteryWeapon=v;}
 else if(key==='mastery'){const [id,index]=arg.split(':');const g=masteryGroups().find(x=>x.id===id);if(!g)return;const i=Number(index);if(!Number.isInteger(i)||i<0||i>=g.limit)return;const picks=g.picked.slice();if(v&&(!g.eligible.includes(v)||picks.includes(v)&&picks[i]!==v))return;if(v)picks[i]=v;else picks.splice(i,1);state.masteryChoices[id]=picks.filter(Boolean);}
 else if(key==='species-spell-ability'){const p=speciesSpellProfile();if(p&&(!v||p.choices.includes(v))){state.speciesSpellAbilities[p.key]=v;if(isHighElf())state.highElfAbility=v;}}
 else if(key==='high-elf-ability'){if(isHighElf()&&['int','wis','cha'].includes(v))state.highElfAbility=v;}
