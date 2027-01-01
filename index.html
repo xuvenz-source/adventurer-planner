@@ -3079,7 +3079,7 @@ function exportSpellModifierProfile(effectRules){
  for(let i=0;i<effectRules.length;i++){
   const rule=effectRules[i];
   if(!kinds.has(rule.kind))continue;
-  modifiers.push({ruleIndex:i,kind:rule.kind,amount:rule.amount??null,dice:rule.dice??null,feet:rule.feet??null,multiplier:rule.multiplier??null,rolls:Array.isArray(rule.rolls)?[...rule.rolls]:[],ability:rule.ability??null,trigger:rule.trigger??null,frequency:rule.frequency??null,restriction:rule.restriction??null,source:'verified-effect-rule'});
+  modifiers.push({ruleIndex:i,kind:rule.kind,amount:rule.amount??null,dice:rule.dice??null,feet:rule.feet??null,multiplier:rule.multiplier??null,rolls:Array.isArray(rule.rolls)?[...rule.rolls]:[],ability:rule.ability??null,trigger:rule.trigger??null,frequency:rule.frequency??null,restriction:rule.restriction??null,activation:{requiresActiveSpell:true,trigger:rule.trigger??null,restriction:rule.restriction??null,automatic:false},source:'verified-effect-rule'});
  }
  return modifiers;
 }
