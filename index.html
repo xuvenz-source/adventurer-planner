@@ -2199,9 +2199,11 @@ function exportEquipmentEntries(){
  const equipped=Object.entries(state.gearSlots||{}).filter(([,name])=>!!name).map(([slot,name])=>({...exportItemDescriptor(name,1,'equipped'),slot}));
  return {starting:starting.map(name=>exportItemDescriptor(name,1,'starting')),purchased,equipped};
 }
-function exportRulesDescription(type,name){
- const key=type+':'+String(name).toLowerCase();
- const entry=BUNDLED_REFERENCE_ENTRIES[key];
+function exportRulesDescription(type,name,context=null){
+ const generic=type+':'+String(name).toLowerCase();
+ const exact=context?type+':'+[context.owner,context.level,name].join(':').toLowerCase():null;
+ const key=exact&&BUNDLED_REFERENCE_ENTRIES[exact]?exact:generic;
+ const entry=context?.ambiguous&&key===generic?null:BUNDLED_REFERENCE_ENTRIES[key];
  if(!entry)return {text:null,available:false,referenceKey:key};
  const text=flattenEntry(entry).trim();
  return {text:text||null,available:!!text,referenceKey:key};
@@ -2220,9 +2222,17 @@ const VERIFIED_EXPORT_FEATURE_MECHANICS={
  "monk's focus":{actionEconomy:'varies-by-feature',mechanicalClassification:'resource-pool',recharge:'short-or-long-rest',uses:null},
  'bardic inspiration':{actionEconomy:'bonus-action',mechanicalClassification:'resource',recharge:'long-rest',uses:null},
  'channel divinity':{actionEconomy:'varies-by-option',mechanicalClassification:'resource-pool',recharge:'short-or-long-rest',uses:null},
- 'wild shape':{actionEconomy:'bonus-action',mechanicalClassification:'resource-pool',recharge:'long-rest-and-short-rest-recovery',uses:null}
+ 'wild shape':{actionEconomy:'bonus-action',mechanicalClassification:'resource-pool',recharge:'long-rest-and-short-rest-recovery',uses:null},
+ 'lay on hands':{actionEconomy:'bonus-action',mechanicalClassification:'resource-pool',recharge:'long-rest',uses:null},
+ 'indomitable':{actionEconomy:'no-action',mechanicalClassification:'resource',recharge:'long-rest',uses:null},
+ 'font of magic':{actionEconomy:'varies-by-option',mechanicalClassification:'resource-pool',recharge:'long-rest',uses:null},
+ 'psionic power':{actionEconomy:'varies-by-option',mechanicalClassification:'resource-pool',recharge:'long-rest-and-short-rest-recovery',uses:null}
 };
-function exportFeatureMechanics(name,classLevels={},classId=null,abilityModifiers={}){
+function exportRestRecovery(shortRestMode,longRestMode='all'){
+ const rule=mode=>({mode,amount:mode==='one'?1:mode==='none'?0:null});
+ return {shortRest:rule(shortRestMode),longRest:rule(longRestMode)};
+}
+function exportFeatureMechanics(name,classLevels={},classId=null,abilityModifiers={},subclass=null){
  const key=String(name).toLowerCase(),match=VERIFIED_EXPORT_FEATURE_MECHANICS[key];
  if(!match)return {actionEconomy:null,uses:null,recharge:null,mechanicalClassification:'unclassified',interpretationStatus:'requires-rules-review'};
  const mechanics={...match,interpretationStatus:'verified-basic-timing'};
@@ -2234,6 +2244,7 @@ function exportFeatureMechanics(name,classLevels={},classId=null,abilityModifier
  const druid=Number(classLevels.druid)||0;
  if(key==='channel divinity'&&classId==='cleric'&&cleric>=2){
   mechanics.uses={maximum:cleric>=18?4:cleric>=6?3:2,remaining:null,tracking:'pool',basis:'cleric-level'};
+  mechanics.recharge='long-rest-and-short-rest-recovery';
   mechanics.interpretationStatus='verified-resource-capacity';
  }
  if(key==='wild shape'&&classId==='druid'&&druid>=2){
@@ -2261,14 +2272,43 @@ function exportFeatureMechanics(name,classLevels={},classId=null,abilityModifier
   mechanics.uses={maximum:fighter>=10?4:fighter>=4?3:2,remaining:null,tracking:'per-long-rest',basis:'fighter-level'};
   mechanics.interpretationStatus='verified-resource-capacity';
  }
+ const paladin=Number(classLevels.paladin)||0,sorcerer=Number(classLevels.sorcerer)||0;
+ if(key==='channel divinity'&&classId==='paladin'&&paladin>=3){
+  mechanics.uses={maximum:paladin>=11?3:2,remaining:null,tracking:'pool',basis:'paladin-level'};
+  mechanics.recharge='long-rest-and-short-rest-recovery';
+ }
+ if(key==='lay on hands'&&classId==='paladin'&&paladin>=1)
+  mechanics.uses={maximum:5*paladin,remaining:null,tracking:'pool',basis:'paladin-level',unit:'hit-points'};
+ if(key==='indomitable'&&classId==='fighter'&&fighter>=9)
+  mechanics.uses={maximum:fighter>=17?3:fighter>=13?2:1,remaining:null,tracking:'per-rest',basis:'fighter-level'};
+ if(key==='font of magic'&&classId==='sorcerer'&&sorcerer>=2)
+  mechanics.uses={maximum:sorcerer,remaining:null,tracking:'pool',basis:'sorcerer-level',unit:'sorcery-points'};
+ if(key==='psionic power'&&((classId==='fighter'&&subclass==='Psi Warrior')||(classId==='rogue'&&subclass==='Soulknife'))){
+  const l=Number(classLevels[classId])||0;
+  if(l>=3)mechanics.uses={maximum:l>=17?12:l>=13?10:l>=9?8:l>=5?6:4,remaining:null,tracking:'pool',basis:classId+'-level',unit:'dice',dieSides:l>=17?12:l>=11?10:l>=5?8:6};
+ }
+ if(mechanics.uses){
+  mechanics.interpretationStatus='verified-resource-capacity';
+  mechanics.recovery=exportRestRecovery(mechanics.recharge==='short-or-long-rest'?'all':mechanics.recharge==='long-rest-and-short-rest-recovery'?'one':'none');
+  if(key==='font of magic'&&sorcerer>=5)mechanics.recovery.additional=[{trigger:'short-rest',mode:'fixed',amount:Math.floor(sorcerer/2),limitPerLongRest:1,source:'Sorcerous Restoration'}];
+ }
  return mechanics;
 }
 function exportFeatureEntries(classLevels={},abilityModifiers={}){
- return timeline().flatMap(t=>t.features.map(name=>({
-  name,characterLevel:t.i,classId:t.id,classLevel:t.l,subclass:t.sub?.name||null,
-  rules:exportRulesDescription('feature',name),
-  ...exportFeatureMechanics(name,classLevels,t.id,abilityModifiers)
- })));
+ const counts=new Map();
+ for(const c of D.classes||[]){
+  const add=f=>counts.set(f.name,(counts.get(f.name)||0)+1);
+  c.features.filter(f=>!f.subclassGate).forEach(add);
+  for(const sub of c.subclasses)for(let l=3;l<=20;l++)subclassFeaturesAtLevel(sub,l).forEach(add);
+ }
+ return timeline().flatMap(t=>t.features.map(name=>{
+  const isSubclass=t.sub&&subclassFeaturesAtLevel(t.sub,t.l).some(f=>f.name===name);
+  const owner=isSubclass?t.sub.name:t.c?.name;
+  const ambiguous=(counts.get(name)||0)>1;
+  return {name,characterLevel:t.i,classId:t.id,classLevel:t.l,subclass:t.sub?.name||null,
+   rules:exportRulesDescription('feature',name,owner?{owner,level:t.l,ambiguous}:null),
+   ...exportFeatureMechanics(name,classLevels,t.id,abilityModifiers,t.sub?.name||null)};
+ }));
 }
 function exportRulesCoverage(features,spells,feats){
  const groups={features,spells,feats};
@@ -2297,6 +2337,23 @@ function exportConsistencyChecks(d,abilities,skills,features,attacks,knownSpells
  };
  return {checks,passed:Object.values(checks).every(Boolean),failed:Object.keys(checks).filter(key=>!checks[key])};
 }
+function exportMysticArcanum(warlockLevel,names){
+ const unlocked=warlockLevel>=11?Math.min(9,6+Math.floor((warlockLevel-11)/2)):5;
+ const choices=(Array.isArray(names)?names:[]).map(name=>({name,spell:D.spells.find(s=>s.name===name)}));
+ const entries=Array.from({length:unlocked-5},(_,i)=>{
+  const spellLevel=i+6,picks=choices.filter(x=>x.spell?.level===spellLevel&&x.spell.classes?.includes('Warlock')).map(x=>x.name);
+  return {spellLevel,requiredWarlockLevel:11+2*i,selectedSpell:picks.length===1?picks[0]:null,status:picks.length===1?'selected':picks.length?'conflicting-selections':'unselected',maximum:1,remaining:null,consumesSpellSlot:false,recovery:exportRestRecovery('none')};
+ });
+ return {entries,retainedIneligible:choices.filter(x=>!x.spell?.classes?.includes('Warlock')||x.spell.level<6||x.spell.level>unlocked).map(x=>x.name)};
+}
+function exportResources(features){
+ const pools=new Map();
+ for(const f of features)if(f.uses){
+  const id=f.classId+':'+f.name.toLowerCase();
+  if(!pools.has(id))pools.set(id,{id,classId:f.classId,subclass:f.name.toLowerCase()==='psionic power'?f.subclass:null,name:f.name,...f.uses,recovery:f.recovery});
+ }
+ return [...pools.values()];
+}
 function characterExportV2(){
  const d=derived(), expertise=expertiseAllocation(), expert=new Set(expertise.applied);
  const abilityNames={str:'strength',dex:'dexterity',con:'constitution',int:'intelligence',wis:'wisdom',cha:'charisma'};
@@ -2318,11 +2375,15 @@ function characterExportV2(){
  const featureEntries=exportFeatureEntries(d.counts,d.m);
  const featEntries=selectedFeats().map(({slot,feat,entry})=>({name:feat.name,category:feat.category,acquiredAtLevel:slot.i,source:slot.label,choices:entry,rules:exportRulesDescription('feat',feat.name)}));
  const attackEntries=reviewAttackRows(d).map(r=>({name:r.name,hand:r.hand,kind:r.kind,mode:r.mode,range:r.range,attackBonus:r.hit,damage:r.damage,mastery:r.mastery||null,extraAttack:!!r.extra,notes:r.info}));
+ const slots=slotTotals();
  const spellSelections=Object.fromEntries(Object.entries(state.spells||{}).map(([source,names])=>[source,Array.isArray(names)?[...names]:[]]));
  return {format:'AdventurerPlanner2024',schemaVersion:2,...state,derived:{
   abilities,skills,proficiencyBonus:d.prof,
   combat:{armorClass:d.ac,initiative:d.initiative,initiativeAdvantage:d.initiativeAdvantage,maxHitPoints:d.hp,speed:d.speed,speeds:d.speeds,attacksPerAction:attackActionCount(d)},
   classLevels:d.counts,
+  resources:exportResources(featureEntries),
+  defenses:defenseProfile(d),
+  companion:companionProfile(d),
   passiveSkills,
   attacks:attackEntries,
   consistency:exportConsistencyChecks(d,abilities,skills,featureEntries,attackEntries,knownSpellEntries),
@@ -2334,9 +2395,9 @@ function characterExportV2(){
   rulesCoverage:exportRulesCoverage(featureEntries,knownSpellEntries,featEntries),
   traits:{darkvisionFeet:effectiveDarkvision(),species:state.species,variant:state.variant},
   sourceInfo:{ruleset:'D&D 2024 Player’s Handbook',schema:'AdventurerPlanner2024',schemaVersion:2,derivedValuesAreSnapshots:true},
-  spellcasting:{sources:casting,slots:slotTotals(),selectedSpells:spellSelections,knownSpellEntries,automaticGrants:autoGrants()},
+  spellcasting:{sources:casting,slots,slotPools:{standard:slots.slots.map((maximum,i)=>({spellLevel:i+1,maximum,remaining:null,recovery:exportRestRecovery('none')})).filter(x=>x.maximum>0),pact:slots.pact?{spellLevel:slots.pact.level,maximum:slots.pact.count,remaining:null,recovery:exportRestRecovery('all')}:null},selectedSpells:spellSelections,knownSpellEntries,activeKnownSpellNames:activeKnownSpells(),automaticGrants:autoGrants(),mysticArcanum:exportMysticArcanum(d.counts.warlock||0,state.spells?.arcanum)},
   proficiencies:{savingThrows:d.saves,skills:d.skills,expertise:[...expert],tools:effectiveToolProficiencies(),armor:[...equipmentTraining(d).armor],weapons:{martial:equipmentTraining(d).martial}},
-  equipment:{equipped:{...state.gearSlots},purchases:state.purchases,items:exportEquipmentEntries(),carryingWeight:carryingWeight()},
+  equipment:{equipped:{...state.gearSlots},purchases:state.purchases,items:exportEquipmentEntries(),carryingWeight:carryingWeight(),currency:{startingCopper:startingMoney(),spentCopper:purchaseTotal(),remainingCopper:startingMoney()-purchaseTotal()}},
   weaponMasteries:masteryGroups().map(g=>({source:g.label,selected:g.picked})),
   validationWarnings:warnings(),
   completeness:{hasClass:!!state.plan.length,hasSpecies:!!state.species,hasBackground:!!state.background,hasUnresolvedWarnings:warnings().length>0}

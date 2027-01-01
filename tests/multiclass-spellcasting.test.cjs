@@ -61,3 +61,21 @@ for(const level of [1,4,10,19]){
  }
 }
 console.log('PASS: Divine and Primal Order cantrip allowances stay independent of prepared spells and slots');
+
+// Independent 2024 multiclass slot expectations at third-caster rounding boundaries.
+for(const [levels,subclasses,effective,expected] of [
+ [{wizard:1,fighter:5},{fighter:'Eldritch Knight'},2,[3]],
+ [{wizard:1,fighter:6},{fighter:'Eldritch Knight'},3,[4,2]],
+ [{wizard:1,rogue:5},{rogue:'Arcane Trickster'},2,[3]],
+ [{wizard:1,rogue:6},{rogue:'Arcane Trickster'},3,[4,2]],
+ [{fighter:5,rogue:5},{fighter:'Eldritch Knight',rogue:'Arcane Trickster'},2,[3]],
+ [{fighter:5,rogue:6,paladin:3},{fighter:'Eldritch Knight',rogue:'Arcane Trickster'},5,[4,3,2]],
+ [{fighter:7,warlock:3},{fighter:'Eldritch Knight'},2,[4,2]],
+ [{fighter:7,rogue:3},{fighter:'Eldritch Knight',rogue:'Assassin'},2,[4,2]]
+]){
+ const r=actualBuild(levels,subclasses);
+ assert.equal(r.totals.lvl,effective,JSON.stringify(levels));
+ assert.deepEqual(Array.from(r.totals.slots).filter(Boolean),expected,JSON.stringify(levels));
+ if(levels.warlock)assert.deepEqual(JSON.parse(JSON.stringify(r.totals.pact)),{count:2,level:2});
+}
+console.log('PASS: 8 third-caster multiclass, martial and Pact Magic rounding scenarios');

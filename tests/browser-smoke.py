@@ -164,6 +164,46 @@ for(const level of [1,2,5,6,10,14,18,20]){
  test(name+' slots level '+level,()=>JSON.stringify(x.spellcasting.slots.slots.filter(n=>n>0))===JSON.stringify(slots)&&x.spellcasting.sources.some(y=>y.ability==='intelligence'&&y.saveDC===8+x.proficiencyBonus+3&&y.spellAttackBonus===x.proficiencyBonus+3));
  }
  }
+ // Independent mixed third-caster cases and resource export through the real download button.
+ function subclass(id,name){
+  const el=document.querySelector('[data-change="subclass:'+id+'"]');
+  const option=Array.from(el.options).find(o=>o.textContent.includes(name));
+  if(!option)throw Error('Missing subclass '+name);
+  changeField('subclass:'+id,option.value);
+ }
+ for(const [id,name] of [['fighter','Eldritch Knight'],['rogue','Arcane Trickster']]){
+  for(const [n,expected] of [[5,[3]],[6,[4,2]]]){
+   await singleClass(id,n);
+   tab('levels');subclass(id,name);changeField('target-level',n+1);changeField('plan:'+n,'wizard');
+   tab('review');const x=(await readExport()).derived;
+   test(name+' Wizard mixed level '+n,()=>JSON.stringify(x.spellcasting.slots.slots.filter(Boolean))===JSON.stringify(expected));
+  }
+ }
+ await singleClass('fighter',10);tab('levels');subclass('fighter','Psi Warrior');tab('review');
+ const psi=(await readExport()).derived;
+ test('Psi Warrior dice and recovery',()=>psi.resources.some(p=>p.id==='fighter:psionic power'&&p.maximum===8&&p.dieSides===8&&p.recovery.shortRest.amount===1));
+ test('Psi Warrior contextual feature rules',()=>psi.features.some(f=>f.name==='Psionic Power'&&f.rules.available&&f.rules.referenceKey==='feature:psi warrior:3:psionic power'));
+ test('Fighter Second Wind partial recovery',()=>psi.resources.some(p=>p.id==='fighter:second wind'&&p.maximum===4&&p.recovery.shortRest.amount===1&&p.recovery.longRest.mode==='all'));
+ test('Fighter Indomitable capacity',()=>psi.resources.some(p=>p.id==='fighter:indomitable'&&p.maximum===1&&p.recovery.shortRest.mode==='none'));
+ await singleClass('cleric',6);tab('levels');changeField('target-level',9);
+ for(let i=6;i<9;i++)changeField('plan:'+i,'paladin');
+ tab('review');const divine=(await readExport()).derived;
+ test('Independent class Channel Divinity pools',()=>divine.resources.some(p=>p.id==='cleric:channel divinity'&&p.maximum===3)&&divine.resources.some(p=>p.id==='paladin:channel divinity'&&p.maximum===2)&&divine.resources.filter(p=>p.name==='Channel Divinity').length===2);
+ test('Paladin Lay on Hands pool',()=>divine.resources.some(p=>p.id==='paladin:lay on hands'&&p.maximum===15&&p.unit==='hit-points'));
+ for(const [level,unlocked] of [[10,0],[11,1],[13,2],[15,3],[17,4]]){
+  const x=await singleClass('warlock',level);
+  test('Mystic Arcanum slots level '+level,()=>x.spellcasting.mysticArcanum.entries.length===unlocked&&x.spellcasting.mysticArcanum.entries.every((e,i)=>e.spellLevel===6+i&&e.maximum===1&&e.remaining===null&&!e.consumesSpellSlot&&e.recovery.longRest.mode==='all'));
+ }
+ tab('spells');changeField('spell-source','arcanum');
+ for(const name of ['Circle of Death','Forcecage','Demiplane','Foresight']){
+  const btn=Array.from(document.querySelectorAll('[data-action="spell-toggle"]')).find(b=>b.dataset.name===name);
+  if(!btn)throw Error('Missing Arcanum spell '+name);
+  if(!window.AdventurerPlanner.getState().spells.arcanum?.includes(name))btn.click();
+ }
+ tab('review');const arcanum=(await readExport()).derived;
+ test('Mystic Arcanum selections and separate pact pool',()=>arcanum.spellcasting.mysticArcanum.entries.every((e,i)=>e.selectedSpell===['Circle of Death','Forcecage','Demiplane','Foresight'][i]&&e.status==='selected')&&arcanum.spellcasting.slotPools.pact.maximum===4&&arcanum.spellcasting.slotPools.standard.length===0);
+ const low=await singleClass('warlock',11);
+ test('Mystic Arcanum retained spells are not active',()=>low.spellcasting.mysticArcanum.retainedIneligible.length===3&&low.spellcasting.activeKnownSpellNames.includes('Circle of Death')&&!low.spellcasting.activeKnownSpellNames.includes('Foresight'));
 const result=document.createElement('pre');result.id='browser-smoke-results';result.textContent=checks.join('\n');document.body.appendChild(result);
 })();
 </script>
@@ -185,9 +225,9 @@ with tempfile.TemporaryDirectory() as td:
     from html import unescape
     results=unescape(found.group(1))
     print(results)
-    if 'FAIL ' in results or results.count('PASS ')!=113:
+    if 'FAIL ' in results or results.count('PASS ')!=130:
         raise SystemExit('FAIL: browser smoke checks')
-    print('PASS: all 113 real-browser smoke checks')
+    print('PASS: all 130 real-browser smoke checks')
     # The published GitHub Pages URL is checked separately from the local file.
     # A loaded header alone is not sufficient: JS must populate navigation.
     live=subprocess.run([chrome,'--headless=new','--no-sandbox','--disable-gpu',

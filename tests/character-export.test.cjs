@@ -9,7 +9,7 @@ const code=html.slice(start,end);
 const state={name:'Test',player:'',species:'Human',variant:'',background:'',alignment:'',size:'M',plan:['rogue'],spells:{rogue:['Mage Hand']},gearSlots:{armor:'',offhand:''},purchases:[]};
 const d={score:{str:10,dex:18,con:12,int:10,wis:10,cha:10},m:{str:0,dex:4,con:1,int:0,wis:0,cha:0},saves:['dex'],skills:['stealth'],prof:2,ac:15,initiative:4,initiativeAdvantage:false,hp:9,speed:30,speeds:{walk:30},counts:{rogue:1}};
 let castingRows=[],spellSlots={slots:[]};
-const ctx=vm.createContext({BUNDLED_REFERENCE_ENTRIES:{'spell:mage hand':['Spectral hand appears.'],'feature:sneak attack':['Deal extra damage.']},flattenEntry:x=>x.join(' '),refKey:(_type,name)=>name,D:{spells:[{name:'Mage Hand',level:0,school:'C'}]},ITEM_PREVIEW_METADATA:{'dagger':{name:'Dagger',category:'Melee weapon',weight:1,value:200,damageDice:'1d4',dmg1:'1d4',dmgType:'P',page:215}},START_PACKAGES:{items:{}},selectedPackage:()=>['Dagger'],subclassGrantedItems:()=>[],state,A:Object.keys(d.score),SKILLS:{stealth:'dex'},derived:()=>d,expertiseAllocation:()=>({applied:['stealth']}),savingThrowModifier:(key)=>d.m[key]+(key==='dex'?2:0),skillCheckModifier:()=>8,spellSaveDCs:()=>castingRows,slotTotals:()=>spellSlots,autoGrants:()=>[],equipmentTraining:()=>({armor:new Set(),martial:false}),carryingWeight:()=>({}),masteryGroups:()=>[],warnings:()=>[],attackActionCount:()=>1,timeline:()=>[{i:1,id:state.plan[0],l:1,sub:null,features:state.plan[0]==='rogue'?['Sneak Attack']:[]}],selectedFeats:()=>[],effectiveDarkvision:()=>0,knownLanguages:()=>['Common','Elvish'],automaticLanguages:()=>['Common'],classLanguageRows:()=>[],reviewAttackRows:()=>[{name:'Dagger',hand:'Main',kind:'melee',mode:'One-handed',range:'5 ft',hit:6,damage:'1d4+4',mastery:'Nick',extra:false,info:['Proficient']}],effectiveToolProficiencies:()=>[]});
+const ctx=vm.createContext({BUNDLED_REFERENCE_ENTRIES:{'spell:mage hand':['Spectral hand appears.'],'feature:sneak attack':['Deal extra damage.']},flattenEntry:x=>x.join(' '),refKey:(_type,name)=>name,D:{spells:[{name:'Mage Hand',level:0,school:'C'}]},ITEM_PREVIEW_METADATA:{'dagger':{name:'Dagger',category:'Melee weapon',weight:1,value:200,damageDice:'1d4',dmg1:'1d4',dmgType:'P',page:215}},START_PACKAGES:{items:{}},selectedPackage:()=>['Dagger'],subclassGrantedItems:()=>[],state,A:Object.keys(d.score),SKILLS:{stealth:'dex'},derived:()=>d,expertiseAllocation:()=>({applied:['stealth']}),savingThrowModifier:(key)=>d.m[key]+(key==='dex'?2:0),skillCheckModifier:()=>8,spellSaveDCs:()=>castingRows,slotTotals:()=>spellSlots,autoGrants:()=>[],defenseProfile:()=>({resistances:[]}),companionProfile:()=>null,activeKnownSpells:()=>['Mage Hand'],startingMoney:()=>500,purchaseTotal:()=>100,equipmentTraining:()=>({armor:new Set(),martial:false}),carryingWeight:()=>({}),masteryGroups:()=>[],warnings:()=>[],attackActionCount:()=>1,timeline:()=>[{i:1,id:state.plan[0],l:1,sub:null,features:state.plan[0]==='rogue'?['Sneak Attack']:[]}],selectedFeats:()=>[],effectiveDarkvision:()=>0,knownLanguages:()=>['Common','Elvish'],automaticLanguages:()=>['Common'],classLanguageRows:()=>[],reviewAttackRows:()=>[{name:'Dagger',hand:'Main',kind:'melee',mode:'One-handed',range:'5 ft',hit:6,damage:'1d4+4',mastery:'Nick',extra:false,info:['Proficient']}],effectiveToolProficiencies:()=>[]});
 vm.runInContext(code,ctx);
 const output=JSON.parse(JSON.stringify(ctx.characterExportV2()));
 assert.equal(output.schemaVersion,2);
@@ -166,3 +166,60 @@ exportContext.exportBuild();
 assert.equal(downloadName,'character-2024.json');
 assert.equal(clicked,3);
 console.log('PASS: versioned character export exposes readable derived statistics');
+
+// Structured capacity and basic recovery; equal names from different classes remain separate.
+const mechanic=(name,levels,id,mods={},sub=null)=>JSON.parse(JSON.stringify(ctx.exportFeatureMechanics(name,levels,id,mods,sub)));
+for(const [name,levels,id,maximum,short] of [
+ ['Rage',{barbarian:6},'barbarian',4,'one'],
+ ['Second Wind',{fighter:10},'fighter',4,'one'],
+ ['Action Surge',{fighter:17},'fighter',2,'all'],
+ ['Indomitable',{fighter:13},'fighter',2,'none'],
+ ['Channel Divinity',{cleric:18},'cleric',4,'one'],
+ ['Channel Divinity',{paladin:3},'paladin',2,'one'],
+ ['Channel Divinity',{paladin:11},'paladin',3,'one'],
+ ['Wild Shape',{druid:17},'druid',4,'one'],
+ ["Monk's Focus",{monk:10},'monk',10,'all'],
+ ['Lay on Hands',{paladin:11},'paladin',55,'none'],
+ ['Font of Magic',{sorcerer:7},'sorcerer',7,'none']
+]){
+ const f=mechanic(name,levels,id);
+ assert.equal(f.uses.maximum,maximum,name);
+ assert.equal(f.recovery.shortRest.mode,short,name);
+ assert.equal(f.recovery.shortRest.amount,short==='all'?null:short==='one'?1:0,name);
+ assert.equal(f.recovery.longRest.mode,'all',name);
+}
+assert.deepEqual(mechanic('Font of Magic',{sorcerer:7},'sorcerer').recovery.additional,[{trigger:'short-rest',mode:'fixed',amount:3,limitPerLongRest:1,source:'Sorcerous Restoration'}]);
+assert.equal(mechanic('Bardic Inspiration',{bard:4},'bard',{cha:3}).recovery.shortRest.mode,'none');
+assert.equal(mechanic('Bardic Inspiration',{bard:5},'bard',{cha:3}).recovery.shortRest.mode,'all');
+for(const [id,sub] of [['fighter','Psi Warrior'],['rogue','Soulknife']]){
+ for(const [level,count,sides] of [[3,4,6],[5,6,8],[9,8,8],[11,8,10],[13,10,10],[17,12,12]]){
+  const f=mechanic('Psionic Power',{[id]:level},id,{},sub);
+  assert.equal(f.uses.maximum,count);assert.equal(f.uses.dieSides,sides);
+  assert.equal(f.recovery.shortRest.amount,1);
+ }
+ assert.equal(mechanic('Psionic Power',{[id]:20},id,{},'Other').uses,null);
+}
+const pools=JSON.parse(JSON.stringify(ctx.exportResources([
+ {...mechanic('Channel Divinity',{cleric:6},'cleric'),name:'Channel Divinity',classId:'cleric'},
+ {...mechanic('Channel Divinity',{paladin:3},'paladin'),name:'Channel Divinity',classId:'paladin'},
+ {...mechanic('Channel Divinity',{cleric:6},'cleric'),name:'Channel Divinity',classId:'cleric'}
+])));
+assert.deepEqual(pools.map(p=>[p.id,p.maximum]),[['cleric:channel divinity',3],['paladin:channel divinity',2]]);
+ctx.D.spells.push(...[['Circle of Death',6],['Eyebite',6],['Forcecage',7],['Demiplane',8],['Foresight',9]].map(([name,level])=>({name,level,classes:['Warlock']})));
+for(const [level,unlocked] of [[10,0],[11,1],[12,1],[13,2],[15,3],[17,4],[20,4]]){
+ const a=JSON.parse(JSON.stringify(ctx.exportMysticArcanum(level,['Circle of Death','Forcecage','Demiplane','Foresight'])));
+ assert.equal(a.entries.length,unlocked);
+ assert.equal(a.retainedIneligible.length,4-unlocked);
+ assert.ok(a.entries.every(e=>e.status==='selected'&&!e.consumesSpellSlot&&e.maximum===1&&e.recovery.longRest.mode==='all'));
+}
+const conflicts=JSON.parse(JSON.stringify(ctx.exportMysticArcanum(11,['Circle of Death','Eyebite','Mage Hand'])));
+assert.equal(conflicts.entries[0].status,'conflicting-selections');
+assert.equal(conflicts.entries[0].selectedSpell,null);
+assert.deepEqual(conflicts.retainedIneligible,['Mage Hand']);
+assert.equal(ctx.exportMysticArcanum(11,[]).entries[0].status,'unselected');
+ctx.BUNDLED_REFERENCE_ENTRIES['feature:warlock:11:mystic arcanum']=['Sixth-level spell.'];
+assert.equal(ctx.exportRulesDescription('feature','Mystic Arcanum',{owner:'Warlock',level:11,ambiguous:true}).referenceKey,'feature:warlock:11:mystic arcanum');
+assert.equal(ctx.exportRulesDescription('feature','Sneak Attack',{owner:'Rogue',level:3,ambiguous:true}).available,false);
+assert.equal(caster.derived.equipment.currency.remainingCopper,400);
+assert.equal(caster.derived.spellcasting.slotPools.standard[0].maximum,4);
+console.log('PASS: structured recovery, subclass-specific dice, Arcanum thresholds, contextual references and currency');
