@@ -915,7 +915,20 @@ console.log('PASS: actual class data HP, saves, initiative and proficiency acros
    }else{
     assert.ok(!t.some(row=>row.features.includes(sub.name)),label+' premature subclass acquisition');
    }
-   const saved=loadState(JSON.parse(JSON.stringify(state)));
+   const sheet=JSON.parse(JSON.stringify(characterExportV2()));
+   assert.equal(sheet.schemaVersion,2,label+' export version');
+   assert.equal(sheet.derived.identity.level,level,label+' exported level');
+   assert.equal(sheet.derived.classLevels[c.id],level,label+' exported class level');
+   assert.equal(Object.keys(sheet.derived.abilities).length,6,label+' exported abilities');
+   assert.equal(Object.keys(sheet.derived.skills).length,18,label+' exported skills');
+   assert.equal(sheet.derived.combat.maxHitPoints,d.hp,label+' exported HP');
+   assert.equal(sheet.derived.consistency.passed,true,label+' export consistency '+sheet.derived.consistency.failed.join(','));
+   assert.ok(Array.isArray(sheet.derived.resources),label+' structured resources');
+   assert.ok(Array.isArray(sheet.derived.defenses.resistances),label+' structured resistance');
+   assert.ok(Array.isArray(sheet.derived.spellcasting.activeKnownSpellNames),label+' active known spell names');
+   assert.ok(sheet.derived.spellcasting.mysticArcanum.entries.length===(c.id==='warlock'&&level>=11?Math.min(4,1+Math.floor((level-11)/2)):0),label+' Arcanum level gate');
+   assert.ok(Number.isInteger(sheet.derived.equipment.currency.remainingCopper),label+' currency in copper');
+   const saved=loadState(sheet);
    assert.equal(saved.plan.length,level,label+' JSON save/restore levels');
    assert.equal(saved.subclasses[c.id],sub.id,label+' JSON save/restore subclass');
    audited++;
@@ -946,7 +959,12 @@ console.log('PASS: actual class data HP, saves, initiative and proficiency acros
    assert.ok(!renderCharacter().includes('Attacks per Attack Action'),label+' no duplicate Character attack card');
    assert.ok(Array.isArray(warnings()),label+' validation');
    assert.ok(Array.isArray(castingSources()),label+' spellcasting sources');
-   const restored=loadState(JSON.parse(JSON.stringify(state)));
+   const exported=JSON.parse(JSON.stringify(characterExportV2()));
+   assert.equal(exported.derived.equipment.items.equipped.find(x=>x.slot==='main').name,'Dagger',label+' exported main hand');
+   assert.ok(exported.derived.attacks.some(x=>x.name==='Dagger'),label+' exported attack');
+   assert.ok(exported.derived.equipment.items.purchased.some(x=>x.name==='Dagger'&&x.quantity===2),label+' exported purchased quantity');
+   assert.ok(exported.derived.consistency.passed,label+' export consistency');
+   const restored=loadState(exported);
    assert.equal(restored.name,state.name,label+' name persists');
    assert.equal(restored.subclasses[c.id],sub.id,label+' subclass persists');
    assert.equal(restored.gearSlots.main,'Dagger',label+' equipment persists');
@@ -958,7 +976,7 @@ console.log('PASS: actual class data HP, saves, initiative and proficiency acros
  assert.equal(completeWorkflows,48,'All subclass end-to-end workflows');
  console.log('PASS: 48 full character workflows with equipment, attacks, feats, spells and JSON reload');
  assert.equal(audited,288,'All 48 subclasses at six level boundaries');
- console.log('PASS: 288 class/subclass progression scenarios, derived stats, rendering, subclass gates, JSON round trips');
+ console.log('PASS: 288 class/subclass progression scenarios, derived stats, rendering, subclass gates, real v2 character-sheet export round trips');
  console.log('PASS: class orders, training, equipment, all weapon options, Fighting Styles and subclass page rendering');
  `,context);
 }
