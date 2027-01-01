@@ -17,6 +17,14 @@ assert.equal(output.derived.sourceInfo.derivedValuesAreSnapshots,true);
 assert.equal(output.derived.completeness.hasClass,true);
 assert.equal(output.derived.spellcasting.knownSpellEntries[0].level,0);
 assert.equal(output.derived.spellcasting.knownSpellEntries[0].rules.available,true);
+assert.equal(output.derived.spellcasting.knownSpellEntries[0].mechanics.available,true);
+assert.equal(output.derived.spellcasting.knownSpellEntries[0].mechanics.level,0);
+assert.equal(output.derived.spellcasting.knownSpellEntries[0].mechanics.damage,null);
+assert.equal(output.derived.spellcasting.knownSpellEntries[0].mechanics.savingThrow,null);
+assert.equal(ctx.exportSpellMetadata(null).available,false);
+assert.equal(ctx.exportSpellMetadata({level:2,school:'E',ritual:true,concentration:false}).ritual,true);
+assert.equal(ctx.exportSpellMetadata({level:2,school:'E',ritual:true,concentration:false}).concentration,false);
+
 assert.equal(output.derived.features[0].rules.available,true);
 assert.equal(output.derived.features[0].interpretationStatus,'verified-basic-timing');
 assert.equal(output.derived.features[0].actionEconomy,'passive');
