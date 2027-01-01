@@ -151,6 +151,19 @@ for(const level of [1,2,5,6,10,14,18,20]){
  for(let i=5;i<8;i++)changeField('plan:'+i,'warlock');
  tab('review');const pactMulti=(await readExport()).derived;
  test('Wizard Warlock separate spell pools',()=>JSON.stringify(pactMulti.spellcasting.slots.slots.filter(n=>n>0))==='[4,3,2]'&&pactMulti.spellcasting.slots.pact?.count===2&&pactMulti.spellcasting.slots.pact?.level===2);
+
+ for(const [id,name] of [['fighter','Eldritch Knight'],['rogue','Arcane Trickster']]){
+ for(const [level,slots] of [[3,[2]],[7,[4,2]],[13,[4,3,2]],[19,[4,3,3,1]],[20,[4,3,3,1]]]){
+ await singleClass(id,level);
+ tab('levels');
+ const selector=document.querySelector('[data-change="subclass:'+id+'"]');
+ const option=Array.from(selector.options).find(o=>o.textContent.includes(name));
+ if(!option)throw Error('Missing subclass '+name);
+ changeField('subclass:'+id,option.value);
+ tab('review');const x=(await readExport()).derived;
+ test(name+' slots level '+level,()=>JSON.stringify(x.spellcasting.slots.slots.filter(n=>n>0))===JSON.stringify(slots)&&x.spellcasting.sources.some(y=>y.ability==='intelligence'&&y.saveDC===8+x.proficiencyBonus+3&&y.spellAttackBonus===x.proficiencyBonus+3));
+ }
+ }
 const result=document.createElement('pre');result.id='browser-smoke-results';result.textContent=checks.join('\n');document.body.appendChild(result);
 })();
 </script>
@@ -172,9 +185,9 @@ with tempfile.TemporaryDirectory() as td:
     from html import unescape
     results=unescape(found.group(1))
     print(results)
-    if 'FAIL ' in results or results.count('PASS ')!=103:
+    if 'FAIL ' in results or results.count('PASS ')!=113:
         raise SystemExit('FAIL: browser smoke checks')
-    print('PASS: all 103 real-browser smoke checks')
+    print('PASS: all 113 real-browser smoke checks')
     # The published GitHub Pages URL is checked separately from the local file.
     # A loaded header alone is not sufficient: JS must populate navigation.
     live=subprocess.run([chrome,'--headless=new','--no-sandbox','--disable-gpu',
