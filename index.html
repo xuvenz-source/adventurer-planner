@@ -2343,7 +2343,7 @@ function exportMysticArcanum(warlockLevel,names){
  const choices=(Array.isArray(names)?names:[]).map(name=>({name,spell:D.spells.find(s=>s.name===name)}));
  const entries=Array.from({length:unlocked-5},(_,i)=>{
   const spellLevel=i+6,picks=choices.filter(x=>x.spell?.level===spellLevel&&x.spell.classes?.includes('Warlock')).map(x=>x.name);
-  return {spellLevel,requiredWarlockLevel:11+2*i,selectedSpell:picks.length===1?picks[0]:null,status:picks.length===1?'selected':picks.length?'conflicting-selections':'unselected',maximum:1,remaining:null,consumesSpellSlot:false,recovery:exportRestRecovery('none')};
+  return {spellLevel,requiredWarlockLevel:11+2*i,selectedSpell:picks.length===1?picks[0]:null,resourceId:picks.length===1?'spell-use:arcanum:'+spellLevel+':'+picks[0]:null,status:picks.length===1?'selected':picks.length?'conflicting-selections':'unselected',maximum:1,remaining:null,consumesSpellSlot:false,recovery:exportRestRecovery('none')};
  });
  const retainedIneligible=choices.filter(x=>!x.spell?.classes?.includes('Warlock')||x.spell.level<6||x.spell.level>unlocked).map(x=>x.name);
  const selectionIssues=[
@@ -2426,6 +2426,111 @@ function exportSpellEntry(source,name,d,ability,details){
  if(mechanics.savingThrow)mechanics.savingThrow.dc=casting.saveDC;
  return {source,name,level:spell?.level??null,school:spell?.school??null,castingTime:spell?.time??null,range:spell?.range??null,duration:spell?.duration??null,components:spell?.components??null,mechanics,rules:exportRulesDescription('spell',name),casting,...details};
 }
+// Scope each modifier and casting method to the source that actually grants it.
+function exportSpellOwner(entry){
+ if(entry.acquisition==='automatic'){
+  if(entry.sourceType==='class'||entry.sourceType==='subclass')return entry.originId?.split(':')[0]||null;
+  if(entry.sourceType==='invocation')return 'warlock';
+  return null;
+ }
+ if(['wizard-prepared','mastery','signature','savant'].includes(entry.sourceType))return 'wizard';
+ if(entry.sourceType==='pact-tome'||entry.sourceType==='mystic-arcanum')return 'warlock';
+ if(entry.sourceType==='lore-secrets')return 'bard';
+ return ['bard','cleric','druid','fighter','paladin','ranger','rogue','sorcerer','warlock','wizard'].includes(entry.source)?entry.source:null;
+}
+function exportSpellModifiers(entry,d,context){
+ const out=[],owner=exportSpellOwner(entry),types=entry.mechanics.damage?.types||[],cantrip=entry.level===0,range=entry.range?.distance;
+ if(!['eligible-selection','granted'].includes(entry.availability))return out;
+ const add=(source,kind,amount,scope,extra={})=>out.push({source,kind,amount,scope,...extra});
+ const {counts,m}=d;
+ if(cantrip&&types.length&&owner==='cleric'&&counts.cleric>=7&&context.blessedStrikes==='Potent Spellcasting'){
+  add('Blessed Strikes','damage-bonus',m.wis,'damage-roll');
+  if(counts.cleric>=14)add('Improved Blessed Strikes','temporary-hit-points',Math.max(0,2*m.wis),'one-recipient',{rangeFeet:60,condition:'cantrip-damages-creature'});
+ }
+ if(cantrip&&owner==='druid'&&counts.druid>=7&&context.elementalFury==='Potent Spellcasting'){
+  if(types.length)add('Elemental Fury','damage-bonus',m.wis,'damage-roll');
+  if(counts.druid>=15&&range?.type==='feet'&&range.amount>=10)add('Improved Elemental Fury','range-increase',300,'spell-range',{unit:'feet'});
+ }
+ if(owner==='wizard'&&counts.wizard>=10&&context.subclasses.wizard==='Evoker'&&entry.school==='V'&&types.length)add('Empowered Evocation','damage-bonus',m.int,'one-damage-roll-per-cast',{optional:true});
+ if(counts.sorcerer>=6&&context.subclasses.sorcerer==='Draconic'&&types.includes(context.draconicAffinity?.toLowerCase()))add('Elemental Affinity','damage-bonus',m.cha,'one-damage-roll-per-cast',{damageType:context.draconicAffinity.toLowerCase(),optional:true});
+ if(counts.warlock>=6&&context.subclasses.warlock==='Celestial'&&types.some(t=>['fire','radiant'].includes(t)))add('Radiant Soul','damage-bonus',m.cha,'one-target-once-per-turn',{damageTypes:['fire','radiant'],optional:true});
+ if(counts.cleric>=3&&context.subclasses.cleric==='Life'&&entry.mechanics.healing)add('Disciple of Life','healing-bonus',null,'per-creature-on-casting-turn',{formula:{constant:2,slotLevelMultiplier:1},condition:'cast-with-spell-slot'});
+ if(owner==='warlock'&&cantrip&&counts.warlock>=2){
+  const chosen=name=>context.invocations[name]?.includes(entry.name);
+  if(chosen('Agonizing Blast')&&types.length)add('Agonizing Blast','damage-bonus',m.cha,'each-damage-roll',{optional:true});
+  if(chosen('Eldritch Spear')&&range?.type==='feet'&&range.amount>=10)add('Eldritch Spear','range-increase',30*counts.warlock,'spell-range',{unit:'feet'});
+  if(chosen('Repelling Blast')&&entry.mechanics.attackType?.length)add('Repelling Blast','push',10,'on-hit',{unit:'feet',maximumTargetSize:'Large',optional:true});
+ }
+ return out;
+}
+function exportSpellCastingMethods(entry,d){
+ const methods=[],level=entry.level,owner=exportSpellOwner(entry);
+ const eligible=['eligible-selection','granted','spellbook-ritual'].includes(entry.availability);
+ if(!eligible||level===null)return methods;
+ const add=(mode,details={})=>methods.push({mode,consumesSpellSlot:mode==='spell-slot',castLevel:level,...details});
+ const free=(source,maximum=1,shortRest='none',details={})=>add('limited-free-use',{resourceId:'spell-use:'+source+':'+entry.name,maximum,remaining:null,recovery:exportRestRecovery(shortRest),...details});
+ const slot=()=>add('spell-slot',{minimumSlotLevel:level,castLevel:null});
+ const atWill=details=>add('at-will',details);
+ if(entry.availability==='spellbook-ritual'){add('ritual');return methods;}
+ if(level===0){add('cantrip',entry.sourceType==='pact-tome'?{condition:'book-of-shadows-on-person'}:{});return methods;}
+ if(entry.source==='arcanum'){free('arcanum:'+level);return methods;}
+ if(entry.acquisition==='selected'){
+  slot();
+  if(entry.sourceType==='pact-tome')methods[0].condition='book-of-shadows-on-person';
+  if(entry.mechanics.ritual)add('ritual',entry.sourceType==='pact-tome'?{condition:'book-of-shadows-on-person'}:{});
+  if(['magic-initiate','touched'].includes(entry.sourceType))free(entry.source);
+  if(entry.sourceType==='mastery')atWill({});
+  if(entry.sourceType==='signature')free(entry.source,1,'all');
+  return methods;
+ }
+ if(entry.sourceType==='invocation'){
+  const selfOnly={'Armor of Shadows':'Mage Armor','Ascendant Step':'Levitate','Otherworldly Leap':'Jump','One with Shadows':'Invisibility'};
+  const unrestricted={'Mask of Many Faces':'Disguise Self','Misty Visions':'Silent Image','Master of Myriad Forms':'Alter Self'};
+  if(selfOnly[entry.source]===entry.name)atWill({target:'self',...(entry.source==='One with Shadows'?{condition:'caster-in-dim-light-or-darkness'}:{})});
+  if(unrestricted[entry.source]===entry.name)atWill({});
+  if(entry.source==='Pact of the Chain'&&entry.name==='Find Familiar')atWill({castingTime:{number:1,unit:'action'}});
+  return methods;
+ }
+ if(entry.sourceType==='feat'&&['Fey-Touched','Shadow-Touched','Telepathic'].includes(entry.source)){
+  slot();if(entry.mechanics.ritual)add('ritual');
+  free(entry.originId||entry.source,1,'none',entry.source==='Telepathic'?{requiresComponents:false}:{});
+  return methods;
+ }
+ if(entry.sourceType==='species'&&entry.grantPath?.[0]==='daily'&&['Elf','Tiefling','Gnome'].includes(entry.originId)){
+  const count=entry.grantPath[1]==='pb'?d.prof:entry.grantPath[1]==='1'?1:null;
+  if(count!==null){slot();free(entry.originId,count);if(entry.mechanics.ritual)add('ritual');}
+  return methods;
+ }
+ if(entry.source==='Wild Companion'&&entry.name==='Find Familiar'){
+  slot();methods[0].castingTime={number:1,unit:'action'};methods[0].requiresMaterialComponents=false;
+  add('class-resource',{resourceId:'druid:wild shape',cost:1,castingTime:{number:1,unit:'action'},requiresMaterialComponents:false});
+  return methods;
+ }
+ if(entry.grantKind==='prepared'||entry.grantKind==='known'&&['class','subclass'].includes(entry.sourceType)&&owner&&entry.casting.ability){
+  slot();if(entry.mechanics.ritual)add('ritual');
+ }
+ if(owner==='ranger'&&entry.name==="Hunter's Mark"&&entry.sourceType==='class'){
+  const n=d.counts.ranger;free('ranger:favored enemy',n>=17?6:n>=13?5:n>=9?4:n>=5?3:2);
+ }
+ if(owner==='paladin'&&entry.sourceType==='class'&&['Divine Smite','Find Steed'].includes(entry.name))free('paladin:'+entry.name.toLowerCase());
+ if(owner==='warlock'&&entry.sourceType==='class'&&entry.name==='Contact Other Plane')free('warlock:contact patron',1,'none',{condition:'contact-own-patron',automaticSavingThrowSuccess:true});
+ if(entry.grantPath?.includes('ritual')&&entry.sourceType==='subclass'&&entry.source==='Path of the Wild Heart')add('ritual');
+ return methods;
+}
+function exportSpellEffectContext(d){
+ const subclasses=Object.fromEntries(['wizard','sorcerer','warlock','cleric'].map(id=>[id,d.counts[id]?subOf(id,d.counts[id])?.id||null:null]));
+ const invocations={};
+ if(d.counts.warlock>=2)for(const name of ['Agonizing Blast','Repelling Blast','Eldritch Spear'])if(state.options?.EI?.includes(name)){
+  const indexes=state.options.EI.flatMap((n,i)=>n===name?[i]:[]);
+  invocations[name]=invocationReviewRows(name).filter(r=>!r.issue&&!(state.invocationLevels?.[indexes[r.index]]>d.counts.warlock)).map(r=>r.value);
+ }
+ return {subclasses,invocations,blessedStrikes:state.blessedStrikes,elementalFury:state.elementalFury,draconicAffinity:state.draconicAffinity};
+}
+function exportSpellUsePools(entries){
+ const pools=new Map();
+ for(const e of entries)for(const m of e.castingMethods||[])if(m.mode==='limited-free-use'&&!pools.has(m.resourceId))pools.set(m.resourceId,{id:m.resourceId,spell:e.name,source:e.source,maximum:m.maximum,remaining:null,recovery:m.recovery});
+ return [...pools.values()];
+}
 function exportSpellEntries(d,sources,grants,arcanum){
  const profiles=new Map(sources.map(source=>[source.id,source]));
  const selected=Object.entries(state.spells||{}).flatMap(([source,names])=>(Array.isArray(names)?names:[]).map(name=>{
@@ -2443,7 +2548,9 @@ function exportSpellEntries(d,sources,grants,arcanum){
   return exportSpellEntry(source,name,d,ability,{acquisition:'selected',sourceName,sourceType,availability});
  }));
  const automatic=grants.map(g=>exportSpellEntry(g.source,g.name,d,g.castingAbility??g.ability,{acquisition:'automatic',sourceName:g.source,sourceType:g.originType??null,originId:g.originId??null,grantKind:g.kind,requiredLevel:g.requiredLevel??null,grantPath:g.grantPath??[],availability:D.spells.some(s=>s.name===g.name)?'granted':'unknown-spell'}));
- return {selected,automatic,all:[...selected,...automatic]};
+ const all=[...selected,...automatic],context=exportSpellEffectContext(d);
+ for(const entry of all){entry.modifiers=exportSpellModifiers(entry,d,context);entry.castingMethods=exportSpellCastingMethods(entry,d);entry.castingMethodsStatus=entry.castingMethods.length?'covered-base-methods':['eligible-selection','granted','spellbook-ritual'].includes(entry.availability)?'requires-rules-review':'not-eligible';}
+ return {selected,automatic,all};
 }
 function characterExportV2(){
  const d=derived(), expertise=expertiseAllocation(), expert=new Set(expertise.applied);
@@ -2485,7 +2592,7 @@ function characterExportV2(){
   rulesCoverage:exportRulesCoverage(featureEntries,spellEntries.all,featEntries),
   traits:{darkvisionFeet:effectiveDarkvision(),species:state.species,variant:state.variant},
   sourceInfo:{ruleset:'D&D 2024 Player’s Handbook',schema:'AdventurerPlanner2024',schemaVersion:2,derivedValuesAreSnapshots:true},
-  spellcasting:{sources:casting,slots,slotPools:{standard:slots.slots.map((maximum,i)=>({spellLevel:i+1,maximum,remaining:null,recovery:exportRestRecovery('none')})).filter(x=>x.maximum>0),pact:slots.pact?{spellLevel:slots.pact.level,maximum:slots.pact.count,remaining:null,recovery:exportRestRecovery('all')}:null},selectedSpells:spellSelections,knownSpellEntries,automaticGrantEntries:spellEntries.automatic,spellEntries:spellEntries.all,activeKnownSpellNames:activeKnownSpells(),automaticGrants:rawGrants,mysticArcanum},
+  spellcasting:{sources:casting,slots,slotPools:{standard:slots.slots.map((maximum,i)=>({spellLevel:i+1,maximum,remaining:null,recovery:exportRestRecovery('none')})).filter(x=>x.maximum>0),pact:slots.pact?{spellLevel:slots.pact.level,maximum:slots.pact.count,remaining:null,recovery:exportRestRecovery('all')}:null},selectedSpells:spellSelections,knownSpellEntries,automaticGrantEntries:spellEntries.automatic,spellEntries:spellEntries.all,spellUsePools:exportSpellUsePools(spellEntries.all),activeKnownSpellNames:activeKnownSpells(),automaticGrants:rawGrants,mysticArcanum},
   proficiencies:{savingThrows:d.saves,skills:d.skills,expertise:[...expert],tools:effectiveToolProficiencies(),armor:[...equipmentTraining(d).armor],weapons:{martial:equipmentTraining(d).martial}},
   equipment:{equipped:{...state.gearSlots},purchases:state.purchases,items:exportEquipmentEntries(),carryingWeight:carryingWeight(),currency:{startingCopper:startingMoney(),spentCopper:purchaseTotal(),remainingCopper:startingMoney()-purchaseTotal()}},
   weaponMasteries:masteryGroups().map(g=>({source:g.label,selected:g.picked})),

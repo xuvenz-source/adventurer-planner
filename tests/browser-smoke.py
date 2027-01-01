@@ -214,6 +214,13 @@ for(const level of [1,2,5,6,10,14,18,20]){
  await singleClass('rogue',3);tab('levels');subclass('rogue','Arcane Trickster');tab('review');
  const trick=(await readExport()).derived;
  test('Arcane Trickster automatic Mage Hand export',()=>trick.spellcasting.automaticGrantEntries.some(e=>e.name==='Mage Hand'&&e.casting.ability==='intelligence'&&e.casting.baseSaveDC===13));
+
+ await singleClass('ranger',9);tab('review');const rangerSpell=(await readExport()).derived.spellcasting;
+ test('Ranger Favored Enemy free spell uses',()=>rangerSpell.automaticGrantEntries.some(e=>e.name==="Hunter's Mark"&&e.castingMethods.some(m=>m.mode==='limited-free-use'&&m.maximum===4&&m.recovery.longRest.mode==='all')));
+ test('Ranger free spell use pool exported',()=>rangerSpell.spellUsePools.some(p=>p.spell==="Hunter's Mark"&&p.maximum===4&&p.remaining===null));
+ await singleClass('paladin',5);tab('review');const paladinSpell=(await readExport()).derived.spellcasting;
+ test('Paladin free Smite and Steed independent pools',()=>['Divine Smite','Find Steed'].every(name=>paladinSpell.spellUsePools.some(p=>p.spell===name&&p.maximum===1))&&paladinSpell.spellUsePools.filter(p=>['Divine Smite','Find Steed'].includes(p.spell)).length===2);
+ test('Arcanum spell methods independent of pact slots',()=>low.spellcasting.spellEntries.some(e=>e.name==='Circle of Death'&&e.source==='arcanum'&&e.castingMethods.length===1&&e.castingMethods[0].maximum===1&&!e.castingMethods[0].consumesSpellSlot));
 const result=document.createElement('pre');result.id='browser-smoke-results';result.textContent=checks.join('\n');document.body.appendChild(result);
 })();
 </script>
@@ -235,9 +242,9 @@ with tempfile.TemporaryDirectory() as td:
     from html import unescape
     results=unescape(found.group(1))
     print(results)
-    if 'FAIL ' in results or results.count('PASS ')!=135:
+    if 'FAIL ' in results or results.count('PASS ')!=139:
         raise SystemExit('FAIL: browser smoke checks')
-    print('PASS: all 135 real-browser smoke checks')
+    print('PASS: all 139 real-browser smoke checks')
     # The published GitHub Pages URL is checked separately from the local file.
     # A loaded header alone is not sufficient: JS must populate navigation.
     live=subprocess.run([chrome,'--headless=new','--no-sandbox','--disable-gpu',
