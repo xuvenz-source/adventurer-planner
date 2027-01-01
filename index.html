@@ -774,9 +774,20 @@ function gearWarnings(d){
  if(entry?.[2]>d.score.str)out.push(armor+' requires Strength '+entry[2]+'. Speed is reduced by 10 ft.');
  return out;
 }
+function canonicalMasteryWeapon(name){return ['Staff','Wooden Staff'].includes(name)?'Quarterstaff':name;}
+function selectedWeaponMasteries(){return new Set(masteryGroups().flatMap(g=>g.picked).map(canonicalMasteryWeapon));}
+function attackWeaponMastery(name,selected){const canonical=canonicalMasteryWeapon(name);return selected.has(canonical)?MASTERY_WEAPONS[canonical]?.mastery||'':'';}
+function attackRange(name,kind){
+ if(name==='Psychic Blade')return kind==='ranged'?'60/120 ft.':'5 ft.';
+ if(name==='Unarmed Strike')return '5 ft.';
+ const canonical=canonicalMasteryWeapon(name),w=MASTERY_WEAPONS[canonical];
+ if(kind==='melee')return w?.props.includes('R')?'10 ft.':'5 ft.';
+ const line=(EQUIPMENT_REFERENCE_STATS[canonical.toLowerCase()]||[]).find(x=>x.startsWith('Range: '));
+ return line?line.replace('Range: ','').replace(' feet',' ft.'):'';
+}
 function weaponRows(d){
  const {main,offhand,armor}=state.gearSlots,{martial,feats}=equipmentTraining(d);
- const rows=[];
+ const rows=[],mastered=selectedWeaponMasteries();
  const monkWeapon=w=>w&&w.melee&&(w.category==='simple'||w.category==='martial'&&w.props.includes('L'));
  const arts=d.counts.monk&&!armor&&[main,offhand].every(n=>!n||monkWeapon(MASTERY_WEAPONS[n]));
  const lightPair=[main,offhand].every(n=>MASTERY_WEAPONS[n]?.props.includes('L'));
@@ -793,6 +804,7 @@ function weaponRows(d){
   if(heavy)notes.push('Disadvantage · Heavy requires '+(w.melee?'STR':'DEX')+' 13');
   if(archery)notes.push('Archery');
   if(name==='Lance')notes.push('Two hands unless mounted');
+  if(has('LD')&&!(name.includes('Crossbow')&&feats.has('Crossbow Expert')))notes.push('Loading · one shot per action');
   function add(mode,die,two,thrown,extra){
    const info=notes.slice();
    let damage=extra&&!feats.has('Two-Weapon Fighting')?Math.min(0,mod):mod;
@@ -805,12 +817,14 @@ function weaponRows(d){
     if(size>Number(die.split('d')[1])){die='1d'+size;info.push('Martial Arts');}
    }
    const type=({P:'piercing',B:'bludgeoning',S:'slashing'})[item.dmgType]||'';
-   rows.push({hand,name,mode,hit,damage:die+(damage?sign(damage):'')+' '+type,info});
+   const kind=thrown||!w.melee?'ranged':'melee';
+   const mastery=attackWeaponMastery(name,mastered);
+   rows.push({hand,name,mode,kind,range:attackRange(name,kind),mastery,extra,hit,damage:die+(damage?sign(damage):'')+' '+type,info});
   }
   add(w.melee?'Melee':has('T')?'Thrown':'Ranged',item.dmg1,has('2H')||(name==='Lance'&&!other),!w.melee&&has('T'),false);
   if(item.dmg2&&!other)add('Two hands',item.dmg2,true,false,false);
   if(w.melee&&has('T'))add('Thrown',item.dmg1,false,true,false);
-  if(lightPair)add('Light extra attack',item.dmg1,false,false,true);
+  if(lightPair){add('Light extra attack',item.dmg1,false,!w.melee&&has('T'),true);if(w.melee&&has('T'))add('Light extra attack · Thrown',item.dmg1,false,true,true);}
  }
  if(d.counts.rogue>=3&&subOf('rogue',d.counts.rogue)?.id==='Soulknife'&&(!main||!offhand)&&!MASTERY_WEAPONS[main]?.props.includes('2H')){
   const ability=d.m.dex>=d.m.str?'dex':'str',m=d.m[ability],free=Number(!main)+Number(!offhand);
@@ -820,7 +834,7 @@ function weaponRows(d){
    if(arts&&d.counts.monk){const l=d.counts.monk;die=Math.max(die,l>=17?12:l>=11?10:l>=5?8:6);}
    if(feats.has('Dueling')&&!MASTERY_WEAPONS[main]&&!MASTERY_WEAPONS[offhand]){damage+=2;info.push('Dueling');}
    if(thrown&&feats.has('Thrown Weapon Fighting')){damage+=2;info.push('Thrown Weapon Fighting');}
-   rows.push({hand:'Manifested',name:'Psychic Blade',mode,hit:m+d.prof,damage:'1d'+die+(damage?sign(damage):'')+' psychic',info});
+   rows.push({hand:'Manifested',name:'Psychic Blade',mode,kind:thrown?'ranged':'melee',range:attackRange('Psychic Blade',thrown?'ranged':'melee'),mastery:'Vex',extra:bonus,hit:m+d.prof,damage:'1d'+die+(damage?sign(damage):'')+' psychic',info});
   }
  }
  if(Object.keys(d.counts).length){
@@ -829,12 +843,38 @@ function weaponRows(d){
   if(martialDie&&die===martialDie)info.push('Martial Arts');
   if(styleDie&&die===styleDie)info.push('Unarmed Fighting');
   if(tavernDie)info.push('Tavern Brawler · reroll damage dice of 1');
-  rows.push({hand:'Unarmed',name:'Unarmed Strike',mode:'Damage',hit:m+d.prof,damage:(die?'1d'+die+(m?sign(m):''):String(Math.max(0,1+m)))+' bludgeoning',info});
+  rows.push({hand:'Unarmed',name:'Unarmed Strike',mode:'Damage',kind:'melee',range:'5 ft.',mastery:'',extra:false,hit:m+d.prof,damage:(die?'1d'+die+(m?sign(m):''):String(Math.max(0,1+m)))+' bludgeoning',info});
  }
  return rows;
 }
+function reviewAttackRows(d){
+ const rows=weaponRows(d),p=pactWeaponProfile(d),mastered=selectedWeaponMasteries();
+ if(p){const w=MASTERY_WEAPONS[p.name],info=[p.ability.toUpperCase(),'Proficient','Conjured · Pact of the Blade weapon',...(p.heavy?['Disadvantage · Heavy requires STR 13']:[]),...(p.lifedrinker?['Lifedrinker: +1d6 optional damage once per turn']:[])],add=(kind,mode,damage)=>rows.push({hand:'Pact',name:p.name,mode,kind,range:attackRange(p.name,kind),mastery:attackWeaponMastery(p.name,mastered),extra:false,hit:p.hit,damage,info});
+ add('melee','Pact weapon',p.damage);if(p.twoHanded)add('melee','Pact weapon · Two hands',p.twoHanded);if(w.props.includes('T'))add('ranged','Pact weapon · Thrown',p.damage);
+ }
+ return rows;
+}
+function renderReviewAttacks(d){
+ const rows=reviewAttackRows(d),p=pactWeaponProfile(d);if(!rows.length)return '';
+ const count=attackActionCount(d);
+ const rowMarkup=r=>{
+  const mode=r.mode==='Damage'?'':r.mode;
+  const notes=r.info.filter(n=>n!=='Proficient'&&n!=='Vex (free mastery)'&&n!=='Conjured · Pact of the Blade weapon');
+  if(r.extra&&r.mastery==='Nick'&&r.mode.startsWith('Light extra attack'))notes.push('Nick: can be part of Attack action, once per turn');
+  const source=r.hand==='Pact'?'Conjured pact weapon — not equipped':r.hand==='Manifested'?'Manifested weapon':r.hand==='Unarmed'?'':r.hand+' hand';
+  const heading=MASTERY_WEAPONS[r.name]?referenceLink('item',r.name,'',r.name):esc(r.name);
+  return '<div class="review-attack-row" data-attack-kind="'+r.kind+'"><div class="review-attack-info"><div class="review-attack-name">'+heading+'</div><div class="small">'+[mode,source,r.range].filter(Boolean).map(esc).join(' · ')+'</div>'+(r.mastery?'<div class="review-attack-mastery"><span class="small">Mastery</span> '+masteryLink(r.mastery)+(r.name==='Psychic Blade'?' <span class="small">(intrinsic)</span>':'')+'</div>':'')+(notes.length?'<div class="small review-attack-notes">'+esc(notes.join(' · '))+'</div>':'')+'</div><div class="review-attack-values"><strong class="accent">'+sign(r.hit)+' to hit</strong><b>'+esc(r.damage)+'</b></div></div>';
+ };
+ const groups=[['melee','Melee attacks'],['ranged','Ranged attacks']].map(([kind,label])=>{const group=rows.filter(r=>r.kind===kind);return group.length?'<div class="review-attack-group" data-attack-group="'+kind+'"><h3>'+label+'</h3>'+group.map(rowMarkup).join('')+'</div>':'';}).join('');
+ const shown=new Set(rows.filter(r=>r.mastery).map(r=>canonicalMasteryWeapon(r.name)));
+ const other=[...selectedWeaponMasteries()].filter(n=>!shown.has(n));
+ const otherMastery=other.length?'<div class="review-attack-other"><h3>Other trained weapon masteries</h3><div class="tag-list">'+other.map(n=>'<span class="pill">'+referenceLink('item',n,'',n)+' · '+masteryLink(MASTERY_WEAPONS[n].mastery)+'</span>').join('')+'</div></div>':'';
+ const conditional=rows.some(r=>r.extra&&r.mode.startsWith('Light extra attack'))?'<p class="small">Light extra attacks require an attack with the other Light weapon; they are not included in the base attack count.</p>':'';
+ return card('Attacks','<div class="review-attack-count"><div><div class="label">Attacks per Attack Action</div><strong>'+count+'</strong></div>'+(p?'<div><div class="label">Pact weapon attacks</div><strong>'+p.attacks+'</strong></div>':'')+'</div>'+groups+otherMastery+conditional+(p?'<p class="small">Pact weapon damage excludes fighting style and magic item bonuses.</p>':''));
+}
 function renderAttacks(d,review=false){
- const rows=weaponRows(d),alerts=review?[]:gearWarnings(d);
+ if(review)return renderReviewAttacks(d);
+ const rows=weaponRows(d),alerts=gearWarnings(d);
  if(!rows.length&&!alerts.length)return '';
  return card('Equipped attacks',alerts.map(a=>'<p class="info warn-box">'+esc(a)+'</p>').join('')+(rows.length?
   '<div class="stack">'+rows.map(r=>'<div class="choice-card"><div class="row space"><b>'+esc(r.name)+' · '+r.mode+'</b><strong class="accent">'+sign(r.hit)+' to hit</strong></div><div>'+esc(r.damage)+'</div><div class="small">'+(r.hand==='Unarmed'||r.hand==='Manifested'?r.hand:r.hand+' hand')+' · '+r.info.join(' · ')+'</div></div>').join('')+'</div><p class="small">Each row is an attack option. Use a Light extra attack only after attacking with the other Light weapon. Situational effects, spells and magic bonuses are excluded.</p>':''));
@@ -924,7 +964,7 @@ function classResourceRows(d=derived()){
  }
  return rows;
 }
-function renderClassResources(d=derived()){const rows=classResourceRows(d);return Object.keys(d.counts).length?card('Class resources','<div class="grid-3"><div><div class="label">Attacks per Attack action (ordinary weapon)</div><b>'+attackActionCount(d)+'</b></div>'+rows.map(x=>'<div><div class="label">'+esc(cl(x.id).name+' · '+x.label)+'</div><b>'+esc(x.value)+'</b></div>').join('')+'</div><p class="small">Maximum allowances and base values, not a live usage tracker.</p>'):'';}
+function renderClassResources(d=derived(),review=false){const rows=classResourceRows(d);return Object.keys(d.counts).length&&(!review||rows.length)?card('Class resources','<div class="grid-3">'+(review?'':'<div><div class="label">Attacks per Attack action (ordinary weapon)</div><b>'+attackActionCount(d)+'</b></div>')+rows.map(x=>'<div><div class="label">'+esc(cl(x.id).name+' · '+x.label)+'</div><b>'+esc(x.value)+'</b></div>').join('')+'</div><p class="small">Maximum allowances and base values, not a live usage tracker.</p>'):'';}
 function pactWeaponOptions(){return Object.keys(MASTERY_WEAPONS).filter(n=>MASTERY_WEAPONS[n].melee&&ITEM_PREVIEW_METADATA[n.toLowerCase()]?.dmg1).sort();}
 function pactInvocationActive(name){return invocationDependencyValid(name,levelCount().warlock||0,state.options.EI||[])&&(state.options.EI||[]).includes(name);}
 function pactWeaponProfile(d=derived()){
@@ -1463,8 +1503,8 @@ let validation=w.length?card('Build warnings','<div class="stack">'+w.map(x=>'<d
 const weight=carryingWeight(),weightCard=weight.total>0?card('Carrying weight',weightSummary(weight)):'';
 return '<div class="review-page">'+head('Summary','Build review','Review and export your planned build. Print this page for a readable build record.','<div class="row">'+btn('Print build','print','','primary')+'</div>')+details+
  reviewColumns(
-  [validation,progress,renderOrders(d,true),renderClassChoices(true),fr,renderMastery(true),invocationRows,renderWildShape(true),notes],
-  [card('Saving throws',renderSavingThrows(d)),speciesBenefits(d,true),renderDefenses(d),renderFeatEffects(d),renderClassResources(d),renderPactWeapon(d,true),renderCompanion(),renderAttacks(d,true),weightCard,spells,spellLevels]
+  [validation,progress,renderOrders(d,true),renderClassChoices(true),fr,invocationRows,renderWildShape(true),notes],
+  [card('Saving throws',renderSavingThrows(d)),speciesBenefits(d,true),renderDefenses(d),renderFeatEffects(d),renderAttacks(d,true),renderClassResources(d,true),renderCompanion(),weightCard,spells,spellLevels]
  )+'</div>';
 }
 function spellSaveDCs(d){

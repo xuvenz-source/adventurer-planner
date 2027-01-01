@@ -713,7 +713,8 @@ console.log('PASS: actual class data HP, saves, initiative and proficiency acros
  assert.equal(pactWeaponProfile().attacks,3);
  assert.equal(pactWeaponProfile().heavy,true);
  assert.equal(pactWeaponProfile().lifedrinker,true);
- assert.ok(renderReview().includes('Pact of the Blade weapon'));
+ assert.ok(renderReview().includes('Conjured pact weapon')&&renderReview().includes('Pact weapon attacks'));
+ assert.ok(!renderReview().includes('<h2>Pact of the Blade weapon</h2>'));
  assert.equal(state.gearSlots.main,'');
  state=loadState(JSON.parse(JSON.stringify(state)));
  assert.equal(state.pactWeapon,'Greatsword');assert.equal(state.pactWeaponDamage,'Radiant');
@@ -802,6 +803,38 @@ console.log('PASS: actual class data HP, saves, initiative and proficiency acros
  assert.equal(humanOriginAllowed('Alert'),false);
  assert.ok(classChoiceWarnings().some(x=>x.includes('Human origin feat duplicates')));
  console.log('PASS: duplicate feat prevention, feat mastery and damage choices, automatic feat spells, tool grants, unarmed options and species benefits');
+ // Review consolidates attack count, masteries and melee/ranged modes, without losing known masteries.
+ build(Array(5).fill('fighter'),{masteryChoices:{fighter:['Dagger','Quarterstaff','Longbow','Whip']}});
+ equip('Dagger','Shortsword');
+ let attacks=reviewAttackRows(derived()),page=renderReviewAttacks(derived());
+ assert.equal(attacks.filter(x=>x.name==='Dagger'&&x.kind==='melee').length,2);
+ assert.equal(attacks.filter(x=>x.name==='Dagger'&&x.kind==='ranged').length,2);
+ assert.ok(attacks.filter(x=>x.name==='Dagger').every(x=>x.mastery==='Nick'));
+ assert.ok(attacks.filter(x=>x.name==='Shortsword').every(x=>!x.mastery));
+ assert.ok(attacks.some(x=>x.name==='Dagger'&&x.kind==='ranged'&&x.range==='20/60 ft.'));
+ assert.ok(page.includes('data-attack-group="melee"')&&page.includes('data-attack-group="ranged"'));
+ assert.ok(page.includes('Attacks per Attack Action</div><strong>2'));
+ assert.ok(page.includes('Nick: can be part of Attack action, once per turn'));
+ assert.ok(page.includes('Other trained weapon masteries')&&page.includes('Quarterstaff'));
+ assert.ok(!renderReview().includes('<h2>Weapon Mastery</h2>'));
+ assert.equal(renderReview().split('Attacks per Attack Action').length-1,1);
+ assert.ok(!renderReview().includes('Attacks per Attack action (ordinary weapon)'));
+ equip('Staff');attacks=reviewAttackRows(derived());
+ assert.ok(attacks.filter(x=>x.name==='Staff').every(x=>x.mastery==='Topple'&&x.kind==='melee'));
+ assert.ok(!renderReviewAttacks(derived()).includes('data-attack-group="ranged"'));
+ equip('Longbow');attacks=reviewAttackRows(derived());
+ assert.ok(attacks.some(x=>x.name==='Longbow'&&x.kind==='ranged'&&x.range==='150/600 ft.'&&x.mastery==='Slow'));
+ assert.ok(!attacks.some(x=>x.name==='Longbow'&&x.kind==='melee'));
+ equip('Whip');assert.ok(reviewAttackRows(derived()).some(x=>x.name==='Whip'&&x.range==='10 ft.'));
+ build(Array(3).fill('rogue'),{subclasses:{rogue:'Soulknife'}});
+ attacks=reviewAttackRows(derived());assert.ok(attacks.filter(x=>x.name==='Psychic Blade').every(x=>x.mastery==='Vex'));
+ assert.ok(renderReviewAttacks(derived()).includes('(intrinsic)'));
+ build(Array(12).fill('warlock'),{options:{EI:['Pact of the Blade','Thirsting Blade','Devouring Blade']},pactWeapon:'Javelin'});
+ page=renderReviewAttacks(derived());assert.ok(page.includes('Pact weapon attacks</div><strong>3'));
+ assert.ok(page.includes('Conjured pact weapon — not equipped'));
+ assert.ok(page.includes('Pact weapon · Thrown')&&page.includes('data-attack-group="ranged"'));
+ assert.ok(!renderReview().includes('<h2>Pact of the Blade weapon</h2>'));
+ console.log('PASS: unified attack review, explicit melee/ranged groups, mastery access, thrown/ranged options, intrinsic Vex and pact attack counts');
  for(const c of D.classes)for(const sub of c.subclasses){
   build(Array(3).fill(c.id),{subclasses:{[c.id]:sub.id}});
   for(const fn of [renderCharacter,renderAbilities,renderReview])assert.ok(fn().length>500,c.id+' '+sub.id);

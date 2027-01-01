@@ -573,3 +573,19 @@ html[data-theme="light"] .spell-table .iconbtn.remove{border-color:var(--red);co
  .review-column>.card{margin:0 0 10px;break-inside:avoid}
  .review-column .table-wrap{overflow:visible}
 }
+
+
+/* Compact Build Review combat summary; independent groups avoid mixing attack types. */
+.review-attack-count{display:flex;gap:18px;align-items:flex-start;flex-wrap:wrap;padding:10px 12px;background:var(--surface-2);border:1px solid var(--line);border-radius:7px}
+.review-attack-count strong{font-family:var(--serif);font-size:25px;line-height:1.1;color:var(--accent)}
+.review-attack-group,.review-attack-other{margin-top:16px}
+.review-attack-group h3,.review-attack-other h3{color:var(--accent);margin:0 0 6px}
+.review-attack-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(80px,auto);gap:8px;align-items:start;padding:9px 0;border-top:1px solid var(--line)}
+.review-attack-info{min-width:0}
+.review-attack-name{font-family:var(--serif);font-size:18px;font-weight:600;line-height:1.15}
+.review-attack-values{text-align:right;display:flex;flex-direction:column;gap:3px;min-width:0}
+.review-attack-values strong,.review-attack-values b{font-variant-numeric:tabular-nums}
+.review-attack-mastery{display:flex;gap:5px;align-items:baseline;flex-wrap:wrap;margin-top:3px}
+.review-attack-notes{margin-top:3px}
+.review-attack-other .tag-list{gap:6px}
+@media print{.review-attack-count{background:#fff;border-color:#aaa}.review-attack-row{break-inside:avoid}}
