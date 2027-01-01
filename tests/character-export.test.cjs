@@ -37,6 +37,17 @@ for(const [level,uses] of [[1,2],[2,2],[3,3],[6,4],[12,5],[17,6],[20,6]]){
  assert.equal(rage.actionEconomy,'bonus-action');
 }
 assert.equal(ctx.exportFeatureMechanics('Rage',{barbarian:17},'fighter').uses,null);
+for(const level of [2,3,5,10,20]){
+ const focus=ctx.exportFeatureMechanics("Monk's Focus",{monk:level},'monk');
+ assert.equal(focus.uses.maximum,level);
+ assert.equal(focus.uses.remaining,null);
+}
+for(const [level,cha,uses,recharge] of [[1,0,1,'long-rest'],[4,3,3,'long-rest'],[5,4,4,'short-or-long-rest'],[10,5,5,'short-or-long-rest']]){
+ const inspiration=ctx.exportFeatureMechanics('Bardic Inspiration',{bard:level},'bard',{cha});
+ assert.equal(inspiration.uses.maximum,uses);
+ assert.equal(inspiration.recharge,recharge);
+}
+assert.equal(ctx.exportFeatureMechanics("Monk's Focus",{monk:10},'bard').uses,null);
 assert.equal(output.derived.rulesCoverage.features.verifiedMechanics,1);
 assert.equal(output.derived.rulesCoverage.features.unclassifiedMechanics.length,0);
 assert.equal(output.derived.rulesCoverage.features.withDescription,1);
