@@ -559,6 +559,7 @@ for(const spell of bundledData.spells){
  const expected=[];
  if(m.damage?.scope)expected.push({kind:'damage',scope:m.damage.scope,trigger:null,source:'verified-numerical-profile'});
  for(const rule of m.effectRules){
+  if(rule.kind==='temporary-hit-points'&&rule.timing)expected.push({kind:'temporary-hit-points',timing:rule.timing,amount:rule.amount??null,source:'verified-effect-rule'});
   if(rule.kind!=='damage-trigger')continue;
   const triggers=Array.isArray(rule.triggers)?rule.triggers:rule.trigger?[rule.trigger]:[];
   for(const trigger of triggers)expected.push({kind:'damage-trigger',scope:null,trigger,frequency:rule.frequency??null,source:'verified-effect-rule'});
@@ -593,6 +594,7 @@ for(const spell of bundledData.spells){
  assert.deepEqual(m.recurringProfile,expected,spell.name);
  assert.equal(m.recurringProfileStatus,expected.length?'verified-partial':'unverified',spell.name);
 }
+assert.ok(actualSpell('Heroism').recurringProfile.some(x=>x.kind==='temporary-hit-points'&&x.timing==='start-of-target-turn'&&x.amount.kind==='spellcasting-ability-modifier'));
 assert.ok(actualSpell('Regenerate').recurringProfile.some(x=>x.kind==='healing'&&x.amount===1&&x.timing==='start-of-target-turn'));
 assert.ok(actualSpell('Spirit Guardians').recurringProfile.some(x=>x.timing==='creature-ends-turn-in-area'&&x.frequency==='once-per-turn'));
 assert.equal(actualSpell('Witch Bolt').recurringProfileStatus,'unverified');
