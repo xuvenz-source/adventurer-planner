@@ -567,6 +567,22 @@ for(const spell of bundledData.spells){
  assert.equal(m.eventProfileStatus,expected.length?'verified-partial':'unverified',spell.name);
  assert.ok(m.eventProfile.every(e=>e.source==='verified-numerical-profile'||e.source==='verified-effect-rule'),spell.name);
 }
+
+for(const spell of bundledData.spells){
+ const m=actualSpell(spell.name),expected=[];
+ for(let i=0;i<m.effectRules.length;i++){
+  const rule=m.effectRules[i];
+  if(Array.isArray(rule.chooseOne)&&rule.chooseOne.length)expected.push({ruleIndex:i,kind:'choose-one',options:[...rule.chooseOne],source:'verified-effect-rule'});
+  if(typeof rule.restriction==='string'&&rule.restriction.startsWith('chosen-'))expected.push({ruleIndex:i,kind:'chosen-restriction',restriction:rule.restriction,source:'verified-effect-rule'});
+ }
+ assert.deepEqual(m.choiceProfile,expected,spell.name);
+ assert.equal(m.choiceProfileStatus,expected.length?'verified-partial':'unverified',spell.name);
+}
+assert.ok(actualSpell('Lesser Restoration').choiceProfile.some(x=>x.kind==='choose-one'&&x.options.includes('paralyzed')));
+assert.ok(actualSpell('Hex').choiceProfile.some(x=>x.restriction==='chosen-ability'));
+assert.equal(actualSpell('Fireball').choiceProfileStatus,'unverified');
+console.log('PASS: bundled spell casting-choice parity and unverified choice safeguards');
+
 console.log('PASS: complete bundled spell event catalog parity, event provenance and unknown-status invariants');
 
 console.log('PASS: distinct verified spell events, repeated trigger frequencies and unknown-event safeguards');
