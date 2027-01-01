@@ -156,6 +156,25 @@ assert.equal(nextRound.state.index,0);
 assert.equal(JSON.stringify(encounter),originalEncounter);
 console.log('PASS: deterministic encounter commands, movement, critical damage, defenses, concentration, multiattack, atomic rejection and turn changes');
 
+const initialized=gameRules.createEncounter({actors:[{...hero,initiative:16,dexterityModifier:2},{...foe,initiative:8,dexterityModifier:1}],grid:encounter.grid});
+assert.equal(initialized.version,1);
+assert.equal(initialized.revision,0);
+assert.deepEqual(initialized.order,['hero','foe']);
+assert.notEqual(initialized.actors[0].position,hero.position);
+assert.notEqual(initialized.actors[0].attacks[0].damage,blade.damage);
+assert.deepEqual(JSON.parse(JSON.stringify(initialized)),initialized);
+assert.throws(()=>gameRules.createEncounter({actors:[{...hero,initiative:16,dexterityModifier:2},{...foe,position:hero.position,initiative:8,dexterityModifier:1}],grid:encounter.grid}),RangeError);
+assert.throws(()=>gameRules.createEncounter({actors:[{...hero,initiative:16,dexterityModifier:2,hp:21}],grid:encounter.grid}),RangeError);
+assert.throws(()=>gameRules.createEncounter({actors:[{...hero,initiative:16,dexterityModifier:2,attacks:[{...blade,kind:'ranged'}]}],grid:encounter.grid}),RangeError);
+const sequenced=cmd(initialized,'move',{destination:{x:0,y:1},expectedRevision:0});
+assert.equal(sequenced.state.revision,1);
+assert.equal(sequenced.events[0].revision,1);
+refused(cmd(sequenced.state,'dash',{expectedRevision:0}),'stale-revision',sequenced.state);
+const sequencedDash=cmd(sequenced.state,'dash',{expectedRevision:1});
+assert.equal(sequencedDash.state.revision,2);
+assert.equal(sequencedDash.events[0].revision,2);
+console.log('PASS: encounter construction, serialized runtime state, immutable profile copies and stale-command rejection');
+
 const fs=require('node:fs');
 const vm=require('node:vm');
 const html=fs.readFileSync(require('node:path').join(__dirname,'..','index.html'),'utf8');
