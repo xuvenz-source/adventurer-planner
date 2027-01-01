@@ -2361,16 +2361,23 @@ function exportResources(features){
  }
  return [...pools.values()];
 }
+// Numerical spell mechanics are deliberately allowlisted: no dice are inferred from
+// damage-type tags or prose. Levels 5/11/17 refer to character level for cantrips.
+const VERIFIED_EXPORT_SPELL_NUMBERS={
+ 'Fire Bolt':{damageDice:{count:1,sides:10},scaling:{kind:'character-level',steps:[{level:1,count:1},{level:5,count:2},{level:11,count:3},{level:17,count:4}],diceSides:10}},
+ 'Fireball':{damageDice:{count:8,sides:6},scaling:{kind:'spell-slot-level',baseSlotLevel:3,additionalDicePerLevel:1,diceSides:6}}
+};
 function exportSpellMetadata(spell){
  const empty={available:false,level:null,school:null,castingTime:null,range:null,duration:null,components:null,concentration:null,ritual:null,damage:null,healing:null,savingThrow:null,attackType:null,scaling:null};
  if(!spell)return empty;
  const duration=spell.duration??null;
  const concentration=typeof spell.concentration==='boolean'?spell.concentration:Array.isArray(duration)?duration.some(d=>d?.concentration===true):null;
- const damage=Array.isArray(spell.damage)?{types:[...spell.damage],dice:null,bonus:null}:null;
+ const verified=VERIFIED_EXPORT_SPELL_NUMBERS[spell.name]||null;
+ const damage=Array.isArray(spell.damage)?{types:[...spell.damage],dice:verified?.damageDice??null,bonus:null}:null;
  const savingThrow=Array.isArray(spell.savingThrow)?{abilities:[...spell.savingThrow],dc:null,onSuccess:null}:null;
  const attackType=Array.isArray(spell.attack)?[...spell.attack]:null;
  return {...empty,available:true,level:spell.level??null,school:spell.school??null,castingTime:spell.time??null,range:spell.range??null,duration,components:spell.components??null,
-  concentration,ritual:typeof spell.ritual==='boolean'?spell.ritual:null,damage,savingThrow,attackType};
+  concentration,ritual:typeof spell.ritual==='boolean'?spell.ritual:null,damage,savingThrow,attackType,scaling:verified?.scaling??null};
 }
 function characterExportV2(){
  const d=derived(), expertise=expertiseAllocation(), expert=new Set(expertise.applied);
