@@ -103,8 +103,24 @@ for(const [level,attacks,advantage,rages] of [[1,1,false,2],[3,1,false,3],[5,2,f
 }
 for(const level of [1,2,5,6,10,14,18,20]){
  const x=await singleClass('monk',level);
- test('independent Monk level '+level,()=>x.combat.armorClass===13&&x.combat.attacksPerAction===(level>=5?2:1)&&(level===1||x.features.some(f=>f.name.toLowerCase()==="monk's focus"&&f.uses?.maximum===level)));
+ test('independent Monk level '+level,()=>x.combat.armorClass===(level===20?17:13)&&x.combat.attacksPerAction===(level>=5?2:1)&&(level===1||x.features.some(f=>f.name.toLowerCase()==="monk's focus"&&f.uses?.maximum===level)));
 }
+
+ // Level 20 Body and Mind raises Dexterity and Wisdom by four each.
+ tab('review');const capstone=(await readExport()).derived;
+ test('Monk capstone ability scores',()=>capstone.abilities.dexterity.score===18&&capstone.abilities.wisdom.score===16&&capstone.abilities.dexterity.modifier===4&&capstone.abilities.wisdom.modifier===3);
+ tab('character');changeField('species','Dwarf');
+ const dwarf=await singleClass('fighter',1);
+ test('Dwarf speed and toughness',()=>dwarf.combat.speed===30&&dwarf.combat.maxHitPoints===13);
+ tab('character');changeField('species','Elf');changeField('variant','Wood Elf Lineage');
+ const elf=await singleClass('fighter',1);
+ test('Wood Elf walking speed',()=>elf.combat.speed===35);
+ for(const [level,speed] of [[1,35],[2,45],[6,50],[10,55],[14,60],[18,65]]){
+ const x=await singleClass('monk',level);
+ test('Wood Elf Monk movement level '+level,()=>x.combat.speed===speed);
+ }
+ const fast=await singleClass('barbarian',5);
+ test('Wood Elf Barbarian Fast Movement',()=>fast.combat.speed===45);
 const result=document.createElement('pre');result.id='browser-smoke-results';result.textContent=checks.join('\n');document.body.appendChild(result);
 })();
 </script>
@@ -126,9 +142,9 @@ with tempfile.TemporaryDirectory() as td:
     from html import unescape
     results=unescape(found.group(1))
     print(results)
-    if 'FAIL ' in results or results.count('PASS ')!=66:
+    if 'FAIL ' in results or results.count('PASS ')!=76:
         raise SystemExit('FAIL: browser smoke checks')
-    print('PASS: all 66 real-browser smoke checks')
+    print('PASS: all 76 real-browser smoke checks')
     # The published GitHub Pages URL is checked separately from the local file.
     # A loaded header alone is not sufficient: JS must populate navigation.
     live=subprocess.run([chrome,'--headless=new','--no-sandbox','--disable-gpu',
