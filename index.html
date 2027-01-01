@@ -48,6 +48,35 @@ a[data-ref-type]{cursor:help}a[data-ref-type]:hover{text-decoration:underline}
 .purchased-item>button{flex-shrink:0;}
 @media(min-width:1100px){.purchased-grid{grid-template-columns:repeat(3,minmax(0,1fr));}}
 @media(max-width:600px){.purchased-grid{grid-template-columns:minmax(0,1fr);}}
+
+/* Responsive, balanced review cards and compact attack summaries. */
+.review-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:14px}
+.review-column{display:flex;flex-direction:column;gap:14px;min-width:0}
+.review-column>.card{margin:0}
+.review-attack-count{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:8px 10px;border:1px solid var(--line);border-radius:7px;margin-bottom:12px}
+.review-attack-count>div{display:flex;align-items:center;gap:8px}
+.review-attack-count .label{font-size:11px}
+.review-attack-count strong{font-size:16px;color:var(--accent)}
+.review-attack-group{margin:0 0 12px}
+.review-attack-group h3{font:600 18px/1.2 var(--serif);color:var(--accent);margin:0 0 6px}
+.review-attack-selector{display:flex;align-items:center;gap:10px;margin-bottom:7px}
+.review-attack-selector .label{flex:0 0 auto;font-size:11px}
+.review-attack-selector select{flex:1;min-width:0;width:100%;padding:6px 8px;border:1px solid var(--line-light);border-radius:6px;background:var(--surface-2)}
+.review-attack-weapon[hidden]{display:none!important}
+.review-attack-row{display:flex;align-items:start;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid var(--line)}
+.review-attack-row:last-child{border-bottom:0}
+.review-attack-info{min-width:0;flex:1}
+.review-attack-name{font-weight:650}
+.review-attack-info .small{font-size:11px;line-height:1.4}
+.review-attack-mastery{display:inline-flex;align-items:center;gap:5px;font-size:11px;margin-top:2px}
+.review-attack-values{display:flex;flex-direction:column;align-items:end;flex:0 0 auto;gap:2px;font-size:12px;white-space:nowrap}
+.review-attack-notes{color:var(--muted)}
+.review-attack-other{border-top:1px solid var(--line);padding-top:9px}
+.review-attack-other h3{font:600 15px/1.3 var(--serif);margin-bottom:5px}
+.review-attack-other .tag-list{gap:5px}
+.review-attack-other .pill{font-size:10px}
+@media(max-width:800px){.review-columns{grid-template-columns:minmax(0,1fr)}}
+@media print{.review-columns{display:block}.review-column{display:block}.review-column>.card{margin-bottom:10px}}
 </style>
 <script>
 // Use a fresh stylesheet URL on every page load so GitHub Pages/browser caches
@@ -905,12 +934,12 @@ function renderReviewAttacks(d){
  return card('Attacks','<div class="review-attack-count"><div><div class="label">Attacks per Attack Action</div><strong>'+count+'</strong></div>'+(p?'<div><div class="label">Pact weapon attacks</div><strong>'+p.attacks+'</strong></div>':'')+'</div>'+groups+otherMastery+(p?'<p class="small">Pact weapon damage excludes fighting style and magic item bonuses.</p>':''));
 }
 function renderAttacks(d,review=false){
- if(review)return renderReviewAttacks(d);
- const rows=weaponRows(d),alerts=gearWarnings(d);
- if(!rows.length&&!alerts.length)return '';
- return card('Equipped attacks',alerts.map(a=>'<p class="info warn-box">'+esc(a)+'</p>').join('')+(rows.length?
-  '<div class="stack">'+rows.map(r=>'<div class="choice-card"><div class="row space"><b>'+esc(r.name)+' · '+r.mode+'</b><strong class="accent">'+sign(r.hit)+' to hit</strong></div><div>'+esc(r.damage)+'</div><div class="small">'+(r.hand==='Unarmed'||r.hand==='Manifested'?r.hand:r.hand+' hand')+' · '+r.info.join(' · ')+'</div></div>').join('')+'</div><p class="small">Each row is an attack option. Use a Light extra attack only after attacking with the other Light weapon. Situational effects, spells and magic bonuses are excluded.</p>':''));
+ const alerts=gearWarnings(d),attacks=renderReviewAttacks(d);
+ if(!attacks&&!alerts.length)return '';
+ if(review||!alerts.length)return attacks;
+ return alerts.map(a=>'<p class="info warn-box">'+esc(a)+'</p>').join('')+attacks;
 }
+
 function classLanguageOptions(){return uniq([...LANGUAGE_OPTIONS,'Druidic']).filter(v=>v!=='Common');}
 function automaticLanguages(){const c=levelCount();return ['Common',...(c.rogue?['Thieves’ Cant']:[]),...(c.druid?['Druidic']:[])];}
 function classLanguageGroups(){const c=levelCount();return [{id:'rogue',label:'Thieves’ Cant',limit:c.rogue?1:0},{id:'ranger',label:'Deft Explorer',limit:c.ranger>=2?2:0}].filter(g=>g.limit);}
@@ -1496,7 +1525,17 @@ function reviewSkillLabel(s,d,ex){
  const min=reliableTalentMinimum(s,d,expert);
  return title(s)+' '+sign(skillCheckModifier(s,d,expert))+(expert?' (Expertise)':'')+(min!==null?' · Min '+min:'')+(src.length?' · '+src.join(', '):'');
 }
-function reviewColumns(left,right){return '<div class="review-columns"><div class="review-column">'+left.filter(Boolean).join('')+'</div><div class="review-column">'+right.filter(Boolean).join('')+'</div></div>';}
+function reviewColumns(left,right){
+ const columns=[[],[]],heights=[0,0];
+ for(const markup of [...left,...right].filter(Boolean)){
+  const plain=markup.replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').trim();
+  const blocks=(markup.match(/<(?:tr|li|p|h3)\b/g)||[]).length;
+  const estimate=Math.max(110,Math.ceil(plain.length/65)*16+blocks*15+65);
+  const col=heights[0]<=heights[1]?0:1;
+  columns[col].push(markup);heights[col]+=estimate+14;
+ }
+ return '<div class="review-columns">'+columns.map(items=>'<div class="review-column">'+items.join('')+'</div>').join('')+'</div>';
+}}
 function renderReview(){let d=derived(),w=warnings(),rows=timeline().filter(t=>t.c),slots=slotTotals(),sources=castingSources();
 let details=card('Character overview','<div class="grid-3"><div><div class="label">Character</div><h3>'+esc(state.name||'Untitled adventurer')+'</h3></div><div><div class="label">Species</div><h3>'+esc(state.species||'Unselected')+' '+esc(state.variant||'')+'</h3></div><div><div class="label">Background</div><h3>'+esc(state.background||'Unselected')+'</h3></div></div><div class="divider"></div><div class="grid-3">'+[['Level',getLevel()],['HP',d.hp],['AC',d.ac],['Initiative',sign(d.initiative)+(d.initiativeAdvantage?' (Advantage)':'')],['Proficiency',sign(d.prof)],['Speed',d.speed?d.speed+' ft':'—'],...(d.speeds.climb!=null?[['Climb Speed',d.speeds.climb+' ft']]:[]),...(d.speeds.swim!=null?[['Swim Speed',d.speeds.swim+' ft']]:[]),...spellSaveDCs(d).map(x=>['Spell Save DC ('+x.ability.toUpperCase()+')',x.dc])].map(([a,b])=>'<div class="choice-card"><div class="label">'+a+'</div><h2>'+b+'</h2></div>').join('')+'</div><div class="divider"></div><div class="ability-grid">'+A.map(a=>'<div class="ability-card"><h3>'+a.toUpperCase()+'</h3><strong class="ability-score">'+d.score[a]+'</strong><span class="ability-mod">'+sign(d.m[a])+'</span></div>').join('')+'</div>');
 let progress=rows.length?card('Class progression','<div class="table-wrap"><table class="table"><thead><tr><th>Level</th><th>Class</th><th>Class level</th><th>Features</th></tr></thead><tbody>'+rows.map(t=>'<tr><td>'+t.i+'</td><td>'+esc(t.c?.name||'Unselected')+'</td><td>'+t.l+'</td><td>'+t.features.map(n=>featureLink(n,t.c,t.sub,t.l)).join(' · ')+'</td></tr>').join('')+'</tbody></table></div>'):'';
