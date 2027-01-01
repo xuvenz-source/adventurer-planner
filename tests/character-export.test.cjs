@@ -264,3 +264,61 @@ assert.equal(verifiedFireball.scaling.baseSlotLevel,3);
 assert.equal(verifiedFireball.scaling.additionalDicePerLevel,1);
 assert.equal(ctx.exportSpellMetadata({name:'Unverified Spell',damage:['fire']}).damage.dice,null);
 console.log('PASS: allowlisted cantrip and spell-slot dice scaling; unknown spells remain explicitly unverified');
+
+const plain=x=>JSON.parse(JSON.stringify(x));
+const cantripCases=[
+ ['Acid Splash','acid',6,'dexterity','none'],['Chill Touch','necrotic',10,null,null],
+ ['Poison Spray','poison',12,null,null],['Ray of Frost','cold',8,null,null],
+ ['Sacred Flame','radiant',8,'dexterity','none'],['Shocking Grasp','lightning',8,null,null],
+ ['Produce Flame','fire',8,null,null],['Mind Sliver','psychic',6,'intelligence','none'],
+ ['Toll the Dead','necrotic',8,'wisdom','none']
+];
+for(const [name,type,sides,save,onSuccess] of cantripCases){
+ const m=plain(ctx.exportSpellMetadata({name,level:0,damage:[type],...(save?{savingThrow:[save]}:{})}));
+ assert.equal(m.numericalStatus,'verified-base-formula',name);
+ assert.deepEqual(m.damage.dice,{count:1,sides},name);
+ assert.deepEqual(m.scaling.steps,[{level:1,count:1},{level:5,count:2},{level:11,count:3},{level:17,count:4}],name);
+ assert.equal(m.scaling.diceSides,sides,name);
+ assert.equal(m.savingThrow?.onSuccess??null,onSuccess,name);
+}
+const toll=plain(ctx.exportSpellMetadata({name:'Toll the Dead',level:0,damage:['necrotic']}));
+assert.deepEqual(toll.damage.conditionalDice,[{condition:'target-missing-hit-points',dice:{count:1,sides:12}}]);
+const blast=plain(ctx.exportSpellMetadata({name:'Eldritch Blast',level:0,damage:['force'],attack:['R']}));
+assert.equal(blast.damage.scope,'per-beam');
+assert.deepEqual(blast.damage.dice,{count:1,sides:10});
+assert.equal(blast.scaling.appliesTo,'beam-count');
+assert.deepEqual(blast.scaling.steps.map(x=>x.count),[1,2,3,4]);
+const missile=plain(ctx.exportSpellMetadata({name:'Magic Missile',level:1,damage:['force']}));
+assert.deepEqual(missile.damage,{types:['force'],dice:{count:1,sides:4},bonus:1,scope:'per-dart'});
+assert.deepEqual(missile.scaling,{kind:'spell-slot-level',baseSlotLevel:1,appliesTo:'dart-count',baseCount:3,additionalCountPerLevel:1});
+for(const [name,level,count,sides,save] of [
+ ['Fireball',3,8,6,'dexterity'],['Lightning Bolt',3,8,6,'dexterity'],
+ ['Burning Hands',1,3,6,'dexterity'],['Thunderwave',1,2,8,'constitution'],
+ ['Guiding Bolt',1,4,6,null],['Inflict Wounds',1,2,10,'constitution']
+]){
+ const m=plain(ctx.exportSpellMetadata({name,level,damage:['test'],...(save?{savingThrow:[save]}:{})}));
+ assert.deepEqual(m.damage.dice,{count,sides},name);
+ assert.equal(m.scaling.baseSlotLevel,level,name);
+ assert.equal(m.scaling.additionalDicePerLevel,1,name);
+ assert.equal(m.savingThrow?.onSuccess??null,save?'half':null,name);
+}
+for(const [name,level,sides,additional] of [['Cure Wounds',1,8,2],['Healing Word',1,4,2],['Mass Healing Word',3,4,1]]){
+ const m=plain(ctx.exportSpellMetadata({name,level}));
+ assert.deepEqual(m.healing,{dice:{count:2,sides},bonus:{kind:'spellcasting-ability-modifier'}},name);
+ assert.equal(m.damage,null,name);
+ assert.equal(m.scaling.appliesTo,'healing',name);
+ assert.equal(m.scaling.additionalDicePerLevel,additional,name);
+ assert.equal(m.scaling.baseSlotLevel,level,name);
+}
+for(const spell of [{name:'Fire Bolt',level:1,damage:['fire']},{name:'toString',level:0,damage:['fire']},{name:'Unknown Spell',level:3,damage:['fire']}]){
+ const m=ctx.exportSpellMetadata(spell);
+ assert.equal(m.numericalStatus,'unverified');
+ assert.equal(m.damage.dice,null);
+ assert.equal(m.scaling,null);
+}
+ctx.D.spells.push({name:'Fire Bolt',level:0,damage:['fire'],attack:['R']},{name:'Fireball',level:3,damage:['fire'],savingThrow:['dexterity']});
+state.spells={wizard:['Fire Bolt','Fireball']};
+const numericalExport=plain(ctx.characterExportV2());
+assert.equal(numericalExport.derived.spellcasting.knownSpellEntries[0].mechanics.scaling.kind,'character-level');
+assert.equal(numericalExport.derived.spellcasting.knownSpellEntries[1].mechanics.savingThrow.onSuccess,'half');
+console.log('PASS: expanded spell formulas, conditional dice, beam/dart counts, healing, and serialized export');

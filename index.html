@@ -2363,21 +2363,54 @@ function exportResources(features){
 }
 // Numerical spell mechanics are deliberately allowlisted: no dice are inferred from
 // damage-type tags or prose. Levels 5/11/17 refer to character level for cantrips.
+function exportCantripSteps(){
+ return [1,5,11,17].map((level,i)=>({level,count:i+1}));
+}
+function exportCantripDice(sides,onSuccess=null){
+ return {level:0,damageDice:{count:1,sides},scaling:{kind:'character-level',steps:exportCantripSteps(),diceSides:sides},onSuccess};
+}
+function exportSlotDice(level,count,sides,additionalDicePerLevel,onSuccess=null){
+ return {level,damageDice:{count,sides},scaling:{kind:'spell-slot-level',baseSlotLevel:level,additionalDicePerLevel,diceSides:sides},onSuccess};
+}
+function exportHealingDice(level,count,sides,additionalDicePerLevel){
+ return {level,healing:{dice:{count,sides},bonus:{kind:'spellcasting-ability-modifier'}},scaling:{kind:'spell-slot-level',baseSlotLevel:level,additionalDicePerLevel,diceSides:sides,appliesTo:'healing'}};
+}
 const VERIFIED_EXPORT_SPELL_NUMBERS={
- 'Fire Bolt':{damageDice:{count:1,sides:10},scaling:{kind:'character-level',steps:[{level:1,count:1},{level:5,count:2},{level:11,count:3},{level:17,count:4}],diceSides:10}},
- 'Fireball':{damageDice:{count:8,sides:6},scaling:{kind:'spell-slot-level',baseSlotLevel:3,additionalDicePerLevel:1,diceSides:6}}
+ 'Fire Bolt':exportCantripDice(10),
+ 'Acid Splash':exportCantripDice(6,'none'),
+ 'Chill Touch':exportCantripDice(10),
+ 'Poison Spray':exportCantripDice(12),
+ 'Ray of Frost':exportCantripDice(8),
+ 'Sacred Flame':exportCantripDice(8,'none'),
+ 'Shocking Grasp':exportCantripDice(8),
+ 'Produce Flame':exportCantripDice(8),
+ 'Mind Sliver':exportCantripDice(6,'none'),
+ 'Toll the Dead':{...exportCantripDice(8,'none'),conditionalDice:[{condition:'target-missing-hit-points',dice:{count:1,sides:12}}]},
+ 'Eldritch Blast':{level:0,damageDice:{count:1,sides:10},damageScope:'per-beam',scaling:{kind:'character-level',appliesTo:'beam-count',steps:exportCantripSteps()}},
+ 'Fireball':exportSlotDice(3,8,6,1,'half'),
+ 'Lightning Bolt':exportSlotDice(3,8,6,1,'half'),
+ 'Burning Hands':exportSlotDice(1,3,6,1,'half'),
+ 'Thunderwave':exportSlotDice(1,2,8,1,'half'),
+ 'Guiding Bolt':exportSlotDice(1,4,6,1),
+ 'Inflict Wounds':exportSlotDice(1,2,10,1,'half'),
+ 'Magic Missile':{level:1,damageDice:{count:1,sides:4},damageBonus:1,damageScope:'per-dart',scaling:{kind:'spell-slot-level',baseSlotLevel:1,appliesTo:'dart-count',baseCount:3,additionalCountPerLevel:1}},
+ 'Cure Wounds':exportHealingDice(1,2,8,2),
+ 'Healing Word':exportHealingDice(1,2,4,2),
+ 'Mass Healing Word':exportHealingDice(3,2,4,1)
 };
 function exportSpellMetadata(spell){
- const empty={available:false,level:null,school:null,castingTime:null,range:null,duration:null,components:null,concentration:null,ritual:null,damage:null,healing:null,savingThrow:null,attackType:null,scaling:null};
+ const empty={available:false,level:null,school:null,castingTime:null,range:null,duration:null,components:null,concentration:null,ritual:null,damage:null,healing:null,savingThrow:null,attackType:null,scaling:null,numericalStatus:'unverified'};
  if(!spell)return empty;
  const duration=spell.duration??null;
  const concentration=typeof spell.concentration==='boolean'?spell.concentration:Array.isArray(duration)?duration.some(d=>d?.concentration===true):null;
- const verified=VERIFIED_EXPORT_SPELL_NUMBERS[spell.name]||null;
- const damage=Array.isArray(spell.damage)?{types:[...spell.damage],dice:verified?.damageDice??null,bonus:null}:null;
- const savingThrow=Array.isArray(spell.savingThrow)?{abilities:[...spell.savingThrow],dc:null,onSuccess:null}:null;
+ const candidate=Object.hasOwn(VERIFIED_EXPORT_SPELL_NUMBERS,spell.name)?VERIFIED_EXPORT_SPELL_NUMBERS[spell.name]:null;
+ const verified=candidate?.level===spell.level?candidate:null;
+ const damage=Array.isArray(spell.damage)?{types:[...spell.damage],dice:verified?.damageDice??null,bonus:verified?.damageBonus??null,
+  ...(verified?.damageScope?{scope:verified.damageScope}:{}),...(verified?.conditionalDice?{conditionalDice:verified.conditionalDice}:{})}:null;
+ const savingThrow=Array.isArray(spell.savingThrow)?{abilities:[...spell.savingThrow],dc:null,onSuccess:verified?.onSuccess??null}:null;
  const attackType=Array.isArray(spell.attack)?[...spell.attack]:null;
  return {...empty,available:true,level:spell.level??null,school:spell.school??null,castingTime:spell.time??null,range:spell.range??null,duration,components:spell.components??null,
-  concentration,ritual:typeof spell.ritual==='boolean'?spell.ritual:null,damage,savingThrow,attackType,scaling:verified?.scaling??null};
+  concentration,ritual:typeof spell.ritual==='boolean'?spell.ritual:null,damage,healing:verified?.healing??null,savingThrow,attackType,scaling:verified?.scaling??null,numericalStatus:verified?'verified-base-formula':'unverified'};
 }
 function characterExportV2(){
  const d=derived(), expertise=expertiseAllocation(), expert=new Set(expertise.applied);
