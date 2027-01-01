@@ -543,6 +543,17 @@ for(const spell of bundledData.spells){
 }
 assert.equal(actualSpell('Thunderwave').rangeProfile.shape,'cube');
 assert.equal(actualSpell('Cone of Cold').rangeProfile.shape,'cone');
+
+assert.deepEqual(actualSpell('Magic Missile').eventProfile,[{kind:'damage',scope:'per-dart',trigger:null,source:'verified-numerical-profile'}]);
+assert.equal(actualSpell('Moonbeam').eventProfile[0].scope,'per-save');
+assert.equal(actualSpell('Spirit Guardians').eventProfile.filter(e=>e.kind==='damage-trigger').length,3);
+assert.ok(actualSpell('Spirit Guardians').eventProfile.some(e=>e.trigger==='creature-ends-turn-in-area'&&e.frequency==='once-per-turn'));
+assert.ok(actualSpell('Armor of Agathys').eventProfile.some(e=>e.trigger==='melee-attack-hits-caster-while-temporary-hit-points-remain'));
+assert.equal(actualSpell('Witch Bolt').eventProfileStatus,'unverified');
+assert.deepEqual(actualSpell('Witch Bolt').eventProfile,[]);
+assert.equal(actualSpell('Fireball').eventProfileStatus,'unverified');
+console.log('PASS: distinct verified spell events, repeated trigger frequencies and unknown-event safeguards');
+
 console.log('PASS: point/area geometry invariants, distinct damage components and positive dice scaling');
 
 console.log('PASS: all bundled spell duration, range, component and condition-tag profiles; explicit effect triggers, additional numerical formulas and area-origin restrictions');
