@@ -58,6 +58,14 @@ assert.equal(ctx.exportFeatureMechanics('Wild Shape',{druid:20},'cleric').uses,n
 const invalid=ctx.exportConsistencyChecks({...d,counts:{rogue:2}},output.derived.abilities,output.derived.skills,output.derived.features,output.derived.attacks,output.derived.spellcasting.knownSpellEntries);
 assert.equal(invalid.passed,false);
 assert.ok(invalid.failed.includes('classLevelSum'));
+const wrongAbilities=JSON.parse(JSON.stringify(output.derived.abilities));
+wrongAbilities.dexterity.modifier=99;
+const badMath=ctx.exportConsistencyChecks(d,wrongAbilities,output.derived.skills,output.derived.features,output.derived.attacks,output.derived.spellcasting.knownSpellEntries);
+assert.ok(badMath.failed.includes('abilityModifiersMatch'));
+const invalidResources=ctx.exportConsistencyChecks(d,output.derived.abilities,output.derived.skills,[{...output.derived.features[0],uses:{maximum:-1,remaining:null}}],output.derived.attacks,output.derived.spellcasting.knownSpellEntries);
+assert.ok(invalidResources.failed.includes('resourceCapacityValid'));
+const invalidSpell=ctx.exportConsistencyChecks(d,output.derived.abilities,output.derived.skills,output.derived.features,output.derived.attacks,[{source:'rogue',name:'Invalid',level:10}]);
+assert.ok(invalidSpell.failed.includes('spellLevelsValid'));
 assert.equal(output.derived.rulesCoverage.features.verifiedMechanics,1);
 assert.equal(output.derived.rulesCoverage.features.unclassifiedMechanics.length,0);
 assert.equal(output.derived.rulesCoverage.features.withDescription,1);
