@@ -2215,13 +2215,19 @@ const VERIFIED_EXPORT_FEATURE_MECHANICS={
  'uncanny dodge':{actionEconomy:'reaction',mechanicalClassification:'defense',recharge:null,uses:null},
  'evasion':{actionEconomy:'passive',mechanicalClassification:'defense',recharge:null,uses:null},
  'extra attack':{actionEconomy:'passive',mechanicalClassification:'attack-modifier',recharge:null,uses:null},
- 'sneak attack':{actionEconomy:'passive',mechanicalClassification:'damage-modifier',recharge:'turn',uses:null}
+ 'sneak attack':{actionEconomy:'passive',mechanicalClassification:'damage-modifier',recharge:'turn',uses:null},
+ 'rage':{actionEconomy:'bonus-action',mechanicalClassification:'resource',recharge:'long-rest-and-short-rest-recovery',uses:null}
 };
 function exportFeatureMechanics(name,classLevels={},classId=null){
  const key=String(name).toLowerCase(),match=VERIFIED_EXPORT_FEATURE_MECHANICS[key];
  if(!match)return {actionEconomy:null,uses:null,recharge:null,mechanicalClassification:'unclassified',interpretationStatus:'requires-rules-review'};
  const mechanics={...match,interpretationStatus:'verified-basic-timing'};
  const fighter=Number(classLevels.fighter)||0;
+ const barbarian=Number(classLevels.barbarian)||0;
+ if(key==='rage'&&classId==='barbarian'&&barbarian>=1){
+  mechanics.uses={maximum:barbarian>=17?6:barbarian>=12?5:barbarian>=6?4:barbarian>=3?3:2,remaining:null,tracking:'per-long-rest',basis:'barbarian-level'};
+  mechanics.interpretationStatus='verified-resource-capacity';
+ }
  if(key==='action surge'&&classId==='fighter'&&fighter>=2){
   mechanics.uses={maximum:fighter>=17?2:1,remaining:null,tracking:'per-rest',basis:'fighter-level'};
   mechanics.interpretationStatus='verified-resource-capacity';
