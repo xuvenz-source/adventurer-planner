@@ -544,6 +544,59 @@ console.log('PASS: actual class data HP, saves, initiative and proficiency acros
   assert.equal(equip('Quarterstaff','Shield').find(r=>r.name==='Unarmed Strike').damage,'3 bludgeoning');
  }
  console.log('PASS: multiclass proficiency choices, Mercy, Hunter, Beast Master, Wild Heart, Shadow senses and Monk unarmed previews');
+ // Wild Shape is driven by Druid level, not the multiclass character level.
+ build(['druid','druid',...Array(6).fill('fighter')]);
+ assert.equal(wildShapeProfile().limit,4);
+ assert.equal(wildShapeProfile().maxCR,0.25);
+ assert.equal(wildShapeProfile().fly,false);
+ state.wildShapeForms=normalizeWildForms([{preset:'Wolf'},{preset:'Wolf'},{preset:'Owl'},{preset:'custom',name:'Approved Beast',cr:0.25,fly:false}]);
+ assert.ok(wildShapeWarnings().some(x=>x.includes('Duplicate form')));
+ assert.ok(wildShapeWarnings().some(x=>x.includes('Flying forms require')));
+ assert.ok(wildShapeWarnings().some(x=>x.includes('2/4')));
+ assert.ok(renderAbilities().includes('Wild Shape forms'));
+ state=loadState(JSON.parse(JSON.stringify(state)));
+ assert.equal(state.wildShapeForms[3].name,'Approved Beast');
+ build(Array(6).fill('druid'),{subclasses:{druid:'Moon'}});
+ assert.equal(wildShapeProfile().maxCR,2);
+ assert.equal(wildShapeProfile().limit,6);
+ assert.equal(wildShapeProfile().tempHP,18);
+ assert.equal(wildShapeProfile().minAC,16);
+ state.plan.push('druid','druid');
+ assert.equal(wildShapeProfile().fly,true);
+ assert.equal(wildShapeProfile().limit,8);
+ state.plan.length=1;
+ assert.equal(wildShapeProfile(),null);
+ // Companion HP is class-based while attack proficiency follows character level.
+ build([...Array(3).fill('ranger'),...Array(6).fill('fighter')],{subclasses:{ranger:'Beast Master'},beastCompanion:'Beast of the Land'});
+ assert.equal(companionProfile().hp,20);
+ assert.equal(companionProfile().attack,7);
+ assert.equal(companionProfile().ac,16);
+ assert.equal(companionProfile().damage,'1d8+5');
+ state.beastCompanion='Beast of the Sea';
+ assert.equal(companionProfile().damage,'1d6+5');
+ assert.equal(companionProfile().escapeDC,15);
+ state.beastCompanion='Beast of the Sky';
+ assert.equal(companionProfile().hp,16);
+ assert.equal(companionProfile().damage,'1d4+6');
+ assert.equal(companionProfile().hitDice,'3d6');
+ state.plan=Array(11).fill('ranger');
+ assert.equal(companionProfile().strikes,2);
+ assert.ok(renderReview().includes('Primal Companion statistics'));
+ state.subclasses.ranger='Hunter';
+ assert.equal(companionProfile(),null);
+ // Retained off-class spell selections must not count as known.
+ build(['wizard'],{spells:{wizard:['Fire Bolt','Magic Missile'],cleric:['Bless']}});
+ assert.ok(activeKnownSpells().includes('Magic Missile'));
+ assert.ok(!activeKnownSpells().includes('Bless'));
+ build(Array(3).fill('rogue'),{subclasses:{rogue:'Arcane Trickster'},spells:{rogue:['Mage Hand','Fire Bolt']}});
+ assert.equal(spellCounts('rogue').can,1);
+ build(Array(3).fill('cleric'),{subclasses:{cleric:'Life'}});
+ const grant=autoGrants().find(g=>g.source==='Life Domain'&&g.kind==='prepared');
+ assert.ok(grant,'Life Domain automatically prepared spell');
+ state.spells.cleric=[grant.name];
+ assert.equal(spellCounts('cleric').prep,0);
+ assert.ok(activeKnownSpells().includes(grant.name));
+ console.log('PASS: Wild Shape selection, companion scaling, fixed spell allowances and active known spells');
  for(const c of D.classes)for(const sub of c.subclasses){
   build(Array(3).fill(c.id),{subclasses:{[c.id]:sub.id}});
   for(const fn of [renderCharacter,renderAbilities,renderReview])assert.ok(fn().length>500,c.id+' '+sub.id);
