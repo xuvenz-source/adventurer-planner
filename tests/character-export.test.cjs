@@ -559,7 +559,6 @@ for(const spell of bundledData.spells){
  const expected=[];
  if(m.damage?.scope)expected.push({kind:'damage',scope:m.damage.scope,trigger:null,source:'verified-numerical-profile'});
  for(const rule of m.effectRules){
-  if(rule.kind==='temporary-hit-points'&&rule.timing)expected.push({kind:'temporary-hit-points',timing:rule.timing,amount:rule.amount??null,source:'verified-effect-rule'});
   if(rule.kind!=='damage-trigger')continue;
   const triggers=Array.isArray(rule.triggers)?rule.triggers:rule.trigger?[rule.trigger]:[];
   for(const trigger of triggers)expected.push({kind:'damage-trigger',scope:null,trigger,frequency:rule.frequency??null,source:'verified-effect-rule'});
@@ -587,6 +586,7 @@ for(const spell of bundledData.spells){
  const m=actualSpell(spell.name),expected=[];
  if(m.healing?.recurring)expected.push({kind:'healing',timing:m.healing.recurring.timing??null,amount:m.healing.recurring.amount??null,source:'verified-numerical-profile'});
  for(const rule of m.effectRules){
+  if(rule.kind==='temporary-hit-points'&&rule.timing)expected.push({kind:'temporary-hit-points',timing:rule.timing,amount:rule.amount??null,source:'verified-effect-rule'});
   if(rule.kind!=='damage-trigger')continue;
   const triggers=Array.isArray(rule.triggers)?rule.triggers:rule.trigger?[rule.trigger]:[];
   for(const trigger of triggers)expected.push({kind:'damage-trigger',timing:trigger,frequency:rule.frequency??null,source:'verified-effect-rule'});
