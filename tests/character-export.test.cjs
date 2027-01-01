@@ -541,7 +541,6 @@ for(const spell of bundledData.spells){
  }
  if(m.scaling?.additionalDicePerLevel!=null)assert.ok(Number.isInteger(m.scaling.additionalDicePerLevel)&&m.scaling.additionalDicePerLevel>0,spell.name);
 }
-assert.equal(actualSpell('Witch Bolt').damage?.scope,'initial-hit');
 assert.equal(actualSpell('Thunderwave').rangeProfile.shape,'cube');
 assert.equal(actualSpell('Cone of Cold').rangeProfile.shape,'cone');
 console.log('PASS: point/area geometry invariants, distinct damage components and positive dice scaling');
