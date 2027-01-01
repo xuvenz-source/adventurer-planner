@@ -204,6 +204,16 @@ for(const level of [1,2,5,6,10,14,18,20]){
  test('Mystic Arcanum selections and separate pact pool',()=>arcanum.spellcasting.mysticArcanum.entries.every((e,i)=>e.selectedSpell===['Circle of Death','Forcecage','Demiplane','Foresight'][i]&&e.status==='selected')&&arcanum.spellcasting.slotPools.pact.maximum===4&&arcanum.spellcasting.slotPools.standard.length===0);
  const low=await singleClass('warlock',11);
  test('Mystic Arcanum retained spells are not active',()=>low.spellcasting.mysticArcanum.retainedIneligible.length===3&&low.spellcasting.activeKnownSpellNames.includes('Circle of Death')&&!low.spellcasting.activeKnownSpellNames.includes('Foresight'));
+
+ test('Arcanum per-source casting profile',()=>low.spellcasting.spellEntries.some(e=>e.source==='arcanum'&&e.name==='Circle of Death'&&e.availability==='eligible-selection'&&e.casting.ability==='charisma'&&e.casting.baseSaveDC===12));
+ test('Arcanum inactive retained choice profile',()=>low.spellcasting.spellEntries.some(e=>e.source==='arcanum'&&e.name==='Foresight'&&e.availability==='ineligible-spell'&&e.casting.ability===null));
+ await singleClass('cleric',5);tab('levels');subclass('cleric','Light Domain');tab('review');
+ const light=(await readExport()).derived;
+ test('Light Domain automatic Fireball export',()=>light.spellcasting.automaticGrantEntries.some(e=>e.name==='Fireball'&&e.acquisition==='automatic'&&e.originId==='cleric:Light'&&e.casting.ability==='wisdom'&&e.mechanics.savingThrow.dc===12&&e.mechanics.damage.dice.count===8));
+ test('Automatic grants included in consolidated records',()=>light.spellcasting.spellEntries.length===light.spellcasting.knownSpellEntries.length+light.spellcasting.automaticGrantEntries.length);
+ await singleClass('rogue',3);tab('levels');subclass('rogue','Arcane Trickster');tab('review');
+ const trick=(await readExport()).derived;
+ test('Arcane Trickster automatic Mage Hand export',()=>trick.spellcasting.automaticGrantEntries.some(e=>e.name==='Mage Hand'&&e.casting.ability==='intelligence'&&e.casting.baseSaveDC===13));
 const result=document.createElement('pre');result.id='browser-smoke-results';result.textContent=checks.join('\n');document.body.appendChild(result);
 })();
 </script>
@@ -225,9 +235,9 @@ with tempfile.TemporaryDirectory() as td:
     from html import unescape
     results=unescape(found.group(1))
     print(results)
-    if 'FAIL ' in results or results.count('PASS ')!=130:
+    if 'FAIL ' in results or results.count('PASS ')!=135:
         raise SystemExit('FAIL: browser smoke checks')
-    print('PASS: all 130 real-browser smoke checks')
+    print('PASS: all 135 real-browser smoke checks')
     # The published GitHub Pages URL is checked separately from the local file.
     # A loaded header alone is not sufficient: JS must populate navigation.
     live=subprocess.run([chrome,'--headless=new','--no-sandbox','--disable-gpu',

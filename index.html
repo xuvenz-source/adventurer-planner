@@ -672,17 +672,18 @@ function speciesSpellProfile(){
  return {key,name:data.name?state.variant:r.name,choices,ability};
 }
 function isHighElf(){return state.species==='Elf'&&state.variant==='High Elf Lineage';}
-function autoGrants(){let grants=[];const spellMap=new Map(D.spells.map(s=>[s.name.toLowerCase(),s.name]));
- function extract(data,level,label,choice){if(!data?.length)return;let named=data.filter(x=>x.name);let sets=named.length?data.filter(x=>x.name===choice||(!x.name)):data;
+function autoGrants(structured=false){let grants=[];const spellMap=new Map(D.spells.map(s=>[s.name.toLowerCase(),s.name]));
+ function extract(data,level,label,choice,origin={}){if(!data?.length)return;let named=data.filter(x=>x.name);let sets=named.length?data.filter(x=>x.name===choice||(!x.name)):data;
  for(const set of sets)for(const kind of ['known','prepared','innate'])if(set[kind]){for(const [req,v] of Object.entries(set[kind])){if(req==='_'||/^\d+$/.test(req)&&Number(req)<=level){
- const walk=node=>{if(typeof node==='string'){let base=node.split('|')[0].toLowerCase();let name=spellMap.get(base);if(name)grants.push({name,source:label,kind});}else if(Array.isArray(node))node.forEach(walk);else if(node&&typeof node==='object'){if(node.choose||node.all)return;Object.values(node).forEach(walk);}};walk(v);
+ const walk=(node,path=[])=>{if(typeof node==='string'){let base=node.split('|')[0].toLowerCase().split('#')[0];let name=spellMap.get(base);if(name){const ability=['int','wis','cha'].includes(set.ability)?set.ability:origin.castingAbility;
+ grants.push({name,source:label,kind,...(structured?{...origin,castingAbility:ability||null,grantPath:path,requiredLevel:req==='_'?null:Number(req)}:{})});}}else if(Array.isArray(node))node.forEach(x=>walk(x,path));else if(node&&typeof node==='object'){if(node.choose||node.all)return;Object.entries(node).forEach(([key,value])=>walk(value,[...path,key]));}};walk(v);
  }}}
  }
- for(const [id,l] of Object.entries(levelCount())){let c=cl(id),s=subOf(id,l);extract(c.additionalSpells,l,c.name,state.subOptions[id]);if(id==='druid')for(const g of grants)if(g.source===c.name&&g.name==='Find Familiar'){g.source='Wild Companion';g.kind='feature casting (spell slot or Wild Shape)';}if(s)extract(s.additionalSpells,l,s.name,state.subOptions[id]);}
- const r=species();if(r){let choice=r.additionalSpells?.find(x=>x.name&&state.variant.toLowerCase().includes(x.name.toLowerCase()))?.name;extract(r.additionalSpells,getLevel(),r.name,choice);}
- if(isHighElf())grants.push({name:state.highElfCantrip||'Prestidigitation',source:'High Elf Lineage',kind:'known'});
+ for(const [id,l] of Object.entries(levelCount())){let c=cl(id),s=subOf(id,l);const castingAbility=c.spellcastingAbility||s?.spellcastingAbility||null;extract(c.additionalSpells,l,c.name,state.subOptions[id],{originType:'class',originId:id,castingAbility});if(id==='druid')for(const g of grants)if(g.source===c.name&&g.name==='Find Familiar'){g.source='Wild Companion';g.kind='feature casting (spell slot or Wild Shape)';}if(s)extract(s.additionalSpells,l,s.name,state.subOptions[id],{originType:'subclass',originId:id+':'+s.id,castingAbility});}
+ const r=species();if(r){let choice=r.additionalSpells?.find(x=>x.name&&state.variant.toLowerCase().includes(x.name.toLowerCase()))?.name;extract(r.additionalSpells,getLevel(),r.name,choice,{originType:'species',originId:r.name,castingAbility:structured?speciesSpellProfile()?.ability:null});}
+ if(isHighElf())grants.push({name:state.highElfCantrip||'Prestidigitation',source:'High Elf Lineage',kind:'known',...(structured?{originType:'species',originId:'Elf:High Elf Lineage',castingAbility:speciesSpellProfile()?.ability||null,grantPath:[],requiredLevel:1}:{})});
  for(const {slot,feat,entry} of selectedFeats())if(['Fey-Touched','Shadow-Touched','Telekinetic','Telepathic'].includes(feat.name)){
-  const before=grants.length;extract(feat.additionalSpells,slot.i,feat.name);
+  const before=grants.length;extract(feat.additionalSpells,slot.i,feat.name,undefined,{originType:'feat',originId:slot.key,castingAbility:entry.a});
   for(const g of grants.slice(before)){if(['int','wis','cha'].includes(entry.a))g.ability=entry.a;if(feat.name==='Telepathic'&&g.name==='Detect Thoughts')g.kind='prepared';}
  }
  const warlockLevel=levelCount().warlock||0;
@@ -691,10 +692,10 @@ function autoGrants(){let grants=[];const spellMap=new Map(D.spells.map(s=>[s.na
   if(!invocation?.additionalSpells)continue;
   const requirements=invocation.prerequisite||[];
   if(requirements.length&&!requirements.some(p=>!p.level||warlockLevel>=Number(typeof p.level==='object'?p.level.level:p.level)))continue;
-  extract(invocation.additionalSpells,warlockLevel,invocation.name);
+  extract(invocation.additionalSpells,warlockLevel,invocation.name,undefined,{originType:'invocation',originId:invocation.name,castingAbility:'cha'});
  }
  // The same option may grant multiple casting modes; display once per source.
- return grants.filter((g,i,arr)=>arr.findIndex(x=>x.name===g.name&&x.source===g.source)===i);
+ return grants.filter((g,i,arr)=>arr.findIndex(x=>x.name===g.name&&x.source===g.source&&(!structured||(x.originId===g.originId&&x.kind===g.kind&&JSON.stringify(x.grantPath)===JSON.stringify(g.grantPath))))===i);
 }
 function isLegalSpell(sp,source){if(!source)return true;if(!sp)return false;if(source.caster==='wizard-prepared')return sp.level>0&&sp.level<=source.max&&sp.classes.includes('Wizard')&&wizardBookNames().includes(sp.name);if(['mastery','signature'].includes(source.caster))return sp.level===source.max&&sp.classes.includes('Wizard')&&wizardBookNames().includes(sp.name)&&(source.caster==='signature'||sp.time?.some(t=>t.unit==='action'&&t.number===1));if(source.caster==='savant')return sp.level>=1&&sp.level<=source.max&&sp.school===source.school&&sp.classes.includes('Wizard');if(source.caster==='lore-secrets')return sp.level>=1&&sp.level<=source.max&&sp.classes.some(n=>['Cleric','Druid','Wizard'].includes(n));if(source.caster==='pact-tome')return sp.level===0||sp.level===1&&!!sp.ritual;if(source.caster==='ritual-caster')return sp.level===1&&!!sp.ritual;if(source.caster==='touched')return sp.level===1&&source.schools.includes(sp.school);if(source.caster==='warrior-cantrips')return sp.level===0&&sp.classes.includes(source.list);if(source.caster==='magic-initiate')return !!source.list&&sp.level<=1&&sp.classes.includes(source.list);if(sp.level>source.max||sp.level===0&&source.cantrips===0)return false;
  if(sp.classes.includes(source.c.name))return true;
@@ -2412,6 +2413,38 @@ function exportSpellMetadata(spell){
  return {...empty,available:true,level:spell.level??null,school:spell.school??null,castingTime:spell.time??null,range:spell.range??null,duration,components:spell.components??null,
   concentration,ritual:typeof spell.ritual==='boolean'?spell.ritual:null,damage,healing:verified?.healing??null,savingThrow,attackType,scaling:verified?.scaling??null,numericalStatus:verified?'verified-base-formula':'unverified'};
 }
+// Keep per-source records distinct; the same spell may use different abilities.
+function exportSpellCastingProfile(ability,d,spell){
+ const names={int:'intelligence',wis:'wisdom',cha:'charisma'};
+ if(!Object.hasOwn(names,ability)||!Number.isFinite(d.m[ability])||!Number.isFinite(d.prof))return {ability:null,abilityModifier:null,baseSaveDC:null,baseSpellAttackBonus:null,saveDC:null,spellAttackBonus:null};
+ const mod=d.m[ability],attack=d.prof+mod;
+ return {ability:names[ability],abilityModifier:mod,baseSaveDC:8+attack,baseSpellAttackBonus:attack,
+  saveDC:spell?.savingThrow?.length?8+attack:null,spellAttackBonus:spell?.attack?.length?attack:null};
+}
+function exportSpellEntry(source,name,d,ability,details){
+ const spell=D.spells.find(x=>x.name===name),casting=exportSpellCastingProfile(ability,d,spell),mechanics=exportSpellMetadata(spell);
+ if(mechanics.savingThrow)mechanics.savingThrow.dc=casting.saveDC;
+ return {source,name,level:spell?.level??null,school:spell?.school??null,castingTime:spell?.time??null,range:spell?.range??null,duration:spell?.duration??null,components:spell?.components??null,mechanics,rules:exportRulesDescription('spell',name),casting,...details};
+}
+function exportSpellEntries(d,sources,grants,arcanum){
+ const profiles=new Map(sources.map(source=>[source.id,source]));
+ const selected=Object.entries(state.spells||{}).flatMap(([source,names])=>(Array.isArray(names)?names:[]).map(name=>{
+  const spell=D.spells.find(x=>x.name===name),profile=profiles.get(source);
+  let ability=profile?.ability,availability='eligible-selection',sourceName=profile?.name||source,sourceType=profile?.caster||null;
+  if(!spell)availability='unknown-spell';
+  else if(source==='arcanum'){
+   sourceName='Mystic Arcanum';sourceType='mystic-arcanum';ability=d.counts.warlock>=11?'cha':null;
+   availability=arcanum.entries.some(e=>e.selectedSpell===name)?'eligible-selection':arcanum.entries.some(e=>e.spellLevel===spell.level&&e.status==='conflicting-selections'&&spell.classes?.includes('Warlock'))?'conflicting-selection':'ineligible-spell';
+  }else if(source==='extra'){sourceName='Other / bonus spells';availability='unassigned-source';}
+  else if(!profile)availability='inactive-source';
+  else if(!isLegalSpell(spell,profile))availability='ineligible-spell';
+  else if((source==='wizard'&&spell.level>0)||profile.caster==='savant')availability=spell.ritual?'spellbook-ritual':'spellbook-only';
+  if(['unknown-spell','inactive-source','ineligible-spell','conflicting-selection','unassigned-source'].includes(availability))ability=null;
+  return exportSpellEntry(source,name,d,ability,{acquisition:'selected',sourceName,sourceType,availability});
+ }));
+ const automatic=grants.map(g=>exportSpellEntry(g.source,g.name,d,g.castingAbility??g.ability,{acquisition:'automatic',sourceName:g.source,sourceType:g.originType??null,originId:g.originId??null,grantKind:g.kind,requiredLevel:g.requiredLevel??null,grantPath:g.grantPath??[],availability:D.spells.some(s=>s.name===g.name)?'granted':'unknown-spell'}));
+ return {selected,automatic,all:[...selected,...automatic]};
+}
 function characterExportV2(){
  const d=derived(), expertise=expertiseAllocation(), expert=new Set(expertise.applied);
  const abilityNames={str:'strength',dex:'dexterity',con:'constitution',int:'intelligence',wis:'wisdom',cha:'charisma'};
@@ -2426,10 +2459,9 @@ function characterExportV2(){
  const casting=spellSaveDCs(d).map(x=>({ability:abilityNames[x.ability],saveDC:x.dc,spellAttackBonus:x.dc-8,sources:x.names}));
  const passiveSkills=Object.fromEntries(['perception','investigation','insight'].filter(k=>skills[k]).map(k=>[k,10+skills[k].modifier]));
  const languageSelections=Array.isArray(state.languageChoices)?state.languageChoices.filter(x=>typeof x==='string'):[];
- const knownSpellEntries=Object.entries(state.spells||{}).flatMap(([source,names])=>(Array.isArray(names)?names:[]).map(name=>{
-  const spell=D.spells.find(x=>x.name===name);
-  return {source,name,level:spell?.level??null,school:spell?.school??null,castingTime:spell?.time??null,range:spell?.range??null,duration:spell?.duration??null,components:spell?.components??null,mechanics:exportSpellMetadata(spell),rules:exportRulesDescription('spell',name)};
- }));
+ const mysticArcanum=exportMysticArcanum(d.counts.warlock||0,state.spells?.arcanum);
+ const rawGrants=autoGrants(),spellEntries=exportSpellEntries(d,spellSources(),autoGrants(true),mysticArcanum);
+ const knownSpellEntries=spellEntries.selected;
  const featureEntries=exportFeatureEntries(d.counts,d.m);
  const featEntries=selectedFeats().map(({slot,feat,entry})=>({name:feat.name,category:feat.category,acquiredAtLevel:slot.i,source:slot.label,choices:entry,rules:exportRulesDescription('feat',feat.name)}));
  const attackEntries=reviewAttackRows(d).map(r=>({name:r.name,hand:r.hand,kind:r.kind,mode:r.mode,range:r.range,attackBonus:r.hit,damage:r.damage,mastery:r.mastery||null,extraAttack:!!r.extra,notes:r.info}));
@@ -2450,10 +2482,10 @@ function characterExportV2(){
   progression:timeline().map(t=>({characterLevel:t.i,classId:t.id,classLevel:t.l,className:t.c?.name||null,subclass:t.sub?.name||null,features:t.features})),
   feats:featEntries,
   features:featureEntries,
-  rulesCoverage:exportRulesCoverage(featureEntries,knownSpellEntries,featEntries),
+  rulesCoverage:exportRulesCoverage(featureEntries,spellEntries.all,featEntries),
   traits:{darkvisionFeet:effectiveDarkvision(),species:state.species,variant:state.variant},
   sourceInfo:{ruleset:'D&D 2024 Player’s Handbook',schema:'AdventurerPlanner2024',schemaVersion:2,derivedValuesAreSnapshots:true},
-  spellcasting:{sources:casting,slots,slotPools:{standard:slots.slots.map((maximum,i)=>({spellLevel:i+1,maximum,remaining:null,recovery:exportRestRecovery('none')})).filter(x=>x.maximum>0),pact:slots.pact?{spellLevel:slots.pact.level,maximum:slots.pact.count,remaining:null,recovery:exportRestRecovery('all')}:null},selectedSpells:spellSelections,knownSpellEntries,activeKnownSpellNames:activeKnownSpells(),automaticGrants:autoGrants(),mysticArcanum:exportMysticArcanum(d.counts.warlock||0,state.spells?.arcanum)},
+  spellcasting:{sources:casting,slots,slotPools:{standard:slots.slots.map((maximum,i)=>({spellLevel:i+1,maximum,remaining:null,recovery:exportRestRecovery('none')})).filter(x=>x.maximum>0),pact:slots.pact?{spellLevel:slots.pact.level,maximum:slots.pact.count,remaining:null,recovery:exportRestRecovery('all')}:null},selectedSpells:spellSelections,knownSpellEntries,automaticGrantEntries:spellEntries.automatic,spellEntries:spellEntries.all,activeKnownSpellNames:activeKnownSpells(),automaticGrants:rawGrants,mysticArcanum},
   proficiencies:{savingThrows:d.saves,skills:d.skills,expertise:[...expert],tools:effectiveToolProficiencies(),armor:[...equipmentTraining(d).armor],weapons:{martial:equipmentTraining(d).martial}},
   equipment:{equipped:{...state.gearSlots},purchases:state.purchases,items:exportEquipmentEntries(),carryingWeight:carryingWeight(),currency:{startingCopper:startingMoney(),spentCopper:purchaseTotal(),remainingCopper:startingMoney()-purchaseTotal()}},
   weaponMasteries:masteryGroups().map(g=>({source:g.label,selected:g.picked})),
