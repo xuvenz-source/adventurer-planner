@@ -1,4 +1,23 @@
 const assert=require('node:assert/strict');
+const gameRules=require('../adventurer-rules.js');
+assert.equal(gameRules.version,1);
+assert.equal(gameRules.modifier(8),-1);
+assert.equal(gameRules.modifier(18),4);
+assert.equal(gameRules.proficiencyBonus(1),2);
+assert.equal(gameRules.proficiencyBonus(5),3);
+assert.equal(gameRules.proficiencyBonus(17),6);
+assert.deepEqual(gameRules.attack(1,12,10),{total:13,success:true,hit:false,critical:false});
+assert.deepEqual(gameRules.attack(20,0,25),{total:20,success:false,hit:true,critical:true});
+assert.equal(gameRules.savingThrow(11,3,14).success,true);
+assert.equal(gameRules.skillCheck(10,4,3,2,20).success,true);
+assert.deepEqual(gameRules.applyDamage({hp:12,maxHp:20,temporaryHp:5},8),{hp:9,maxHp:20,temporaryHp:0,damageAbsorbed:5});
+assert.deepEqual(gameRules.heal({hp:9,maxHp:20},99),{hp:20,maxHp:20});
+assert.deepEqual(gameRules.spend({slots:2},'slots',1),{ok:true,resources:{slots:1}});
+assert.equal(gameRules.spend({slots:0},'slots',1).reason,'insufficient-resource');
+assert.throws(()=>gameRules.attack(21,2,15),RangeError);
+assert.throws(()=>gameRules.applyDamage({hp:5,maxHp:5,temporaryHp:0},-1),RangeError);
+console.log('PASS: Adventurer pure rules kernel, attack edge cases, resources and HP state transitions');
+
 const fs=require('node:fs');
 const vm=require('node:vm');
 const html=fs.readFileSync(require('node:path').join(__dirname,'..','index.html'),'utf8');
