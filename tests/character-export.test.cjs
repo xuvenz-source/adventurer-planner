@@ -411,3 +411,71 @@ const poolEntry={...telepathic,castingMethods:methods(telepathic)};
 assert.equal(ctx.exportSpellUsePools([poolEntry,poolEntry]).length,1);
 assert.equal(ctx.exportSpellUsePools([poolEntry])[0].remaining,null);
 console.log('PASS: source-scoped spell modifiers, conditional effects, free casting modes and resource identity');
+
+const bundledData=JSON.parse(html.match(/window\.PLANNER_DATA = (.+);\n/)[1]);
+const spellRecord=name=>bundledData.spells.find(s=>s.name===name);
+const actualSpell=name=>plain(ctx.exportSpellMetadata(spellRecord(name)));
+const catalog=Array.from(vm.runInContext('Object.keys(VERIFIED_EXPORT_SPELL_NUMBERS)',ctx));
+assert.equal(catalog.length,43);
+for(const name of catalog){
+ const m=actualSpell(name);
+ assert.equal(m.numericalStatus,'verified-base-formula',name);
+ assert.ok(m.damage?.dice||m.damage?.components||m.healing,name);
+}
+for(const [name,count,sides,level,inc,save] of [
+ ['Dissonant Whispers',3,6,1,1,'half'],['Hellish Rebuke',2,10,1,1,'half'],['Ray of Sickness',2,8,1,1,null],
+ ['Shatter',3,8,2,1,'half'],['Blight',8,8,4,1,'half'],['Cone of Cold',8,8,5,1,'half'],
+ ['Disintegrate',10,6,6,3,'none'],['Circle of Death',8,8,6,2,'half']
+]){
+ const m=actualSpell(name);assert.deepEqual(m.damage.dice,{count,sides},name);
+ assert.equal(m.scaling.baseSlotLevel,level,name);assert.equal(m.scaling.additionalDicePerLevel,inc,name);
+ assert.equal(m.savingThrow?.onSuccess??null,save,name);
+}
+assert.equal(actualSpell('Disintegrate').damage.bonus,40);
+assert.equal(actualSpell('Finger of Death').damage.bonus,30);
+assert.deepEqual(actualSpell('Ice Storm').damage.components,[{type:'bludgeoning',dice:{count:2,sides:10}},{type:'cold',dice:{count:4,sides:6}}]);
+assert.equal(actualSpell('Ice Storm').scaling.damageType,'bludgeoning');
+assert.equal(actualSpell('Flame Strike').damage.dice,null);
+assert.equal(actualSpell('Flame Strike').scalingStatus,'unverified');
+assert.deepEqual(actualSpell('Destructive Wave').damage.components[1].chooseType,['radiant','necrotic']);
+assert.equal(actualSpell('Scorching Ray').scaling.baseCount,3);
+assert.equal(actualSpell('Scorching Ray').damage.scope,'per-ray');
+assert.equal(actualSpell('Chain Lightning').scaling.appliesTo,'target-count');
+assert.equal(actualSpell('Chain Lightning').scaling.baseCount,4);
+assert.deepEqual(actualSpell('Mass Cure Wounds').healing.dice,{count:5,sides:8});
+assert.equal(actualSpell('Heal').healing.bonus,70);
+assert.equal(actualSpell('Heal').scaling.additionalAmountPerLevel,10);
+for(const [name,sides] of [['Thunderclap',6],['Word of Radiance',6],['Starry Wisp',8]])assert.equal(actualSpell(name).scaling.diceSides,sides);
+console.log('PASS: all 43 verified formula entries match bundled spell names and levels; multi-type damage and distinct scaling modes');
+
+const mmNames=['Careful Spell','Distant Spell','Empowered Spell','Extended Spell','Heightened Spell','Quickened Spell','Seeking Spell','Subtle Spell','Transmuted Spell','Twinned Spell'];
+const mmStats=n=>({counts:{sorcerer:n},m:{cha:3},prof:3});
+for(const [level,maximum] of [[0,0],[1,0],[2,2],[9,2],[10,4],[16,4],[17,6],[20,6]]){
+ const p=plain(ctx.exportMetamagicProfile(mmStats(level),[]));assert.equal(p.maximum,maximum);assert.equal(p.resourceMaximum,level>=2?level:0);
+}
+const over=plain(ctx.exportMetamagicProfile(mmStats(2),['Quickened Spell','Seeking Spell','Subtle Spell']));
+assert.equal(over.options.length,0);assert.ok(over.selections.every(e=>e.status==='over-capacity'));
+assert.deepEqual(plain(ctx.exportMetamagicProfile(mmStats(2),['Quickened Spell','Quickened Spell','Invalid'])).selections.map(x=>x.status),['eligible','duplicate-option','unknown-option']);
+assert.equal(ctx.exportMetamagicProfile(mmStats(1),['Quickened Spell']).selections[0].status,'inactive-source');
+const profiles=mmNames.flatMap(name=>plain(ctx.exportMetamagicProfile(mmStats(20),[name])).options);
+const eligible=(name,availability='eligible-selection')=>plain(ctx.exportMetamagicForSpell({name,level:spellRecord(name).level,availability,mechanics:actualSpell(name)},mmStats(20),{options:profiles}));
+const effectsFor=name=>Object.fromEntries(eligible(name).map(e=>[e.name,e]));
+const fireOptions=effectsFor('Fireball');
+assert.equal(fireOptions['Careful Spell'].maximumCreatures,3);
+assert.equal(fireOptions['Careful Spell'].negatesHalfDamage,true);
+assert.equal(fireOptions['Distant Spell'].rangeMultiplier,2);
+assert.equal(fireOptions['Empowered Spell'].maximumDice,3);
+assert.equal(fireOptions['Empowered Spell'].combinesWithOther,true);
+assert.equal(fireOptions['Heightened Spell'].cost,2);
+assert.equal(fireOptions['Quickened Spell'].castingTime.unit,'bonus');
+assert.equal(fireOptions['Transmuted Spell'].eligibleDamageTypes[0],'fire');
+assert.ok(!fireOptions['Seeking Spell']&&!fireOptions['Twinned Spell']);
+assert.equal(effectsFor('Fire Bolt')['Seeking Spell'].cost,1);
+assert.equal(effectsFor('Cure Wounds')['Distant Spell'].rangeFeet,30);
+assert.equal(effectsFor('Hold Person')['Extended Spell'].concentrationSaveAdvantage,true);
+assert.equal(effectsFor('Hold Person')['Twinned Spell'].effectiveLevelIncrease,1);
+assert.equal(effectsFor('Chain Lightning')['Twinned Spell'].cost,1);
+assert.ok(!effectsFor('Scorching Ray')['Twinned Spell']);
+assert.deepEqual(effectsFor('Fireball')['Subtle Spell'].materialExceptions,['consumed','specified-cost']);
+assert.deepEqual(eligible('Fireball','inactive-source'),[]);
+console.log('PASS: all ten Metamagic options, costs, spell eligibility, capacity and inactive selection handling');

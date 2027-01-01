@@ -221,6 +221,23 @@ for(const level of [1,2,5,6,10,14,18,20]){
  await singleClass('paladin',5);tab('review');const paladinSpell=(await readExport()).derived.spellcasting;
  test('Paladin free Smite and Steed independent pools',()=>['Divine Smite','Find Steed'].every(name=>paladinSpell.spellUsePools.some(p=>p.spell===name&&p.maximum===1))&&paladinSpell.spellUsePools.filter(p=>['Divine Smite','Find Steed'].includes(p.spell)).length===2);
  test('Arcanum spell methods independent of pact slots',()=>low.spellcasting.spellEntries.some(e=>e.name==='Circle of Death'&&e.source==='arcanum'&&e.castingMethods.length===1&&e.castingMethods[0].maximum===1&&!e.castingMethods[0].consumesSpellSlot));
+
+ await singleClass('sorcerer',5);tab('feats');
+ for(const name of ['Empowered Spell','Quickened Spell']){
+  const btn=document.querySelector('[data-action="toggle-option"][data-group="MM"][data-name="'+name+'"]');
+  if(!btn)throw Error('Missing Metamagic option '+name);
+  if(!window.AdventurerPlanner.getState().options.MM?.includes(name))btn.click();
+ }
+ tab('spells');changeField('spell-source','sorcerer');
+ for(const name of ['Fireball','Scorching Ray']){
+  const btn=Array.from(document.querySelectorAll('[data-action="spell-toggle"]')).find(b=>b.dataset.name===name);
+  if(!btn)throw Error('Missing Sorcerer spell '+name);
+  if(!window.AdventurerPlanner.getState().spells.sorcerer?.includes(name))btn.click();
+ }
+ tab('review');const meta=(await readExport()).derived.spellcasting;
+ test('Metamagic selection and sorcery point capacity',()=>meta.metamagic.maximum===2&&meta.metamagic.resourceMaximum===5&&meta.metamagic.options.some(o=>o.name==='Quickened Spell'&&o.cost===2)&&meta.metamagic.options.some(o=>o.name==='Empowered Spell'&&o.cost===1));
+ test('Metamagic attached to exported eligible spell',()=>meta.spellEntries.some(e=>e.name==='Fireball'&&e.source==='sorcerer'&&e.metamagicOptions.some(m=>m.name==='Quickened Spell'&&m.castingTime.unit==='bonus')));
+ test('Scorching Ray distinct projectile scaling exported',()=>meta.spellEntries.some(e=>e.name==='Scorching Ray'&&e.source==='sorcerer'&&e.mechanics.damage.dice.count===2&&e.mechanics.damage.scope==='per-ray'&&e.mechanics.scaling.baseCount===3));
 const result=document.createElement('pre');result.id='browser-smoke-results';result.textContent=checks.join('\n');document.body.appendChild(result);
 })();
 </script>
@@ -242,9 +259,9 @@ with tempfile.TemporaryDirectory() as td:
     from html import unescape
     results=unescape(found.group(1))
     print(results)
-    if 'FAIL ' in results or results.count('PASS ')!=139:
+    if 'FAIL ' in results or results.count('PASS ')!=142:
         raise SystemExit('FAIL: browser smoke checks')
-    print('PASS: all 139 real-browser smoke checks')
+    print('PASS: all 142 real-browser smoke checks')
     # The published GitHub Pages URL is checked separately from the local file.
     # A loaded header alone is not sufficient: JS must populate navigation.
     live=subprocess.run([chrome,'--headless=new','--no-sandbox','--disable-gpu',

@@ -2397,21 +2397,43 @@ const VERIFIED_EXPORT_SPELL_NUMBERS={
  'Magic Missile':{level:1,damageDice:{count:1,sides:4},damageBonus:1,damageScope:'per-dart',scaling:{kind:'spell-slot-level',baseSlotLevel:1,appliesTo:'dart-count',baseCount:3,additionalCountPerLevel:1}},
  'Cure Wounds':exportHealingDice(1,2,8,2),
  'Healing Word':exportHealingDice(1,2,4,2),
- 'Mass Healing Word':exportHealingDice(3,2,4,1)
+ 'Mass Healing Word':exportHealingDice(3,2,4,1),
+ 'Thunderclap':exportCantripDice(6,'none'),
+ 'Word of Radiance':exportCantripDice(6,'none'),
+ 'Starry Wisp':exportCantripDice(8),
+ 'Dissonant Whispers':exportSlotDice(1,3,6,1,'half'),
+ 'Hellish Rebuke':exportSlotDice(1,2,10,1,'half'),
+ 'Ray of Sickness':exportSlotDice(1,2,8,1),
+ 'Shatter':exportSlotDice(2,3,8,1,'half'),
+ 'Blight':exportSlotDice(4,8,8,1,'half'),
+ 'Cone of Cold':exportSlotDice(5,8,8,1,'half'),
+ 'Disintegrate':{...exportSlotDice(6,10,6,3,'none'),damageBonus:40},
+ 'Scorching Ray':{level:2,damageDice:{count:2,sides:6},damageScope:'per-ray',scaling:{kind:'spell-slot-level',baseSlotLevel:2,appliesTo:'ray-count',baseCount:3,additionalCountPerLevel:1}},
+ 'Mass Cure Wounds':exportHealingDice(5,5,8,1),
+ 'Heal':{level:6,healing:{dice:null,bonus:70},scaling:{kind:'spell-slot-level',baseSlotLevel:6,appliesTo:'healing-flat-bonus',additionalAmountPerLevel:10}},
+ 'Harm':{level:6,damageDice:{count:14,sides:6},onSuccess:'half'},
+ 'Chain Lightning':{level:6,damageDice:{count:10,sides:8},onSuccess:'half',damageScope:'per-target',scaling:{kind:'spell-slot-level',baseSlotLevel:6,appliesTo:'target-count',baseCount:4,additionalCountPerLevel:1}},
+ 'Synaptic Static':{level:5,damageDice:{count:8,sides:6},onSuccess:'half'},
+ 'Ice Storm':{level:4,damageComponents:[{type:'bludgeoning',dice:{count:2,sides:10}},{type:'cold',dice:{count:4,sides:6}}],onSuccess:'half',scaling:{kind:'spell-slot-level',baseSlotLevel:4,appliesTo:'damage-component',damageType:'bludgeoning',additionalDicePerLevel:1,diceSides:10}},
+ 'Flame Strike':{level:5,damageComponents:[{type:'fire',dice:{count:5,sides:6}},{type:'radiant',dice:{count:5,sides:6}}],onSuccess:'half'},
+ 'Finger of Death':{level:7,damageDice:{count:7,sides:8},damageBonus:30,onSuccess:'half'},
+ 'Fire Storm':{level:7,damageDice:{count:7,sides:10},onSuccess:'half'},
+ 'Destructive Wave':{level:5,damageComponents:[{type:'thunder',dice:{count:5,sides:6}},{chooseType:['radiant','necrotic'],dice:{count:5,sides:6}}],onSuccess:'half'},
+ 'Circle of Death':exportSlotDice(6,8,8,2,'half')
 };
 function exportSpellMetadata(spell){
- const empty={available:false,level:null,school:null,castingTime:null,range:null,duration:null,components:null,concentration:null,ritual:null,damage:null,healing:null,savingThrow:null,attackType:null,scaling:null,numericalStatus:'unverified'};
+ const empty={available:false,level:null,school:null,castingTime:null,range:null,duration:null,components:null,concentration:null,ritual:null,damage:null,healing:null,savingThrow:null,attackType:null,scaling:null,numericalStatus:'unverified',scalingStatus:'unverified'};
  if(!spell)return empty;
  const duration=spell.duration??null;
  const concentration=typeof spell.concentration==='boolean'?spell.concentration:Array.isArray(duration)?duration.some(d=>d?.concentration===true):null;
  const candidate=Object.hasOwn(VERIFIED_EXPORT_SPELL_NUMBERS,spell.name)?VERIFIED_EXPORT_SPELL_NUMBERS[spell.name]:null;
  const verified=candidate?.level===spell.level?candidate:null;
  const damage=Array.isArray(spell.damage)?{types:[...spell.damage],dice:verified?.damageDice??null,bonus:verified?.damageBonus??null,
-  ...(verified?.damageScope?{scope:verified.damageScope}:{}),...(verified?.conditionalDice?{conditionalDice:verified.conditionalDice}:{})}:null;
+  ...(verified?.damageScope?{scope:verified.damageScope}:{}),...(verified?.conditionalDice?{conditionalDice:verified.conditionalDice}:{}),...(verified?.damageComponents?{components:verified.damageComponents}:{})}:null;
  const savingThrow=Array.isArray(spell.savingThrow)?{abilities:[...spell.savingThrow],dc:null,onSuccess:verified?.onSuccess??null}:null;
  const attackType=Array.isArray(spell.attack)?[...spell.attack]:null;
  return {...empty,available:true,level:spell.level??null,school:spell.school??null,castingTime:spell.time??null,range:spell.range??null,duration,components:spell.components??null,
-  concentration,ritual:typeof spell.ritual==='boolean'?spell.ritual:null,damage,healing:verified?.healing??null,savingThrow,attackType,scaling:verified?.scaling??null,numericalStatus:verified?'verified-base-formula':'unverified'};
+  concentration,ritual:typeof spell.ritual==='boolean'?spell.ritual:null,damage,healing:verified?.healing??null,savingThrow,attackType,scaling:verified?.scaling??null,numericalStatus:verified?'verified-base-formula':'unverified',scalingStatus:verified?.scaling?'verified':'unverified'};
 }
 // Keep per-source records distinct; the same spell may use different abilities.
 function exportSpellCastingProfile(ability,d,spell){
@@ -2531,6 +2553,50 @@ function exportSpellUsePools(entries){
  for(const e of entries)for(const m of e.castingMethods||[])if(m.mode==='limited-free-use'&&!pools.has(m.resourceId))pools.set(m.resourceId,{id:m.resourceId,spell:e.name,source:e.source,maximum:m.maximum,remaining:null,recovery:m.recovery});
  return [...pools.values()];
 }
+// Metamagic is an optional casting-time expenditure, never a permanent spell bonus.
+const EXPORT_METAMAGIC_RULES={
+ 'Careful Spell':{cost:1,timing:'when-cast',effect:'protected-saving-throws'},
+ 'Distant Spell':{cost:1,timing:'when-cast',effect:'range-increase'},
+ 'Empowered Spell':{cost:1,timing:'on-damage-roll',effect:'reroll-damage-dice',combinesWithOther:true},
+ 'Extended Spell':{cost:1,timing:'when-cast',effect:'duration-increase'},
+ 'Heightened Spell':{cost:2,timing:'when-cast',effect:'one-target-saving-throw-disadvantage'},
+ 'Quickened Spell':{cost:2,timing:'when-cast',effect:'bonus-action-casting'},
+ 'Seeking Spell':{cost:1,timing:'on-missed-spell-attack',effect:'reroll-attack',combinesWithOther:true},
+ 'Subtle Spell':{cost:1,timing:'when-cast',effect:'component-waiver'},
+ 'Transmuted Spell':{cost:1,timing:'when-cast',effect:'change-damage-type'},
+ 'Twinned Spell':{cost:1,timing:'when-cast',effect:'effective-spell-level-increase'}
+};
+const EXPORT_TWINNED_SPELLS={'Bane':1,'Bless':1,'Charm Person':1,'Command':1,'Heroism':1,'Longstrider':1,'Blindness/Deafness':2,'Enhance Ability':2,'Hold Person':2,'Invisibility':2,'Fly':3,'Banishment':4,'Charm Monster':4,'Hold Monster':5,'Chain Lightning':6};
+function exportMetamagicProfile(d,picks){
+ const level=d.counts.sorcerer||0,maximum=level>=17?6:level>=10?4:level>=2?2:0;
+ const names=Array.isArray(picks)?picks:[],seen=new Set();
+ const selections=names.map(name=>{let status=!Object.hasOwn(EXPORT_METAMAGIC_RULES,name)?'unknown-option':seen.has(name)?'duplicate-option':!maximum?'inactive-source':'eligible';seen.add(name);return {name,status};});
+ const eligible=selections.filter(x=>x.status==='eligible');
+ if(eligible.length>maximum)for(const e of eligible)e.status='over-capacity';
+ return {maximum,selectedCount:selections.length,resourceId:'sorcerer:font of magic',resourceMaximum:level>=2?level:0,selections,
+  options:selections.filter(e=>e.status==='eligible').map(({name})=>({name,resourceId:'sorcerer:font of magic',combinesWithOther:false,...EXPORT_METAMAGIC_RULES[name]}))};
+}
+function exportMetamagicForSpell(entry,d,profile){
+ if(!['eligible-selection','granted','spellbook-ritual'].includes(entry.availability))return [];
+ const m=entry.mechanics,range=m.range?.distance,cha=Math.max(1,d.m.cha||0),out=[];
+ const add=(option,details={})=>out.push({...option,...details});
+ const transmutable=['acid','cold','fire','lightning','poison','thunder'];
+ const hasDamage=!!m.damage?.types?.length,hasSave=!!m.savingThrow?.abilities?.length,hasAttack=!!m.attackType?.length;
+ const timed=(Array.isArray(m.duration)?m.duration:[]).filter(x=>x?.type==='timed'&&['minute','hour','day','week','year'].includes(x.duration?.type)&&x.duration.amount>=1);
+ for(const option of profile.options)switch(option.name){
+  case 'Careful Spell':if(hasSave)add(option,{maximumCreatures:cha,automaticSaveSuccess:true,negatesHalfDamage:true,condition:'spell-forces-other-creatures-to-save'});break;
+  case 'Distant Spell':if(range?.type==='touch')add(option,{rangeFeet:30});else if(range?.type==='feet'&&range.amount>=5)add(option,{rangeMultiplier:2});break;
+  case 'Empowered Spell':if(hasDamage)add(option,{maximumDice:cha,mustUseNewRolls:true,condition:'roll-spell-damage'});break;
+  case 'Extended Spell':if(timed.length)add(option,{durationMultiplier:2,durationMaximumHours:24,concentrationSaveAdvantage:m.concentration===true});break;
+  case 'Heightened Spell':if(hasSave)add(option,{maximumTargets:1,condition:'target-makes-saving-throws-against-spell'});break;
+  case 'Quickened Spell':if(m.castingTime?.some(t=>t.unit==='action'&&t.number===1))add(option,{castingTime:{number:1,unit:'bonus'},condition:'no-other-level-1-plus-spell-on-this-turn'});break;
+  case 'Seeking Spell':if(hasAttack)add(option,{rerollDice:1,mustUseNewRolls:true,condition:'missed-spell-attack'});break;
+  case 'Subtle Spell':add(option,{waivedComponents:['verbal','somatic','material'],materialExceptions:['consumed','specified-cost']});break;
+  case 'Transmuted Spell':if(m.damage?.types?.some(t=>transmutable.includes(t)))add(option,{eligibleDamageTypes:m.damage.types.filter(t=>transmutable.includes(t)),replacementDamageTypes:transmutable,condition:'choose-a-different-listed-damage-type'});break;
+  case 'Twinned Spell':if(Object.hasOwn(EXPORT_TWINNED_SPELLS,entry.name)&&EXPORT_TWINNED_SPELLS[entry.name]===entry.level)add(option,{effectiveLevelIncrease:1,condition:'higher-level-casting-can-add-one-creature-and-effective-level-at-most-9'});break;
+ }
+ return out;
+}
 function exportSpellEntries(d,sources,grants,arcanum){
  const profiles=new Map(sources.map(source=>[source.id,source]));
  const selected=Object.entries(state.spells||{}).flatMap(([source,names])=>(Array.isArray(names)?names:[]).map(name=>{
@@ -2548,9 +2614,9 @@ function exportSpellEntries(d,sources,grants,arcanum){
   return exportSpellEntry(source,name,d,ability,{acquisition:'selected',sourceName,sourceType,availability});
  }));
  const automatic=grants.map(g=>exportSpellEntry(g.source,g.name,d,g.castingAbility??g.ability,{acquisition:'automatic',sourceName:g.source,sourceType:g.originType??null,originId:g.originId??null,grantKind:g.kind,requiredLevel:g.requiredLevel??null,grantPath:g.grantPath??[],availability:D.spells.some(s=>s.name===g.name)?'granted':'unknown-spell'}));
- const all=[...selected,...automatic],context=exportSpellEffectContext(d);
- for(const entry of all){entry.modifiers=exportSpellModifiers(entry,d,context);entry.castingMethods=exportSpellCastingMethods(entry,d);entry.castingMethodsStatus=entry.castingMethods.length?'covered-base-methods':['eligible-selection','granted','spellbook-ritual'].includes(entry.availability)?'requires-rules-review':'not-eligible';}
- return {selected,automatic,all};
+ const all=[...selected,...automatic],context=exportSpellEffectContext(d),metamagic=exportMetamagicProfile(d,state.options?.MM);
+ for(const entry of all){entry.modifiers=exportSpellModifiers(entry,d,context);entry.castingMethods=exportSpellCastingMethods(entry,d);entry.metamagicOptions=exportMetamagicForSpell(entry,d,metamagic);entry.castingMethodsStatus=entry.castingMethods.length?'covered-base-methods':['eligible-selection','granted','spellbook-ritual'].includes(entry.availability)?'requires-rules-review':'not-eligible';}
+ return {selected,automatic,all,metamagic};
 }
 function characterExportV2(){
  const d=derived(), expertise=expertiseAllocation(), expert=new Set(expertise.applied);
@@ -2592,7 +2658,7 @@ function characterExportV2(){
   rulesCoverage:exportRulesCoverage(featureEntries,spellEntries.all,featEntries),
   traits:{darkvisionFeet:effectiveDarkvision(),species:state.species,variant:state.variant},
   sourceInfo:{ruleset:'D&D 2024 Player’s Handbook',schema:'AdventurerPlanner2024',schemaVersion:2,derivedValuesAreSnapshots:true},
-  spellcasting:{sources:casting,slots,slotPools:{standard:slots.slots.map((maximum,i)=>({spellLevel:i+1,maximum,remaining:null,recovery:exportRestRecovery('none')})).filter(x=>x.maximum>0),pact:slots.pact?{spellLevel:slots.pact.level,maximum:slots.pact.count,remaining:null,recovery:exportRestRecovery('all')}:null},selectedSpells:spellSelections,knownSpellEntries,automaticGrantEntries:spellEntries.automatic,spellEntries:spellEntries.all,spellUsePools:exportSpellUsePools(spellEntries.all),activeKnownSpellNames:activeKnownSpells(),automaticGrants:rawGrants,mysticArcanum},
+  spellcasting:{sources:casting,slots,slotPools:{standard:slots.slots.map((maximum,i)=>({spellLevel:i+1,maximum,remaining:null,recovery:exportRestRecovery('none')})).filter(x=>x.maximum>0),pact:slots.pact?{spellLevel:slots.pact.level,maximum:slots.pact.count,remaining:null,recovery:exportRestRecovery('all')}:null},selectedSpells:spellSelections,knownSpellEntries,automaticGrantEntries:spellEntries.automatic,spellEntries:spellEntries.all,spellUsePools:exportSpellUsePools(spellEntries.all),metamagic:spellEntries.metamagic,activeKnownSpellNames:activeKnownSpells(),automaticGrants:rawGrants,mysticArcanum},
   proficiencies:{savingThrows:d.saves,skills:d.skills,expertise:[...expert],tools:effectiveToolProficiencies(),armor:[...equipmentTraining(d).armor],weapons:{martial:equipmentTraining(d).martial}},
   equipment:{equipped:{...state.gearSlots},purchases:state.purchases,items:exportEquipmentEntries(),carryingWeight:carryingWeight(),currency:{startingCopper:startingMoney(),spentCopper:purchaseTotal(),remainingCopper:startingMoney()-purchaseTotal()}},
   weaponMasteries:masteryGroups().map(g=>({source:g.label,selected:g.picked})),
