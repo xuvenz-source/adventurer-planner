@@ -2184,6 +2184,21 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')hideReference();});
 document.addEventListener('scroll',e=>{if(!e.target?.closest?.('#reference-preview'))positionReference();},true);
 window.addEventListener?.('resize',positionReference);
 function render(){reconcileOwnedGear();hideReference();const nav=$('#nav');nav.innerHTML=TABS.map(([id,label,icon],i)=>(i===6?'<div class="nav-section-label">Reference &amp; Review</div>':i===8?'<div class="nav-section-label">Saved Characters</div>':'')+'<button class="nav-button '+(active===id?'active':'')+'" data-action="nav" data-tab="'+id+'"'+(active===id?' aria-current="page"':'')+'><span class="nav-glyph" aria-hidden="true">'+(i<6?['I','II','III','IV','V','VI'][i]:icon)+'</span><span class="nav-entry-label">'+esc(title(label))+'</span></button>').join('');$('#header-name').textContent=state.name||'Untitled adventurer';const main=$('#main');main.innerHTML=({character:renderCharacter,levels:renderLevels,abilities:renderAbilities,feats:renderFeats,spells:renderSpells,gear:renderGear,compendium:renderCompendium,review:renderReview,library:renderLibrary}[active]||renderCharacter)();if(active==='spells')renderSpellResults();if(active==='compendium')renderCompResults();renderSummary();}
+// Stable, self-describing equipment entries for external consumers.
+function exportItemDescriptor(name,quantity=1,source='unknown'){
+ const item=ITEM_PREVIEW_METADATA[String(name).toLowerCase()]||null;
+ return {name:item?.name||String(name),quantity,source,
+  category:item?.category||null,weightPounds:item?.weight??null,
+  priceCopper:item?.value??null,damageDice:item?.dmg1??null,
+  versatileDamageDice:item?.dmg2??null,damageType:item?.dmgType??null,
+  handbookPage:item?.page??null,metadataAvailable:!!item};
+}
+function exportEquipmentEntries(){
+ const starting=[...selectedPackage('class'),...selectedPackage('background'),...subclassGrantedItems()];
+ const purchased=(state.purchases||[]).map(p=>exportItemDescriptor(START_PACKAGES.items[p.item]?.name||p.item,Number(p.qty)||1,'purchased'));
+ const equipped=Object.entries(state.gearSlots||{}).filter(([,name])=>!!name).map(([slot,name])=>({...exportItemDescriptor(name,1,'equipped'),slot}));
+ return {starting:starting.map(name=>exportItemDescriptor(name,1,'starting')),purchased,equipped};
+}
 function characterExportV2(){
  const d=derived(), expertise=expertiseAllocation(), expert=new Set(expertise.applied);
  const abilityNames={str:'strength',dex:'dexterity',con:'constitution',int:'intelligence',wis:'wisdom',cha:'charisma'};
@@ -2215,7 +2230,7 @@ function characterExportV2(){
   traits:{darkvisionFeet:effectiveDarkvision(),species:state.species,variant:state.variant},
   spellcasting:{sources:casting,slots:slotTotals(),selectedSpells:spellSelections,knownSpellEntries,automaticGrants:autoGrants()},
   proficiencies:{savingThrows:d.saves,skills:d.skills,expertise:[...expert],tools:effectiveToolProficiencies(),armor:[...equipmentTraining(d).armor],weapons:{martial:equipmentTraining(d).martial}},
-  equipment:{equipped:{...state.gearSlots},purchases:state.purchases,carryingWeight:carryingWeight()},
+  equipment:{equipped:{...state.gearSlots},purchases:state.purchases,items:exportEquipmentEntries(),carryingWeight:carryingWeight()},
   weaponMasteries:masteryGroups().map(g=>({source:g.label,selected:g.picked})),
   validationWarnings:warnings()
  }};
