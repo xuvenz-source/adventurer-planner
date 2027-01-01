@@ -2217,18 +2217,26 @@ const VERIFIED_EXPORT_FEATURE_MECHANICS={
  'extra attack':{actionEconomy:'passive',mechanicalClassification:'attack-modifier',recharge:null,uses:null},
  'sneak attack':{actionEconomy:'passive',mechanicalClassification:'damage-modifier',recharge:'turn',uses:null}
 };
-function exportFeatureMechanics(name){
- const match=VERIFIED_EXPORT_FEATURE_MECHANICS[String(name).toLowerCase()];
- return match?{...match,interpretationStatus:'verified-basic-timing'}:{
-  actionEconomy:null,uses:null,recharge:null,mechanicalClassification:'unclassified',
-  interpretationStatus:'requires-rules-review'
- };
+function exportFeatureMechanics(name,classLevels={}){
+ const key=String(name).toLowerCase(),match=VERIFIED_EXPORT_FEATURE_MECHANICS[key];
+ if(!match)return {actionEconomy:null,uses:null,recharge:null,mechanicalClassification:'unclassified',interpretationStatus:'requires-rules-review'};
+ const mechanics={...match,interpretationStatus:'verified-basic-timing'};
+ const fighter=Number(classLevels.fighter)||0;
+ if(key==='action surge'&&fighter>=2){
+  mechanics.uses={maximum:fighter>=17?2:1,remaining:null,tracking:'per-rest',basis:'fighter-level'};
+  mechanics.interpretationStatus='verified-resource-capacity';
+ }
+ if(key==='second wind'&&fighter>=1){
+  mechanics.uses={maximum:fighter>=10?4:fighter>=4?3:2,remaining:null,tracking:'per-long-rest',basis:'fighter-level'};
+  mechanics.interpretationStatus='verified-resource-capacity';
+ }
+ return mechanics;
 }
-function exportFeatureEntries(){
+function exportFeatureEntries(classLevels={}){
  return timeline().flatMap(t=>t.features.map(name=>({
   name,characterLevel:t.i,classId:t.id,classLevel:t.l,subclass:t.sub?.name||null,
   rules:exportRulesDescription('feature',name),
-  ...exportFeatureMechanics(name)
+  ...exportFeatureMechanics(name,classLevels)
  })));
 }
 function exportRulesCoverage(features,spells,feats){
@@ -2257,7 +2265,7 @@ function characterExportV2(){
   const spell=D.spells.find(x=>x.name===name);
   return {source,name,level:spell?.level??null,school:spell?.school??null,castingTime:spell?.time??null,range:spell?.range??null,duration:spell?.duration??null,components:spell?.components??null,rules:exportRulesDescription('spell',name)};
  }));
- const featureEntries=exportFeatureEntries();
+ const featureEntries=exportFeatureEntries(d.counts);
  const featEntries=selectedFeats().map(({slot,feat,entry})=>({name:feat.name,category:feat.category,acquiredAtLevel:slot.i,source:slot.label,choices:entry,rules:exportRulesDescription('feat',feat.name)}));
  const spellSelections=Object.fromEntries(Object.entries(state.spells||{}).map(([source,names])=>[source,Array.isArray(names)?[...names]:[]]));
  return {format:'AdventurerPlanner2024',schemaVersion:2,...state,derived:{
