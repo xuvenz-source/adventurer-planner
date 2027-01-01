@@ -362,7 +362,7 @@ assert.equal(arc.knownSpellEntries[0].availability,'eligible-selection');
 assert.equal(arc.knownSpellEntries[0].casting.ability,'charisma');
 console.log('PASS: per-source spellcasting values, automatic grants, spellbook eligibility and retained selections');
 
-const spellEntry=(name,source,sourceType,level,types=[],extra={})=>({name,source,sourceType,level,acquisition:'selected',availability:'eligible-selection',school:'V',range:{distance:{type:'feet',amount:120}},mechanics:{damage:types.length?{types}:null,healing:null,attackType:['R'],ritual:false},casting:{ability:'charisma'},...extra});
+const spellEntry=(name,source,sourceType,level,types=[],extra={})=>({name,source,sourceType,level,acquisition:'selected',availability:'eligible-selection',school:'V',range:{type:'point',distance:{type:'feet',amount:120}},mechanics:{damage:types.length?{types}:null,healing:null,attackType:['R'],ritual:false},casting:{ability:'charisma'},...extra});
 const effects={subclasses:{wizard:'Evoker',sorcerer:'Draconic',warlock:'Celestial',cleric:'Life'},invocations:{'Agonizing Blast':['Eldritch Blast'],'Repelling Blast':['Eldritch Blast'],'Eldritch Spear':['Eldritch Blast']},blessedStrikes:'Potent Spellcasting',elementalFury:'Potent Spellcasting',draconicAffinity:'Fire'};
 const modStats={counts:{wizard:10,sorcerer:6,warlock:6,cleric:14,druid:15},m:{int:4,wis:3,cha:5},prof:6};
 const mod=(e,stats=modStats)=>plain(ctx.exportSpellModifiers(e,stats,effects));
@@ -416,11 +416,11 @@ const bundledData=JSON.parse(html.match(/window\.PLANNER_DATA = (.+);\n/)[1]);
 const spellRecord=name=>bundledData.spells.find(s=>s.name===name);
 const actualSpell=name=>plain(ctx.exportSpellMetadata(spellRecord(name)));
 const catalog=Array.from(vm.runInContext('Object.keys(VERIFIED_EXPORT_SPELL_NUMBERS)',ctx));
-assert.equal(catalog.length,43);
+assert.equal(catalog.length,87);
 for(const name of catalog){
  const m=actualSpell(name);
  assert.equal(m.numericalStatus,'verified-base-formula',name);
- assert.ok(m.damage?.dice||m.damage?.components||m.healing,name);
+ assert.ok(m.damage?.dice||m.damage?.components||m.damage?.bonus!=null||m.healing||m.temporaryHitPoints,name);
 }
 for(const [name,count,sides,level,inc,save] of [
  ['Dissonant Whispers',3,6,1,1,'half'],['Hellish Rebuke',2,10,1,1,'half'],['Ray of Sickness',2,8,1,1,null],
@@ -446,7 +446,7 @@ assert.deepEqual(actualSpell('Mass Cure Wounds').healing.dice,{count:5,sides:8})
 assert.equal(actualSpell('Heal').healing.bonus,70);
 assert.equal(actualSpell('Heal').scaling.additionalAmountPerLevel,10);
 for(const [name,sides] of [['Thunderclap',6],['Word of Radiance',6],['Starry Wisp',8]])assert.equal(actualSpell(name).scaling.diceSides,sides);
-console.log('PASS: all 43 verified formula entries match bundled spell names and levels; multi-type damage and distinct scaling modes');
+console.log('PASS: all 87 verified formula entries match bundled spell names and levels; multi-type damage and distinct scaling modes');
 
 const mmNames=['Careful Spell','Distant Spell','Empowered Spell','Extended Spell','Heightened Spell','Quickened Spell','Seeking Spell','Subtle Spell','Transmuted Spell','Twinned Spell'];
 const mmStats=n=>({counts:{sorcerer:n},m:{cha:3},prof:3});
@@ -479,3 +479,37 @@ assert.ok(!effectsFor('Scorching Ray')['Twinned Spell']);
 assert.deepEqual(effectsFor('Fireball')['Subtle Spell'].materialExceptions,['consumed','specified-cost']);
 assert.deepEqual(eligible('Fireball','inactive-source'),[]);
 console.log('PASS: all ten Metamagic options, costs, spell eligibility, capacity and inactive selection handling');
+
+for(const spell of bundledData.spells){
+ const m=actualSpell(spell.name);
+ assert.equal(m.durationProfile.length,spell.duration.length,spell.name);
+ assert.deepEqual(m.conditionTags,spell.conditions||[],spell.name);
+ assert.equal(m.rangeProfile.kind,spell.range.type==='point'?'point':['cone','emanation','sphere','line','cube'].includes(spell.range.type)?'caster-origin-area':spell.range.type,spell.name);
+ assert.equal(m.componentProfile.verbal,spell.components.v===true,spell.name);
+ assert.equal(m.durationProfile.some(d=>d.concentration),m.concentration,spell.name);
+}
+assert.deepEqual(actualSpell('Hold Person').effectRules[0].repeatSave,{timing:'end-of-target-turn',onSuccess:'end-effect'});
+assert.equal(actualSpell('Sleep').effectRules[1].trigger,'second-failed-save');
+assert.equal(actualSpell('Web').effectRules[0].escape.check,'athletics');
+assert.equal(actualSpell('Haste').effectRules.find(e=>e.kind==='apply-condition').trigger,'spell-end');
+assert.equal(actualSpell('Lesser Restoration').effectRules[0].kind,'remove-condition');
+assert.equal(actualSpell('Fireball').effectRulesStatus,'unverified');
+assert.equal(actualSpell('Bless').componentProfile.materialCostCopper,500);
+assert.equal(actualSpell('Arcane Lock').componentProfile.materialConsumed,true);
+assert.equal(actualSpell('Thunderwave').rangeProfile.kind,'caster-origin-area');
+assert.equal(actualSpell('Thunderwave').rangeProfile.distance,null);
+assert.equal(actualSpell('Hold Person').durationProfile[0].unit,'minute');
+assert.equal(actualSpell('Hold Person').durationProfile[0].concentration,true);
+assert.equal(actualSpell('Magic Missile').durationProfile[0].kind,'instant');
+assert.equal(actualSpell('Armor of Agathys').temporaryHitPoints.bonus,5);
+assert.equal(actualSpell('False Life').scaling.additionalAmountPerLevel,5);
+assert.equal(actualSpell('Power Word Kill').damage.dice.count,12);
+assert.equal(actualSpell('Power Word Kill').effectRules[0].kind,'instant-death');
+assert.equal(actualSpell('Mass Heal').healing.scope,'distributed-total');
+assert.equal(actualSpell('Meteor Swarm').damage.components.length,2);
+assert.equal(actualSpell('Sorcerous Burst').damage.explodingDice.triggerFace,8);
+assert.ok(!effectsFor('Thunderwave')['Distant Spell']);
+assert.equal(effectsFor('Meteor Swarm')['Distant Spell'].rangeMultiplier,2);
+assert.ok(!effectsFor('Haste')['Empowered Spell']);
+assert.equal(mod({...eb,range:{type:'cone',distance:{type:'feet',amount:120}}}).some(e=>e.source==='Eldritch Spear'),false);
+console.log('PASS: all bundled spell duration, range, component and condition-tag profiles; explicit effect triggers, additional numerical formulas and area-origin restrictions');

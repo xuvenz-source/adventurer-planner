@@ -769,7 +769,7 @@ function featPrerequisiteReview(feat,level){
  return {valid:good.length>0,manual:good.length>0&&good.every(x=>x.manual)};
 }
 function invocationChoiceAvailable(selected,limit){return selected.length<limit;}
-function invocationCantripEligible(name,sp){if(!sp||sp.level!==0)return false;if(name==='Agonizing Blast')return !!sp.damage?.length;if(name==='Repelling Blast')return !!sp.attack?.length;if(name==='Eldritch Spear')return !!sp.damage?.length&&((sp.range?.distance?.type==='feet'&&sp.range.distance.amount>=10)||['mile','miles'].includes(sp.range?.distance?.type));return true;}
+function invocationCantripEligible(name,sp){if(!sp||sp.level!==0)return false;if(name==='Agonizing Blast')return !!sp.damage?.length;if(name==='Repelling Blast')return !!sp.attack?.length;if(name==='Eldritch Spear')return !!sp.damage?.length&&sp.range?.type==='point'&&((sp.range?.distance?.type==='feet'&&sp.range.distance.amount>=10)||['mile','miles'].includes(sp.range?.distance?.type));return true;}
 function invocationEligibleCantrips(name){const l=levelCount().warlock||0;if(!l)return [];const labels=['Warlock',subOf('warlock',l)?.name];const names=[...spellPicks('warlock').filter(n=>findSpell(n)?.classes.includes('Warlock')),...(tomeSpellSources().length?spellPicks('pact-tome'):[]),...autoGrants().filter(g=>labels.includes(g.source)&&g.kind==='known').map(g=>g.name)];return uniq(names).filter(n=>invocationCantripEligible(name,findSpell(n))).sort();}
 function invocationSpellValid(name){return !repeatableCantripInvocation(name)||invocationEligibleCantrips(name).length>0;}
 function invocationAssignmentAllowed(value,eligible,picks,i){return value===''||(eligible.includes(value)&&!picks.some((n,j)=>j!==i&&n===value));}
@@ -2419,21 +2419,639 @@ const VERIFIED_EXPORT_SPELL_NUMBERS={
  'Finger of Death':{level:7,damageDice:{count:7,sides:8},damageBonus:30,onSuccess:'half'},
  'Fire Storm':{level:7,damageDice:{count:7,sides:10},onSuccess:'half'},
  'Destructive Wave':{level:5,damageComponents:[{type:'thunder',dice:{count:5,sides:6}},{chooseType:['radiant','necrotic'],dice:{count:5,sides:6}}],onSuccess:'half'},
- 'Circle of Death':exportSlotDice(6,8,8,2,'half')
+ 'Circle of Death':exportSlotDice(6,8,8,2,'half'),
+ 'Thorn Whip':exportCantripDice(6),
+ 'Vicious Mockery':exportCantripDice(6,'none'),
+ 'Sorcerous Burst':{...exportCantripDice(8),explodingDice:{triggerFace:8,additionalDieSides:8,maximumExtraDice:{kind:'spellcasting-ability-modifier'},repeatable:true}},
+ 'Arms of Hadar':exportSlotDice(1,2,6,1,'half'),
+ 'Mind Spike':exportSlotDice(2,3,8,1,'half'),
+ 'Moonbeam':{...exportSlotDice(2,2,10,1,'half'),damageScope:'per-save'},
+ 'Flaming Sphere':{...exportSlotDice(2,2,6,1,'half'),damageScope:'per-save'},
+ 'Spiritual Weapon':{level:2,damageDice:{count:1,sides:8},damageBonus:{kind:'spellcasting-ability-modifier'},damageScope:'per-hit'},
+ 'Armor of Agathys':{level:1,damageBonus:5,damageScope:'per-melee-hit-received',temporaryHitPoints:{dice:null,bonus:5},scaling:{kind:'spell-slot-level',baseSlotLevel:1,appliesTo:'temporary-hit-points-and-retaliation',additionalAmountPerLevel:5}},
+ 'Divine Smite':{...exportSlotDice(1,2,8,1),damageScope:'extra-on-triggering-hit',conditionalDice:[{mode:'add',condition:'target-fiend-or-undead',dice:{count:1,sides:8}}]},
+ 'Thunderous Smite':{level:1,damageDice:{count:2,sides:6},damageScope:'extra-on-triggering-hit',saveAppliesTo:'secondary-effects'},
+ 'Blinding Smite':{...exportSlotDice(3,3,8,1),damageScope:'extra-on-triggering-hit',saveAppliesTo:'secondary-effects'},
+ 'Banishing Smite':{level:5,damageDice:{count:5,sides:10},damageScope:'extra-on-triggering-hit',saveAppliesTo:'secondary-effects'},
+ 'Wrathful Smite':{...exportSlotDice(1,1,6,1),damageScope:'extra-on-triggering-hit',saveAppliesTo:'secondary-effects'},
+ 'Staggering Smite':{level:4,damageDice:{count:4,sides:6},damageScope:'extra-on-triggering-hit',saveAppliesTo:'secondary-effects'},
+ 'Shining Smite':{...exportSlotDice(2,2,6,1),damageScope:'extra-on-triggering-hit'},
+ 'Searing Smite':{...exportSlotDice(1,1,6,1),damageScope:'per-application',saveAppliesTo:'secondary-effects'},
+ 'Hail of Thorns':{...exportSlotDice(1,1,10,1,'half'),damageScope:'per-target'},
+ 'Conjure Barrage':exportSlotDice(3,5,8,1,'half'),
+ 'Conjure Volley':{level:5,damageDice:{count:8,sides:8},onSuccess:'half'},
+ 'Cloud of Daggers':{...exportSlotDice(2,4,4,2),damageScope:'per-application'},
+ 'Insect Plague':{...exportSlotDice(5,4,10,1,'half'),damageScope:'per-save'},
+ 'Cloudkill':{...exportSlotDice(5,5,8,1,'half'),damageScope:'per-save'},
+ 'Steel Wind Strike':{level:5,damageDice:{count:6,sides:10},damageScope:'per-hit'},
+ 'Sunbeam':{level:6,damageDice:{count:6,sides:8},damageScope:'per-save',onSuccess:'half'},
+ 'Sunburst':{level:8,damageDice:{count:12,sides:6},onSuccess:'half'},
+ 'Power Word Kill':{level:9,damageDice:{count:12,sides:12},damageScope:'target-current-hp-above-100'},
+ 'Mass Heal':{level:9,healing:{dice:null,bonus:700,scope:'distributed-total'}},
+ 'Power Word Heal':{level:9,healing:{kind:'restore-all-missing-hit-points'}},
+ 'Prayer of Healing':{level:2,healing:{dice:{count:2,sides:8},bonus:null,scope:'per-target'},scaling:{kind:'spell-slot-level',baseSlotLevel:2,appliesTo:'healing',additionalDicePerLevel:1,diceSides:8}},
+ 'Aura of Vitality':{level:3,healing:{dice:{count:2,sides:6},bonus:null,scope:'per-application'}},
+ 'Regenerate':{level:7,healing:{dice:{count:4,sides:8},bonus:15,scope:'initial',recurring:{amount:1,timing:'start-of-target-turn'}}},
+ 'Goodberry':{level:1,healing:{dice:null,bonus:1,scope:'per-berry',maximumBerries:10}},
+ 'False Life':{level:1,temporaryHitPoints:{dice:{count:2,sides:4},bonus:4},scaling:{kind:'spell-slot-level',baseSlotLevel:1,appliesTo:'temporary-hit-points-flat-bonus',additionalAmountPerLevel:5}},
+ 'Vampiric Touch':{...exportSlotDice(3,3,6,1),damageScope:'per-hit',healing:{kind:'fraction-of-damage-dealt',fraction:0.5,damageType:'necrotic',target:'caster'}},
+ 'Flame Blade':{level:2,damageDice:{count:3,sides:6},damageBonus:{kind:'spellcasting-ability-modifier'},damageScope:'per-hit'},
+ 'Meteor Swarm':{level:9,damageComponents:[{type:'fire',dice:{count:20,sides:6}},{type:'bludgeoning',dice:{count:20,sides:6}}],onSuccess:'half'},
+ 'Wind Wall':{level:3,damageDice:{count:4,sides:8},onSuccess:'half',damageScope:'initial-area'},
+ 'Incendiary Cloud':{level:8,damageDice:{count:10,sides:8},onSuccess:'half',damageScope:'per-save'},
+ "Otiluke's Freezing Sphere":exportSlotDice(6,10,6,1,'half'),
+ 'Spirit Guardians':{...exportSlotDice(3,3,8,1,'half'),damageScope:'per-save'},
+ "Hunter's Mark":{level:1,damageDice:{count:1,sides:6},damageScope:'extra-on-hit-marked-target'},
+ 'Hex':{level:1,damageDice:{count:1,sides:6},damageScope:'extra-on-hit-cursed-target'},
+ 'Divine Favor':{level:1,damageDice:{count:1,sides:4},damageScope:'extra-on-weapon-hit'}
 };
+// Only individually checked effect rules; condition tags alone do not identify an applied condition.
+const VERIFIED_EXPORT_SPELL_EFFECTS={
+ "Hold Person": [
+  2,
+  {
+   "kind": "apply-condition",
+   "conditions": [
+    "paralyzed"
+   ],
+   "targetRestriction": "humanoid",
+   "trigger": "failed-save",
+   "save": "wisdom",
+   "ends": "spell-end",
+   "repeatSave": {
+    "timing": "end-of-target-turn",
+    "onSuccess": "end-effect"
+   }
+  }
+ ],
+ "Hold Monster": [
+  5,
+  {
+   "kind": "apply-condition",
+   "conditions": [
+    "paralyzed"
+   ],
+   "trigger": "failed-save",
+   "save": "wisdom",
+   "ends": "spell-end",
+   "repeatSave": {
+    "timing": "end-of-target-turn",
+    "onSuccess": "end-effect"
+   }
+  }
+ ],
+ "Blindness/Deafness": [
+  2,
+  {
+   "kind": "apply-condition",
+   "chooseOne": [
+    "blinded",
+    "deafened"
+   ],
+   "trigger": "failed-save",
+   "save": "constitution",
+   "repeatSave": {
+    "timing": "end-of-target-turn",
+    "onSuccess": "end-effect"
+   }
+  }
+ ],
+ "Hypnotic Pattern": [
+  3,
+  {
+   "kind": "apply-condition",
+   "conditions": [
+    "charmed",
+    "incapacitated"
+   ],
+   "trigger": "failed-save-and-sees-pattern",
+   "save": "wisdom",
+   "endsOn": [
+    "damage",
+    "other-creature-action-to-wake",
+    "spell-end"
+   ]
+  },
+  {
+   "kind": "speed-set",
+   "feet": 0,
+   "while": "charmed-by-spell"
+  }
+ ],
+ "Entangle": [
+  1,
+  {
+   "kind": "apply-condition",
+   "conditions": [
+    "restrained"
+   ],
+   "trigger": "in-area-at-cast-except-caster-failed-save",
+   "save": "strength",
+   "escape": {
+    "action": "action",
+    "check": "athletics",
+    "ability": "strength",
+    "dc": "spell-save-dc"
+   }
+  },
+  {
+   "kind": "terrain",
+   "type": "difficult"
+  }
+ ],
+ "Web": [
+  2,
+  {
+   "kind": "apply-condition",
+   "conditions": [
+    "restrained"
+   ],
+   "trigger": "first-entry-on-turn-or-start-turn-in-web-failed-save",
+   "save": "dexterity",
+   "escape": {
+    "action": "action",
+    "check": "athletics",
+    "ability": "strength",
+    "dc": "spell-save-dc"
+   },
+   "endsOn": [
+    "leave-web",
+    "successful-escape",
+    "spell-end"
+   ]
+  },
+  {
+   "kind": "terrain",
+   "type": "difficult"
+  }
+ ],
+ "Sleep": [
+  1,
+  {
+   "kind": "apply-condition",
+   "conditions": [
+    "incapacitated"
+   ],
+   "trigger": "initial-failed-save",
+   "save": "wisdom",
+   "repeatSave": {
+    "timing": "end-of-next-target-turn",
+    "onSuccess": "end-effect",
+    "onFailure": "replace-with-unconscious"
+   }
+  },
+  {
+   "kind": "apply-condition",
+   "conditions": [
+    "unconscious"
+   ],
+   "trigger": "second-failed-save",
+   "endsOn": [
+    "damage",
+    "nearby-creature-action-to-wake",
+    "spell-end"
+   ]
+  }
+ ],
+ "Fear": [
+  3,
+  {
+   "kind": "apply-condition",
+   "conditions": [
+    "frightened"
+   ],
+   "trigger": "failed-save",
+   "save": "wisdom",
+   "repeatSave": {
+    "timing": "end-of-target-turn",
+    "condition": "caster-not-in-line-of-sight",
+    "onSuccess": "end-effect"
+   }
+  }
+ ],
+ "Grease": [
+  1,
+  {
+   "kind": "apply-condition",
+   "conditions": [
+    "prone"
+   ],
+   "trigger": "failed-save-when-area-appears-or-entered-or-turn-ends",
+   "save": "dexterity"
+  },
+  {
+   "kind": "terrain",
+   "type": "difficult"
+  }
+ ],
+ "Command": [
+  1,
+  {
+   "kind": "apply-condition",
+   "conditions": [
+    "prone"
+   ],
+   "trigger": "failed-wisdom-save-and-grovel-command"
+  }
+ ],
+ "Haste": [
+  3,
+  {
+   "kind": "speed-multiplier",
+   "multiplier": 2,
+   "while": "spell-active"
+  },
+  {
+   "kind": "armor-class-bonus",
+   "amount": 2
+  },
+  {
+   "kind": "saving-throw-advantage",
+   "ability": "dexterity"
+  },
+  {
+   "kind": "extra-action",
+   "allowed": [
+    "attack-one-attack",
+    "dash",
+    "disengage",
+    "hide",
+    "utilize"
+   ]
+  },
+  {
+   "kind": "apply-condition",
+   "conditions": [
+    "incapacitated"
+   ],
+   "trigger": "spell-end",
+   "ends": "end-of-next-target-turn"
+  },
+  {
+   "kind": "speed-set",
+   "feet": 0,
+   "trigger": "spell-end",
+   "ends": "end-of-next-target-turn"
+  }
+ ],
+ "Slow": [
+  3,
+  {
+   "kind": "speed-multiplier",
+   "multiplier": 0.5,
+   "trigger": "failed-wisdom-save"
+  },
+  {
+   "kind": "armor-class-bonus",
+   "amount": -2,
+   "trigger": "failed-wisdom-save"
+  },
+  {
+   "kind": "saving-throw-bonus",
+   "ability": "dexterity",
+   "amount": -2,
+   "trigger": "failed-wisdom-save"
+  },
+  {
+   "kind": "action-restriction",
+   "noReactions": true,
+   "actionOrBonusAction": true,
+   "maximumAttacks": 1,
+   "repeatSave": {
+    "timing": "end-of-target-turn",
+    "onSuccess": "end-effect"
+   }
+  }
+ ],
+ "Bless": [
+  1,
+  {
+   "kind": "roll-bonus",
+   "dice": {
+    "count": 1,
+    "sides": 4
+   },
+   "rolls": [
+    "attack",
+    "saving-throw"
+   ]
+  }
+ ],
+ "Bane": [
+  1,
+  {
+   "kind": "roll-penalty",
+   "dice": {
+    "count": 1,
+    "sides": 4
+   },
+   "rolls": [
+    "attack",
+    "saving-throw"
+   ],
+   "trigger": "failed-charisma-save"
+  }
+ ],
+ "Heroism": [
+  1,
+  {
+   "kind": "condition-immunity",
+   "conditions": [
+    "frightened"
+   ]
+  },
+  {
+   "kind": "temporary-hit-points",
+   "amount": {
+    "kind": "spellcasting-ability-modifier"
+   },
+   "timing": "start-of-target-turn"
+  }
+ ],
+ "Aid": [
+  2,
+  {
+   "kind": "hit-point-increase",
+   "current": 5,
+   "maximum": 5,
+   "perSlotLevel": 5,
+   "baseSlotLevel": 2
+  }
+ ],
+ "Shield": [
+  1,
+  {
+   "kind": "armor-class-bonus",
+   "amount": 5,
+   "includesTriggeringAttack": true,
+   "ends": "start-of-caster-next-turn"
+  },
+  {
+   "kind": "spell-damage-immunity",
+   "spell": "Magic Missile",
+   "ends": "start-of-caster-next-turn"
+  }
+ ],
+ "Mage Armor": [
+  1,
+  {
+   "kind": "armor-class-formula",
+   "base": 13,
+   "ability": "dexterity",
+   "endsOn": [
+    "armor-donned",
+    "spell-end"
+   ]
+  }
+ ],
+ "Barkskin": [
+  2,
+  {
+   "kind": "armor-class-minimum",
+   "amount": 17
+  }
+ ],
+ "Ray of Sickness": [
+  1,
+  {
+   "kind": "apply-condition",
+   "conditions": [
+    "poisoned"
+   ],
+   "trigger": "hit",
+   "ends": "end-of-caster-next-turn"
+  }
+ ],
+ "Ray of Frost": [
+  0,
+  {
+   "kind": "speed-bonus",
+   "feet": -10,
+   "trigger": "hit",
+   "ends": "start-of-caster-next-turn"
+  }
+ ],
+ "Chill Touch": [
+  0,
+  {
+   "kind": "healing-prevention",
+   "trigger": "hit",
+   "ends": "end-of-caster-next-turn"
+  }
+ ],
+ "Mind Sliver": [
+  0,
+  {
+   "kind": "roll-penalty",
+   "dice": {
+    "count": 1,
+    "sides": 4
+   },
+   "rolls": [
+    "saving-throw"
+   ],
+   "uses": 1,
+   "trigger": "failed-intelligence-save",
+   "ends": "end-of-caster-next-turn"
+  }
+ ],
+ "Shocking Grasp": [
+  0,
+  {
+   "kind": "action-restriction",
+   "noOpportunityAttacks": true,
+   "trigger": "hit",
+   "ends": "start-of-target-next-turn"
+  }
+ ],
+ "Guidance": [
+  0,
+  {
+   "kind": "roll-bonus",
+   "dice": {
+    "count": 1,
+    "sides": 4
+   },
+   "rolls": [
+    "ability-check"
+   ],
+   "restriction": "chosen-skill"
+  }
+ ],
+ "Resistance": [
+  0,
+  {
+   "kind": "damage-reduction",
+   "dice": {
+    "count": 1,
+    "sides": 4
+   },
+   "restriction": "chosen-damage-type",
+   "frequency": "once-per-turn"
+  }
+ ],
+ "Lesser Restoration": [
+  2,
+  {
+   "kind": "remove-condition",
+   "chooseOne": [
+    "blinded",
+    "deafened",
+    "paralyzed",
+    "poisoned"
+   ]
+  }
+ ],
+ "Greater Restoration": [
+  5,
+  {
+   "kind": "remove-effect",
+   "chooseOne": [
+    "exhaustion-one-level",
+    "charmed",
+    "petrified",
+    "curse",
+    "ability-score-reduction",
+    "hit-point-maximum-reduction"
+   ]
+  }
+ ],
+ "Heal": [
+  6,
+  {
+   "kind": "remove-condition",
+   "conditions": [
+    "blinded",
+    "deafened",
+    "poisoned"
+   ]
+  }
+ ],
+ "Mass Heal": [
+  9,
+  {
+   "kind": "remove-condition",
+   "conditions": [
+    "blinded",
+    "deafened",
+    "poisoned"
+   ]
+  }
+ ],
+ "Power Word Heal": [
+  9,
+  {
+   "kind": "remove-condition",
+   "conditions": [
+    "charmed",
+    "frightened",
+    "paralyzed",
+    "poisoned",
+    "stunned"
+   ]
+  },
+  {
+   "kind": "stand-from-prone",
+   "action": "reaction"
+  }
+ ],
+ "Spirit Guardians": [
+  3,
+  {
+   "kind": "speed-multiplier",
+   "multiplier": 0.5,
+   "while": "in-area"
+  },
+  {
+   "kind": "damage-trigger",
+   "triggers": [
+    "area-enters-creature-space",
+    "creature-enters-area",
+    "creature-ends-turn-in-area"
+   ],
+   "frequency": "once-per-turn",
+   "save": "wisdom"
+  }
+ ],
+ "Hunter's Mark": [
+  1,
+  {
+   "kind": "damage-trigger",
+   "trigger": "attack-roll-hit-marked-target"
+  },
+  {
+   "kind": "retarget",
+   "action": "bonus-action",
+   "condition": "target-drops-to-zero-hit-points"
+  }
+ ],
+ "Hex": [
+  1,
+  {
+   "kind": "damage-trigger",
+   "trigger": "attack-roll-hit-cursed-target"
+  },
+  {
+   "kind": "ability-check-disadvantage",
+   "restriction": "chosen-ability"
+  },
+  {
+   "kind": "retarget",
+   "action": "bonus-action",
+   "condition": "target-drops-to-zero-hit-points"
+  }
+ ],
+ "Divine Favor": [
+  1,
+  {
+   "kind": "damage-trigger",
+   "trigger": "weapon-hit"
+  }
+ ],
+ "Armor of Agathys": [
+  1,
+  {
+   "kind": "damage-trigger",
+   "trigger": "melee-attack-hits-caster-while-temporary-hit-points-remain"
+  }
+ ],
+ "Power Word Kill": [
+  9,
+  {
+   "kind": "instant-death",
+   "condition": "target-current-hit-points-at-most-100"
+  }
+ ]
+};
+function exportDurationProfile(duration){
+ if(!Array.isArray(duration))return null;
+ return duration.map(d=>({kind:d.type??null,concentration:d.concentration===true,amount:d.duration?.amount??null,unit:d.duration?.type??null,upTo:d.duration?.upTo===true,endsOn:Array.isArray(d.ends)?[...d.ends]:[]}));
+}
+function exportRangeProfile(range){
+ if(!range)return null;
+ const point=range.type==='point',area=['cone','emanation','sphere','line','cube'].includes(range.type),distance=range.distance;
+ return {kind:point?'point':area?'caster-origin-area':range.type??null,origin:area?'caster':null,shape:area?range.type:null,distance:point?{unit:distance?.type??null,amount:distance?.amount??null}:null,areaExtent:area?{unit:distance?.type??null,amount:distance?.amount??null}:null};
+}
+function exportComponentProfile(components){
+ if(!components)return null;
+ return {verbal:components.v===true,somatic:components.s===true,material:components.m===true,materialCostCopper:components.cost??null,materialConsumed:components.m===true?(components.consume??null):false};
+}
 function exportSpellMetadata(spell){
- const empty={available:false,level:null,school:null,castingTime:null,range:null,duration:null,components:null,concentration:null,ritual:null,damage:null,healing:null,savingThrow:null,attackType:null,scaling:null,numericalStatus:'unverified',scalingStatus:'unverified'};
+ const empty={available:false,level:null,school:null,castingTime:null,range:null,duration:null,components:null,durationProfile:null,rangeProfile:null,componentProfile:null,conditionTags:[],effectRules:[],effectRulesStatus:'unverified',concentration:null,ritual:null,damage:null,healing:null,temporaryHitPoints:null,savingThrow:null,attackType:null,scaling:null,numericalStatus:'unverified',scalingStatus:'unverified'};
  if(!spell)return empty;
  const duration=spell.duration??null;
  const concentration=typeof spell.concentration==='boolean'?spell.concentration:Array.isArray(duration)?duration.some(d=>d?.concentration===true):null;
  const candidate=Object.hasOwn(VERIFIED_EXPORT_SPELL_NUMBERS,spell.name)?VERIFIED_EXPORT_SPELL_NUMBERS[spell.name]:null;
  const verified=candidate?.level===spell.level?candidate:null;
  const damage=Array.isArray(spell.damage)?{types:[...spell.damage],dice:verified?.damageDice??null,bonus:verified?.damageBonus??null,
-  ...(verified?.damageScope?{scope:verified.damageScope}:{}),...(verified?.conditionalDice?{conditionalDice:verified.conditionalDice}:{}),...(verified?.damageComponents?{components:verified.damageComponents}:{})}:null;
- const savingThrow=Array.isArray(spell.savingThrow)?{abilities:[...spell.savingThrow],dc:null,onSuccess:verified?.onSuccess??null}:null;
+  ...(verified?.damageScope?{scope:verified.damageScope}:{}),...(verified?.conditionalDice?{conditionalDice:verified.conditionalDice}:{}),...(verified?.damageComponents?{components:verified.damageComponents}:{}),...(verified?.explodingDice?{explodingDice:verified.explodingDice}:{})}:null;
+ const savingThrow=Array.isArray(spell.savingThrow)?{abilities:[...spell.savingThrow],dc:null,onSuccess:verified?.onSuccess??null,...(verified?.saveAppliesTo?{appliesTo:verified.saveAppliesTo}:{})}:null;
  const attackType=Array.isArray(spell.attack)?[...spell.attack]:null;
+ const effect=Object.hasOwn(VERIFIED_EXPORT_SPELL_EFFECTS,spell.name)?VERIFIED_EXPORT_SPELL_EFFECTS[spell.name]:null;
+ const effectRules=effect&&effect[0]===spell.level?effect.slice(1):[];
  return {...empty,available:true,level:spell.level??null,school:spell.school??null,castingTime:spell.time??null,range:spell.range??null,duration,components:spell.components??null,
-  concentration,ritual:typeof spell.ritual==='boolean'?spell.ritual:null,damage,healing:verified?.healing??null,savingThrow,attackType,scaling:verified?.scaling??null,numericalStatus:verified?'verified-base-formula':'unverified',scalingStatus:verified?.scaling?'verified':'unverified'};
+  durationProfile:exportDurationProfile(duration),rangeProfile:exportRangeProfile(spell.range),componentProfile:exportComponentProfile(spell.components),conditionTags:Array.isArray(spell.conditions)?[...spell.conditions]:[],effectRules,effectRulesStatus:effectRules.length?'verified-partial':'unverified',
+  concentration,ritual:typeof spell.ritual==='boolean'?spell.ritual:null,damage,healing:verified?.healing??null,temporaryHitPoints:verified?.temporaryHitPoints??null,savingThrow,attackType,scaling:verified?.scaling??null,numericalStatus:verified?'verified-base-formula':'unverified',scalingStatus:verified?.scaling?'verified':'unverified'};
 }
 // Keep per-source records distinct; the same spell may use different abilities.
 function exportSpellCastingProfile(ability,d,spell){
@@ -2471,7 +3089,7 @@ function exportSpellModifiers(entry,d,context){
  }
  if(cantrip&&owner==='druid'&&counts.druid>=7&&context.elementalFury==='Potent Spellcasting'){
   if(types.length)add('Elemental Fury','damage-bonus',m.wis,'damage-roll');
-  if(counts.druid>=15&&range?.type==='feet'&&range.amount>=10)add('Improved Elemental Fury','range-increase',300,'spell-range',{unit:'feet'});
+  if(counts.druid>=15&&entry.range?.type==='point'&&range?.type==='feet'&&range.amount>=10)add('Improved Elemental Fury','range-increase',300,'spell-range',{unit:'feet'});
  }
  if(owner==='wizard'&&counts.wizard>=10&&context.subclasses.wizard==='Evoker'&&entry.school==='V'&&types.length)add('Empowered Evocation','damage-bonus',m.int,'one-damage-roll-per-cast',{optional:true});
  if(counts.sorcerer>=6&&context.subclasses.sorcerer==='Draconic'&&types.includes(context.draconicAffinity?.toLowerCase()))add('Elemental Affinity','damage-bonus',m.cha,'one-damage-roll-per-cast',{damageType:context.draconicAffinity.toLowerCase(),optional:true});
@@ -2480,7 +3098,7 @@ function exportSpellModifiers(entry,d,context){
  if(owner==='warlock'&&cantrip&&counts.warlock>=2){
   const chosen=name=>context.invocations[name]?.includes(entry.name);
   if(chosen('Agonizing Blast')&&types.length)add('Agonizing Blast','damage-bonus',m.cha,'each-damage-roll',{optional:true});
-  if(chosen('Eldritch Spear')&&range?.type==='feet'&&range.amount>=10)add('Eldritch Spear','range-increase',30*counts.warlock,'spell-range',{unit:'feet'});
+  if(chosen('Eldritch Spear')&&entry.range?.type==='point'&&range?.type==='feet'&&range.amount>=10)add('Eldritch Spear','range-increase',30*counts.warlock,'spell-range',{unit:'feet'});
   if(chosen('Repelling Blast')&&entry.mechanics.attackType?.length)add('Repelling Blast','push',10,'on-hit',{unit:'feet',maximumTargetSize:'Large',optional:true});
  }
  return out;
@@ -2585,7 +3203,7 @@ function exportMetamagicForSpell(entry,d,profile){
  const timed=(Array.isArray(m.duration)?m.duration:[]).filter(x=>x?.type==='timed'&&['minute','hour','day','week','year'].includes(x.duration?.type)&&x.duration.amount>=1);
  for(const option of profile.options)switch(option.name){
   case 'Careful Spell':if(hasSave)add(option,{maximumCreatures:cha,automaticSaveSuccess:true,negatesHalfDamage:true,condition:'spell-forces-other-creatures-to-save'});break;
-  case 'Distant Spell':if(range?.type==='touch')add(option,{rangeFeet:30});else if(range?.type==='feet'&&range.amount>=5)add(option,{rangeMultiplier:2});break;
+  case 'Distant Spell':if(m.range?.type==='point'){if(range?.type==='touch')add(option,{rangeFeet:30});else if((range?.type==='feet'&&range.amount>=5)||(['mile','miles'].includes(range?.type)&&range.amount>0))add(option,{rangeMultiplier:2});}break;
   case 'Empowered Spell':if(hasDamage)add(option,{maximumDice:cha,mustUseNewRolls:true,condition:'roll-spell-damage'});break;
   case 'Extended Spell':if(timed.length)add(option,{durationMultiplier:2,durationMaximumHours:24,concentrationSaveAdvantage:m.concentration===true});break;
   case 'Heightened Spell':if(hasSave)add(option,{maximumTargets:1,condition:'target-makes-saving-throws-against-spell'});break;

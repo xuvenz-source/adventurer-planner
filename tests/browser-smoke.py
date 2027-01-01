@@ -229,7 +229,7 @@ for(const level of [1,2,5,6,10,14,18,20]){
   if(!window.AdventurerPlanner.getState().options.MM?.includes(name))btn.click();
  }
  tab('spells');changeField('spell-source','sorcerer');
- for(const name of ['Fireball','Scorching Ray']){
+ for(const name of ['Fireball','Scorching Ray','Hold Person','Haste']){
   const btn=Array.from(document.querySelectorAll('[data-action="spell-toggle"]')).find(b=>b.dataset.name===name);
   if(!btn)throw Error('Missing Sorcerer spell '+name);
   if(!window.AdventurerPlanner.getState().spells.sorcerer?.includes(name))btn.click();
@@ -238,6 +238,10 @@ for(const level of [1,2,5,6,10,14,18,20]){
  test('Metamagic selection and sorcery point capacity',()=>meta.metamagic.maximum===2&&meta.metamagic.resourceMaximum===5&&meta.metamagic.options.some(o=>o.name==='Quickened Spell'&&o.cost===2)&&meta.metamagic.options.some(o=>o.name==='Empowered Spell'&&o.cost===1));
  test('Metamagic attached to exported eligible spell',()=>meta.spellEntries.some(e=>e.name==='Fireball'&&e.source==='sorcerer'&&e.metamagicOptions.some(m=>m.name==='Quickened Spell'&&m.castingTime.unit==='bonus')));
  test('Scorching Ray distinct projectile scaling exported',()=>meta.spellEntries.some(e=>e.name==='Scorching Ray'&&e.source==='sorcerer'&&e.mechanics.damage.dice.count===2&&e.mechanics.damage.scope==='per-ray'&&e.mechanics.scaling.baseCount===3));
+ test('Concentration duration profile exported',()=>meta.spellEntries.some(e=>e.name==='Hold Person'&&e.mechanics.durationProfile.some(d=>d.concentration&&d.unit==='minute'&&d.amount===1)));
+ test('Hold Person repeat save exported',()=>meta.spellEntries.some(e=>e.name==='Hold Person'&&e.mechanics.effectRules.some(r=>r.kind==='apply-condition'&&r.conditions.includes('paralyzed')&&r.repeatSave.timing==='end-of-target-turn')));
+ test('Haste incapacitated only on spell end',()=>meta.spellEntries.some(e=>e.name==='Haste'&&e.mechanics.effectRules.some(r=>r.kind==='apply-condition'&&r.trigger==='spell-end'&&r.conditions.includes('incapacitated'))));
+ test('Fireball target range is not an area extent',()=>meta.spellEntries.some(e=>e.name==='Fireball'&&e.mechanics.rangeProfile.kind==='point'&&e.mechanics.rangeProfile.distance.amount===150));
 const result=document.createElement('pre');result.id='browser-smoke-results';result.textContent=checks.join('\n');document.body.appendChild(result);
 })();
 </script>
@@ -259,9 +263,9 @@ with tempfile.TemporaryDirectory() as td:
     from html import unescape
     results=unescape(found.group(1))
     print(results)
-    if 'FAIL ' in results or results.count('PASS ')!=142:
+    if 'FAIL ' in results or results.count('PASS ')!=146:
         raise SystemExit('FAIL: browser smoke checks')
-    print('PASS: all 142 real-browser smoke checks')
+    print('PASS: all 146 real-browser smoke checks')
     # The published GitHub Pages URL is checked separately from the local file.
     # A loaded header alone is not sufficient: JS must populate navigation.
     live=subprocess.run([chrome,'--headless=new','--no-sandbox','--disable-gpu',
