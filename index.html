@@ -2362,13 +2362,15 @@ function exportResources(features){
  return [...pools.values()];
 }
 function exportSpellMetadata(spell){
- if(!spell)return {available:false,level:null,school:null,castingTime:null,range:null,duration:null,components:null,concentration:null,ritual:null,damage:null,healing:null,savingThrow:null,scaling:null};
+ const empty={available:false,level:null,school:null,castingTime:null,range:null,duration:null,components:null,concentration:null,ritual:null,damage:null,healing:null,savingThrow:null,attackType:null,scaling:null};
+ if(!spell)return empty;
  const duration=spell.duration??null;
- const components=spell.components??null;
- return {available:true,level:spell.level??null,school:spell.school??null,castingTime:spell.time??null,range:spell.range??null,duration,components,
-  concentration:typeof spell.concentration==='boolean'?spell.concentration:null,
-  ritual:typeof spell.ritual==='boolean'?spell.ritual:null,
-  damage:null,healing:null,savingThrow:null,scaling:null};
+ const concentration=typeof spell.concentration==='boolean'?spell.concentration:Array.isArray(duration)?duration.some(d=>d?.concentration===true):null;
+ const damage=Array.isArray(spell.damage)?{types:[...spell.damage],dice:null,bonus:null}:null;
+ const savingThrow=Array.isArray(spell.savingThrow)?{abilities:[...spell.savingThrow],dc:null,onSuccess:null}:null;
+ const attackType=Array.isArray(spell.attack)?[...spell.attack]:null;
+ return {...empty,available:true,level:spell.level??null,school:spell.school??null,castingTime:spell.time??null,range:spell.range??null,duration,components:spell.components??null,
+  concentration,ritual:typeof spell.ritual==='boolean'?spell.ritual:null,damage,savingThrow,attackType};
 }
 function characterExportV2(){
  const d=derived(), expertise=expertiseAllocation(), expert=new Set(expertise.applied);
