@@ -2344,7 +2344,14 @@ function exportMysticArcanum(warlockLevel,names){
   const spellLevel=i+6,picks=choices.filter(x=>x.spell?.level===spellLevel&&x.spell.classes?.includes('Warlock')).map(x=>x.name);
   return {spellLevel,requiredWarlockLevel:11+2*i,selectedSpell:picks.length===1?picks[0]:null,status:picks.length===1?'selected':picks.length?'conflicting-selections':'unselected',maximum:1,remaining:null,consumesSpellSlot:false,recovery:exportRestRecovery('none')};
  });
- return {entries,retainedIneligible:choices.filter(x=>!x.spell?.classes?.includes('Warlock')||x.spell.level<6||x.spell.level>unlocked).map(x=>x.name)};
+ const retainedIneligible=choices.filter(x=>!x.spell?.classes?.includes('Warlock')||x.spell.level<6||x.spell.level>unlocked).map(x=>x.name);
+ const selectionIssues=[
+  ...choices.filter(x=>!x.spell).map(x=>({name:x.name,reason:'unknown-spell'})),
+  ...choices.filter(x=>x.spell&&!x.spell.classes?.includes('Warlock')).map(x=>({name:x.name,reason:'not-warlock-spell'})),
+  ...choices.filter(x=>x.spell?.classes?.includes('Warlock')&&(x.spell.level<6||x.spell.level>unlocked)).map(x=>({name:x.name,reason:'spell-level-not-unlocked'})),
+  ...entries.filter(x=>x.status==='conflicting-selections').map(x=>({spellLevel:x.spellLevel,reason:'multiple-selections',names:choices.filter(c=>c.spell?.level===x.spellLevel&&c.spell.classes?.includes('Warlock')).map(c=>c.name)}))
+ ];
+ return {entries,retainedIneligible,selectionIssues};
 }
 function exportResources(features){
  const pools=new Map();
