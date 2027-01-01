@@ -2361,6 +2361,15 @@ function exportResources(features){
  }
  return [...pools.values()];
 }
+function exportSpellMetadata(spell){
+ if(!spell)return {available:false,level:null,school:null,castingTime:null,range:null,duration:null,components:null,concentration:null,ritual:null,damage:null,healing:null,savingThrow:null,scaling:null};
+ const duration=spell.duration??null;
+ const components=spell.components??null;
+ return {available:true,level:spell.level??null,school:spell.school??null,castingTime:spell.time??null,range:spell.range??null,duration,components,
+  concentration:typeof spell.concentration==='boolean'?spell.concentration:null,
+  ritual:typeof spell.ritual==='boolean'?spell.ritual:null,
+  damage:null,healing:null,savingThrow:null,scaling:null};
+}
 function characterExportV2(){
  const d=derived(), expertise=expertiseAllocation(), expert=new Set(expertise.applied);
  const abilityNames={str:'strength',dex:'dexterity',con:'constitution',int:'intelligence',wis:'wisdom',cha:'charisma'};
@@ -2377,7 +2386,7 @@ function characterExportV2(){
  const languageSelections=Array.isArray(state.languageChoices)?state.languageChoices.filter(x=>typeof x==='string'):[];
  const knownSpellEntries=Object.entries(state.spells||{}).flatMap(([source,names])=>(Array.isArray(names)?names:[]).map(name=>{
   const spell=D.spells.find(x=>x.name===name);
-  return {source,name,level:spell?.level??null,school:spell?.school??null,castingTime:spell?.time??null,range:spell?.range??null,duration:spell?.duration??null,components:spell?.components??null,rules:exportRulesDescription('spell',name)};
+  return {source,name,level:spell?.level??null,school:spell?.school??null,castingTime:spell?.time??null,range:spell?.range??null,duration:spell?.duration??null,components:spell?.components??null,mechanics:exportSpellMetadata(spell),rules:exportRulesDescription('spell',name)};
  }));
  const featureEntries=exportFeatureEntries(d.counts,d.m);
  const featEntries=selectedFeats().map(({slot,feat,entry})=>({name:feat.name,category:feat.category,acquiredAtLevel:slot.i,source:slot.label,choices:entry,rules:exportRulesDescription('feat',feat.name)}));
