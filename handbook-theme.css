@@ -589,3 +589,9 @@ html[data-theme="light"] .spell-table .iconbtn.remove{border-color:var(--red);co
 .review-attack-notes{margin-top:3px}
 .review-attack-other .tag-list{gap:6px}
 @media print{.review-attack-count{background:#fff;border-color:#aaa}.review-attack-row{break-inside:avoid}}
+
+/* Independent review filters are presentation-only, not character selections. */
+.review-attack-selector{display:flex;flex-direction:column;gap:4px;margin:0 0 8px}
+.review-attack-selector select{width:100%;min-width:0}
+.review-attack-weapon[hidden]{display:none!important}
+@media print{.review-attack-selector{display:none!important}}
