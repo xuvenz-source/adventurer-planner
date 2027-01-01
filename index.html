@@ -2343,11 +2343,12 @@ function characterExportV2(){
  }};
 }
 function exportBuild(){
- const blob=new Blob([JSON.stringify(characterExportV2(),null,2)],{type:'application/json'});
+ const exported=characterExportV2();
+ const blob=new Blob([JSON.stringify(exported,null,2)],{type:'application/json'});
  const url=URL.createObjectURL(blob),a=document.createElement('a');
  a.href=url;a.download=(state.name.trim().replace(/[^a-zA-Z0-9_-]+/g,'-')||'character')+'-2024.json';
  document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
- notify('Character exported.');
+ notify(exported.derived.consistency.passed?'Character exported.':'Character exported with consistency warnings: '+exported.derived.consistency.failed.join(', '));
 }
 let characterFolder=null,rememberedFolder=null,folderWriteQueue=Promise.resolve(),folderConnecting=false;
 let storageBrowser='Unknown';
