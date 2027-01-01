@@ -2196,16 +2196,24 @@ function characterExportV2(){
   proficient:d.skills.includes(name),expertise:expert.has(name)
  }]));
  const casting=spellSaveDCs(d).map(x=>({ability:abilityNames[x.ability],saveDC:x.dc,spellAttackBonus:x.dc-8,sources:x.names}));
+ const passiveSkills=Object.fromEntries(['perception','investigation','insight'].filter(k=>skills[k]).map(k=>[k,10+skills[k].modifier]));
+ const languageSelections=Array.isArray(state.languageChoices)?state.languageChoices.filter(x=>typeof x==='string'):[];
+ const knownSpellEntries=Object.entries(state.spells||{}).flatMap(([source,names])=>(Array.isArray(names)?names:[]).map(name=>{
+  const spell=D.spells.find(x=>x.name===name);
+  return {source,name,level:spell?.level??null,school:spell?.school??null};
+ }));
  const spellSelections=Object.fromEntries(Object.entries(state.spells||{}).map(([source,names])=>[source,Array.isArray(names)?[...names]:[]]));
  return {format:'AdventurerPlanner2024',schemaVersion:2,...state,derived:{
   abilities,skills,proficiencyBonus:d.prof,
   combat:{armorClass:d.ac,initiative:d.initiative,initiativeAdvantage:d.initiativeAdvantage,maxHitPoints:d.hp,speed:d.speed,speeds:d.speeds,attacksPerAction:attackActionCount(d)},
   classLevels:d.counts,
+  passiveSkills,
+  languages:{selected:languageSelections,legacy:state.languages||''},
   identity:{name:state.name,player:state.player,species:state.species,lineage:state.variant,background:state.background,alignment:state.alignment,size:state.size,level:state.plan.length},
   progression:timeline().map(t=>({characterLevel:t.i,classId:t.id,classLevel:t.l,className:t.c?.name||null,subclass:t.sub?.name||null,features:t.features})),
   feats:selectedFeats().map(({slot,feat,entry})=>({name:feat.name,category:feat.category,acquiredAtLevel:slot.i,source:slot.label,choices:entry})),
   traits:{darkvisionFeet:effectiveDarkvision(),species:state.species,variant:state.variant},
-  spellcasting:{sources:casting,slots:slotTotals(),selectedSpells:spellSelections,automaticGrants:autoGrants()},
+  spellcasting:{sources:casting,slots:slotTotals(),selectedSpells:spellSelections,knownSpellEntries,automaticGrants:autoGrants()},
   proficiencies:{savingThrows:d.saves,skills:d.skills,expertise:[...expert],tools:effectiveToolProficiencies(),armor:[...equipmentTraining(d).armor],weapons:{martial:equipmentTraining(d).martial}},
   equipment:{equipped:{...state.gearSlots},purchases:state.purchases,carryingWeight:carryingWeight()},
   weaponMasteries:masteryGroups().map(g=>({source:g.label,selected:g.picked})),
