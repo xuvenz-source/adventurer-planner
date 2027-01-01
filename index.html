@@ -2199,6 +2199,19 @@ function exportEquipmentEntries(){
  const equipped=Object.entries(state.gearSlots||{}).filter(([,name])=>!!name).map(([slot,name])=>({...exportItemDescriptor(name,1,'equipped'),slot}));
  return {starting:starting.map(name=>exportItemDescriptor(name,1,'starting')),purchased,equipped};
 }
+function exportRulesDescription(type,name){
+ const key=type+':'+String(name).toLowerCase();
+ const entry=BUNDLED_REFERENCE_ENTRIES[key];
+ if(!entry)return {text:null,available:false,referenceKey:key};
+ const text=flattenEntry(entry).trim();
+ return {text:text||null,available:!!text,referenceKey:key};
+}
+function exportFeatureEntries(){
+ return timeline().flatMap(t=>t.features.map(name=>({
+  name,characterLevel:t.i,classId:t.id,classLevel:t.l,subclass:t.sub?.name||null,
+  rules:exportRulesDescription('feature',name)
+ })));
+}
 function characterExportV2(){
  const d=derived(), expertise=expertiseAllocation(), expert=new Set(expertise.applied);
  const abilityNames={str:'strength',dex:'dexterity',con:'constitution',int:'intelligence',wis:'wisdom',cha:'charisma'};
@@ -2215,7 +2228,7 @@ function characterExportV2(){
  const languageSelections=Array.isArray(state.languageChoices)?state.languageChoices.filter(x=>typeof x==='string'):[];
  const knownSpellEntries=Object.entries(state.spells||{}).flatMap(([source,names])=>(Array.isArray(names)?names:[]).map(name=>{
   const spell=D.spells.find(x=>x.name===name);
-  return {source,name,level:spell?.level??null,school:spell?.school??null,castingTime:spell?.time??null,range:spell?.range??null,duration:spell?.duration??null,components:spell?.components??null,descriptionAvailable:!!BUNDLED_REFERENCE_ENTRIES[refKey('spell',name)]};
+  return {source,name,level:spell?.level??null,school:spell?.school??null,castingTime:spell?.time??null,range:spell?.range??null,duration:spell?.duration??null,components:spell?.components??null,rules:exportRulesDescription('spell',name)};
  }));
  const spellSelections=Object.fromEntries(Object.entries(state.spells||{}).map(([source,names])=>[source,Array.isArray(names)?[...names]:[]]));
  return {format:'AdventurerPlanner2024',schemaVersion:2,...state,derived:{
@@ -2227,7 +2240,8 @@ function characterExportV2(){
   languages:{known:knownLanguages(),selected:languageSelections,automatic:automaticLanguages(),classGranted:classLanguageRows().flatMap(g=>g.picks),legacy:state.languages||''},
   identity:{name:state.name,player:state.player,species:state.species,lineage:state.variant,background:state.background,alignment:state.alignment,size:state.size,level:state.plan.length},
   progression:timeline().map(t=>({characterLevel:t.i,classId:t.id,classLevel:t.l,className:t.c?.name||null,subclass:t.sub?.name||null,features:t.features})),
-  feats:selectedFeats().map(({slot,feat,entry})=>({name:feat.name,category:feat.category,acquiredAtLevel:slot.i,source:slot.label,choices:entry})),
+  feats:selectedFeats().map(({slot,feat,entry})=>({name:feat.name,category:feat.category,acquiredAtLevel:slot.i,source:slot.label,choices:entry,rules:exportRulesDescription('feat',feat.name)})),
+  features:exportFeatureEntries(),
   traits:{darkvisionFeet:effectiveDarkvision(),species:state.species,variant:state.variant},
   sourceInfo:{ruleset:'D&D 2024 Player’s Handbook',schema:'AdventurerPlanner2024',schemaVersion:2,derivedValuesAreSnapshots:true},
   spellcasting:{sources:casting,slots:slotTotals(),selectedSpells:spellSelections,knownSpellEntries,automaticGrants:autoGrants()},
