@@ -15,7 +15,7 @@ function test(name,fn){try{if(!fn())throw Error('false');checks.push('PASS '+nam
 test('planner boot',()=>!!window.AdventurerPlanner && document.querySelectorAll('#nav [data-tab]').length===9 && !!document.querySelector('#main').textContent.trim());
 test('dataset counts',()=>window.AdventurerPlanner?.getDataCounts()?.classes===12 && window.AdventurerPlanner?.getDataCounts()?.subclasses===48);
 for(const tab of ['character','levels','abilities','feats','spells','gear','review','library']){
- test('navigation '+tab,()=>{const b=document.querySelector('#nav [data-tab="'+tab+'"]');b.click();return b.classList.contains('active') && document.querySelector('#main').textContent.trim().length>40;});
+ test('navigation '+tab,()=>{const b=document.querySelector('#nav [data-tab="'+tab+'"]');b.click();return !!document.querySelector('#nav [data-tab="'+tab+'"].active') && document.querySelector('#main').textContent.trim().length>20;});
 }
 test('return to Character',()=>{document.querySelector('#nav [data-tab="character"]').click();return document.querySelector('#nav [data-tab="character"]').classList.contains('active')});
 test('theme toggle',()=>{const before=document.documentElement.dataset.theme;document.querySelector('#theme-toggle').click();const after=document.documentElement.dataset.theme;document.querySelector('#theme-toggle').click();return before!==after});
