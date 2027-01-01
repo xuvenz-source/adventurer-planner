@@ -132,4 +132,23 @@ assert.equal(caster.derived.identity.level,5);
 assert.equal(caster.derived.consistency.passed,true);
 assert.equal(caster.derived.spellcasting.knownSpellEntries[0].source,'wizard');
 assert.equal(caster.derived.spellcasting.knownSpellEntries[0].name,'Mage Hand');
+// Exercise the real export button handler with a minimal browser download surface.
+const exportStart=html.indexOf('function exportBuild(){');
+const exportEnd=html.indexOf('\nlet characterFolder=',exportStart);
+assert.ok(exportStart>=0&&exportEnd>exportStart);
+let clicked=0,appended=0,removed=0,notification='',downloadName='';
+const exportContext=vm.createContext({
+ characterExportV2:()=>({derived:{consistency:{passed:false,failed:['classLevelSum']}}}),
+ Blob:class{constructor(parts,options){this.parts=parts;this.options=options;}},
+ URL:{createObjectURL:()=> 'blob:test',revokeObjectURL:()=>{}},
+ document:{createElement:()=>({click(){clicked++;},remove(){removed++;},set download(value){downloadName=value;},set href(value){}}),body:{append(){appended++;}}},
+ state:{name:'Test Wizard'},setTimeout:fn=>fn(),notify:message=>{notification=message;}
+});
+vm.runInContext(html.slice(exportStart,exportEnd),exportContext);
+exportContext.exportBuild();
+assert.equal(clicked,1);
+assert.equal(appended,1);
+assert.equal(removed,1);
+assert.equal(downloadName,'Test-Wizard-2024.json');
+assert.match(notification,/consistency warnings: classLevelSum/);
 console.log('PASS: versioned character export exposes readable derived statistics');
