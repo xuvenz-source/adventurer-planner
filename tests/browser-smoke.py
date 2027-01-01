@@ -121,6 +121,26 @@ for(const level of [1,2,5,6,10,14,18,20]){
  }
  const fast=await singleClass('barbarian',5);
  test('Wood Elf Barbarian Fast Movement',()=>fast.combat.speed===45);
+
+ // Independent full caster slot progression, including ninth-level spells.
+ for(const [level,slots] of [[1,[2]],[3,[4,2]],[5,[4,3,2]],[9,[4,3,3,3,1]],[13,[4,3,3,3,2,1,1]],[17,[4,3,3,3,2,1,1,1,1]],[20,[4,3,3,3,3,2,2,1,1]]]){
+ const x=await singleClass('wizard',level);
+ test('Wizard slots level '+level,()=>JSON.stringify(x.spellcasting.slots.slots.filter(n=>n>0))===JSON.stringify(slots));
+ }
+ for(const [id,level,slots] of [['cleric',5,[4,3,2]],['druid',5,[4,3,2]],['bard',5,[4,3,2]],['sorcerer',5,[4,3,2]],['paladin',1,[2]],['ranger',1,[2]],['paladin',5,[4,2]],['ranger',5,[4,2]]]){
+ const x=await singleClass(id,level);
+ test(id+' spell slots level '+level,()=>JSON.stringify(x.spellcasting.slots.slots.filter(n=>n>0))===JSON.stringify(slots));
+ }
+ await singleClass('wizard',5);
+ tab('levels');changeField('target-level',8);
+ for(let i=5;i<8;i++)changeField('plan:'+i,'cleric');
+ tab('review');const fullMulti=(await readExport()).derived;
+ test('Wizard 5 Cleric 3 shared slots',()=>JSON.stringify(fullMulti.spellcasting.slots.slots.filter(n=>n>0))==='[4,3,3,2]');
+ await singleClass('wizard',5);
+ tab('levels');changeField('target-level',8);
+ for(let i=5;i<8;i++)changeField('plan:'+i,'paladin');
+ tab('review');const halfMulti=(await readExport()).derived;
+ test('Wizard 5 Paladin 3 rounded-up slots',()=>JSON.stringify(halfMulti.spellcasting.slots.slots.filter(n=>n>0))==='[4,3,3,1]');
 const result=document.createElement('pre');result.id='browser-smoke-results';result.textContent=checks.join('\n');document.body.appendChild(result);
 })();
 </script>
@@ -142,9 +162,9 @@ with tempfile.TemporaryDirectory() as td:
     from html import unescape
     results=unescape(found.group(1))
     print(results)
-    if 'FAIL ' in results or results.count('PASS ')!=76:
+    if 'FAIL ' in results or results.count('PASS ')!=93:
         raise SystemExit('FAIL: browser smoke checks')
-    print('PASS: all 76 real-browser smoke checks')
+    print('PASS: all 93 real-browser smoke checks')
     # The published GitHub Pages URL is checked separately from the local file.
     # A loaded header alone is not sufficient: JS must populate navigation.
     live=subprocess.run([chrome,'--headless=new','--no-sandbox','--disable-gpu',
