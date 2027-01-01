@@ -407,7 +407,7 @@ console.log('PASS: actual class data HP, saves, initiative and proficiency acros
  assert.match(renderAbilities(),/primal-knowledge/);
  state.primalKnowledgeSkill='survival';
  assert.ok(derived().skills.includes('survival'));
- assert.match(renderReview(),/Primal Knowledge · Survival/);
+ assert.match(renderReview(),/Survival \+5 · Primal Knowledge/);
  assert.ok(!warnings().some(w=>w.startsWith('Primal Knowledge:')));
  state=loadState(JSON.parse(JSON.stringify(state)));
  assert.ok(derived().skills.includes('survival'));
@@ -437,7 +437,8 @@ console.log('PASS: actual class data HP, saves, initiative and proficiency acros
  build(['rogue','ranger','druid','ranger'],{languageChoices:['Elvish','Orc'],classLanguages:{rogue:['Infernal'],ranger:['Giant','Celestial']}});
  assert.deepEqual(knownLanguages(),['Common','Thieves’ Cant','Druidic','Elvish','Orc','Infernal','Giant','Celestial']);
  assert.ok(renderReview().includes('Druidic'));
- assert.ok(renderReview().includes('Deft Explorer · Giant, Celestial'));
+ assert.ok(renderReview().includes('Giant, Celestial'));
+ assert.ok(!renderReview().includes('Deft Explorer · Giant, Celestial'));
  assert.ok(!warnings().some(w=>w.startsWith('Deft Explorer:')||w.startsWith('Thieves’ Cant:')));
  state=loadState(JSON.parse(JSON.stringify(state)));
  assert.ok(knownLanguages().includes('Infernal'));
@@ -480,7 +481,7 @@ console.log('PASS: actual class data HP, saves, initiative and proficiency acros
  assert.deepEqual(multiclassSkillGrants(),['arcana','survival','stealth']);
  assert.ok(derived().skills.includes('stealth'));
  assert.ok(expertiseAllocation().applied.includes('stealth'));
- assert.ok(renderReview().includes('Rogue · Stealth'));
+ assert.match(renderReview(),/Stealth[^<]+Rogue multiclass/);
  assert.match(renderAbilities(),/multiclass-skill:ranger/);
  assert.ok(!warnings().some(w=>w.includes('multiclass: choose')));
  state=loadState(JSON.parse(JSON.stringify(state)));
@@ -520,7 +521,8 @@ console.log('PASS: actual class data HP, saves, initiative and proficiency acros
  assert.ok(renderReview().includes('Defensive Tactics · Multiattack Defense'));
  assert.ok(!classFeatureGroups().some(g=>g.key==='beastCompanion'));
  state.subclasses.ranger='Beast Master';
- assert.ok(renderReview().includes('Primal Companion · Beast of the Sky'));
+ assert.ok(renderReview().includes('Primal Companion statistics')&&renderReview().includes('Beast of the Sky'));
+ assert.ok(!renderReview().includes('Primal Companion · Beast of the Sky'));
  assert.ok(!classFeatureGroups().some(g=>g.key==='hunterPrey'));
  state.plan.length=2;
  assert.ok(!classFeatureGroups().some(g=>g.key==='beastCompanion'));
@@ -668,7 +670,8 @@ console.log('PASS: actual class data HP, saves, initiative and proficiency acros
  state.plan.push('warlock');
  assert.ok(renderReview().includes('Eldritch Invocation acquisition'));
  build(['warlock']);
- assert.ok(renderReview().includes('Eldritch Invocation acquisition'));
+ assert.ok(!renderReview().includes('Eldritch Invocation acquisition'));
+ state.options.EI=['Pact of the Tome'];assert.ok(renderReview().includes('Eldritch Invocation acquisition'));
  console.log('PASS: spellcasting resource headings, abbreviated abilities and Warlock-only acquisition review');
  // Late-class capstones, saves, aura and extra attack follow class levels rather than total level.
  build(Array(20).fill('barbarian'),{scores:{str:20,dex:16,con:20,int:12,wis:16,cha:8}});
@@ -720,6 +723,28 @@ console.log('PASS: actual class data HP, saves, initiative and proficiency acros
  state.options.EI=['Pact of the Blade','Devouring Blade'];assert.equal(pactWeaponProfile().attacks,1);
  state.options.EI=[];assert.equal(pactWeaponProfile(),null);
  console.log('PASS: capstone ability increases, Monk saving throws, Paladin aura, Extra Attack, Reliable Talent and pact weapon planning');
+ // A genuinely complete Rogue review must leave languages solely in Notes.
+ build(['rogue'],{name:'Complete Rogue',species:'Halfling',background:'Criminal',method:'array',scores:{str:10,dex:15,con:14,int:13,wis:12,cha:8},bonuses:{dex:2,con:1},classSkills:['acrobatics','investigation','perception','persuasion'],expertise:['stealth','perception'],languageChoices:['Elvish','Dwarvish'],classLanguages:{rogue:['Undercommon']},masteryChoices:{rogue:['Dagger','Shortsword']}});
+ assert.deepEqual(warnings(),[],'fixture must have no warnings');
+ let review=renderReview();
+ assert.ok(review.includes('class="review-page"'));
+ assert.ok(review.indexOf('Character overview')<review.indexOf('class="review-columns"'));
+ assert.equal(review.split('class="review-column"').length-1,2);
+ for(const absent of ['<h2>Build warnings</h2>','<h2>Class feature choices</h2>','<h2>Chosen spells</h2>','<h2>All known spells by spell level</h2>','<h2>Eldritch Invocation acquisition</h2>','<h2>Rules coverage</h2>','<div class="label">Character concept</div>'])assert.ok(!review.includes(absent),absent);
+ assert.equal(review.split('Undercommon').length-1,1);
+ assert.ok(review.includes('Thieves&#39; Cant')&&review.includes('Languages'));
+ assert.ok(renderAbilities().includes('class-language:rogue:0'));
+ state.classLanguages.rogue=[];
+ review=renderReview();assert.ok(review.includes('<h2>Build warnings</h2>')&&review.includes('Thieves’ Cant: choose'));
+ state.classLanguages.rogue=['Undercommon'];state.notes='Meaningful character concept';
+ assert.ok(renderReview().includes('Meaningful character concept'));
+ build(['fighter'],{species:'Human',name:'Test'});
+ assert.ok(!renderReview().includes('<h2>Weapon Mastery</h2>'));
+ assert.ok(renderReview().includes('Fighter Weapon Mastery:'));
+ build(Array(7).fill('ranger'),{subclasses:{ranger:'Hunter'},hunterPrey:'Horde Breaker'});
+ assert.ok(renderReview().includes('<h2>Class feature choices</h2>'));
+ assert.ok(renderReview().includes("Hunter's Prey · Horde Breaker"));
+ console.log('PASS: responsive two-column review, complete-character warning suppression, unique language display, conditional sections and preserved choices');
  for(const c of D.classes)for(const sub of c.subclasses){
   build(Array(3).fill(c.id),{subclasses:{[c.id]:sub.id}});
   for(const fn of [renderCharacter,renderAbilities,renderReview])assert.ok(fn().length>500,c.id+' '+sub.id);

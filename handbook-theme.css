@@ -549,3 +549,27 @@ html[data-theme="light"] .spell-table .iconbtn.remove{border-color:var(--red);co
 
 /* Spell resource names use the same typography whether interactive or static. */
 .choice-card .spell-resource-heading>button,html[data-theme] .choice-card .spell-resource-heading>button{font:inherit;letter-spacing:inherit;color:inherit;line-height:inherit;display:block;}
+
+
+/* Review is a full-width overview followed by two independent, compact stacks.
+   Adapt to the available main-panel width rather than the entire viewport. */
+.review-page{container-name:build-review;container-type:inline-size}
+.review-columns{display:grid;grid-template-columns:minmax(0,1fr);gap:15px;margin-top:15px;align-items:start}
+.review-column{display:flex;flex-direction:column;gap:15px;min-width:0}
+.review-column>.card{margin:0;min-width:0;overflow-wrap:anywhere}
+.review-column .review-subsection+.review-subsection{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+.review-column .tag-list .pill{white-space:normal;max-width:100%;overflow-wrap:anywhere}
+.review-column .grid-3{grid-template-columns:repeat(auto-fit,minmax(min(100%,105px),1fr))}
+.review-column .table th{white-space:normal}
+.review-column .table td,.review-column .table th{padding:7px;overflow-wrap:normal}
+@container build-review (min-width:720px){
+ .review-columns{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .review-column .card{padding:16px}
+}
+@media print{
+ .review-page{container-type:normal}
+ .review-columns{display:block}
+ .review-column{display:block}
+ .review-column>.card{margin:0 0 10px;break-inside:avoid}
+ .review-column .table-wrap{overflow:visible}
+}

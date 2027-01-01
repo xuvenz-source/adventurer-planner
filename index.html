@@ -413,7 +413,7 @@ function effectiveDarkvision(){
 }
 function speciesBenefits(d,review=false){
  const rows=[],options=speciesSkillOptions(),skill=speciesSkills()[0],name=state.species,v=state.variant;
- if(options.length){
+ if(options.length&&!review){
   const label=name==='Human'?'Skillful':'Keen Senses';
   rows.push(review?label+' · '+(skill?title(skill):'Choose a skill'):select(label,options.filter(s=>s===skill||!speciesSkillTaken(s)).map(s=>({value:s,label:title(s)})),skill||'','species-skill','Choose a skill'));
   if(skill&&speciesSkillTaken(skill))rows.push('This skill overlaps another choice. Select a different proficiency.');
@@ -422,7 +422,7 @@ function speciesBenefits(d,review=false){
  if(sight)rows.push('Darkvision · '+sight+' ft');
  const dragon=name==='Dragonborn'&&species()?.variants.includes(v)?{Black:'acid',Copper:'acid',Blue:'lightning',Bronze:'lightning',Brass:'fire',Gold:'fire',Red:'fire',Green:'poison',Silver:'cold',White:'cold'}[v]:'';
  const resist=dragon||(name==='Dwarf'?'poison':name==='Aasimar'?'necrotic and radiant':name==='Tiefling'?{'Abyssal Legacy':'poison','Chthonic Legacy':'necrotic','Infernal Legacy':'fire'}[v]:'');
- if(resist)rows.push('Resistance · '+esc(resist));
+ if(resist&&!review)rows.push('Resistance · '+esc(resist));
  if(dragon){
   const dice=1+[5,11,17].filter(n=>getLevel()>=n).length;
   rows.push('Breath Weapon · '+dice+'d10 '+dragon+' · DEX save DC '+(8+d.prof+d.m.con)+' for half damage · '+d.prof+' uses per Long Rest');
@@ -734,6 +734,7 @@ function renderOrders(d,review=false){
  ]){
   if(!d.counts[id])continue;
   const choice=d.orders[id],name=title(id)+' · '+label;
+  if(review&&!choice)continue;
   const control=review?'<h3>'+name+' · '+(choice||'Unselected')+'</h3>':select(name,[scholar,warrior],choice,'order:'+id,'Choose an order');
   const note=choice===scholar?'One extra '+title(id)+' cantrip. '+sign(Math.max(1,d.m.wis))+' to Intelligence checks for Arcana and '+title(skill)+'.':
    choice===warrior?'Martial weapon proficiency and '+armor+' armor training.':
@@ -811,8 +812,8 @@ function weaponRows(d){
  }
  return rows;
 }
-function renderAttacks(d){
- const rows=weaponRows(d),alerts=gearWarnings(d);
+function renderAttacks(d,review=false){
+ const rows=weaponRows(d),alerts=review?[]:gearWarnings(d);
  if(!rows.length&&!alerts.length)return '';
  return card('Equipped attacks',alerts.map(a=>'<p class="info warn-box">'+esc(a)+'</p>').join('')+(rows.length?
   '<div class="stack">'+rows.map(r=>'<div class="choice-card"><div class="row space"><b>'+esc(r.name)+' · '+r.mode+'</b><strong class="accent">'+sign(r.hit)+' to hit</strong></div><div>'+esc(r.damage)+'</div><div class="small">'+(r.hand==='Unarmed'||r.hand==='Manifested'?r.hand:r.hand+' hand')+' · '+r.info.join(' · ')+'</div></div>').join('')+'</div><p class="small">Each row is an attack option. Use a Light extra attack only after attacking with the other Light weapon. Situational effects, spells and magic bonuses are excluded.</p>':''));
@@ -915,7 +916,7 @@ function pactWeaponProfile(d=derived()){
 }
 function renderPactWeapon(d=derived(),review=false){
  if(!pactInvocationActive('Pact of the Blade'))return '';
- const p=pactWeaponProfile(d);let html=review?'':select('Conjured melee weapon',pactWeaponOptions(),state.pactWeapon,'pact-weapon','Choose weapon')+select('Attack and damage ability',[{value:'cha',label:'CHA'},{value:'normal',label:'Normal weapon ability (STR/DEX)'}],state.pactWeaponAbility,'pact-ability')+select('Damage type',['Normal','Necrotic','Psychic','Radiant'],state.pactWeaponDamage,'pact-damage');
+ const p=pactWeaponProfile(d);if(review&&!p)return '';let html=review?'':select('Conjured melee weapon',pactWeaponOptions(),state.pactWeapon,'pact-weapon','Choose weapon')+select('Attack and damage ability',[{value:'cha',label:'CHA'},{value:'normal',label:'Normal weapon ability (STR/DEX)'}],state.pactWeaponAbility,'pact-ability')+select('Damage type',['Normal','Necrotic','Psychic','Radiant'],state.pactWeaponDamage,'pact-damage');
  if(p)html+='<div class="grid-3">'+[['Weapon',p.name],['Ability',p.ability.toUpperCase()],['Attack bonus',sign(p.hit)],['Damage',p.damage],...(p.twoHanded?[['Two handed damage',p.twoHanded]]:[]),['Attacks per Attack action',p.attacks],['Weapon mastery',p.mastery+' (requires separate mastery access)']].map(([a,b])=>'<div><div class="label">'+esc(a)+'</div><b>'+esc(b)+'</b></div>').join('')+'</div>'+(p.heavy?'<p class="small">Heavy melee weapon: attack disadvantage if STR is below 13.</p>':'')+(p.lifedrinker?'<p class="small">Lifedrinker: optional 1d6 Necrotic, Psychic or Radiant damage once per turn on a hit; separate from weapon damage.</p>':'');
  else if(review)html+='<p>Choose a conjured weapon.</p>';
  return card('Pact of the Blade weapon',html+'<p class="small">Conjured weapon preview only; no inventory item is created or equipped. Fighting styles, magic weapon bonuses, and situational effects are not included.</p>');
@@ -927,15 +928,15 @@ function classFeatureGroups(){const c=levelCount();return [
  ].filter(g=>g.active);}
 function renderClassChoices(review=false){
  const rows=[];
- if(mercyActive())rows.push('Implements of Mercy · Insight, Medicine, Herbalism Kit');
- if(primalKnowledgeOptions().length){
+ if(mercyActive()&&!review)rows.push('Implements of Mercy · Insight, Medicine, Herbalism Kit');
+ if(primalKnowledgeOptions().length&&!review){
   const skill=primalKnowledgeSkills()[0];
   rows.push(review?'Primal Knowledge · '+(skill?title(skill):'Choose a skill'):select('Primal Knowledge',primalKnowledgeOptions().filter(s=>s===skill||!skillProficiencyTaken(s,'primal')).map(s=>({value:s,label:title(s)})),skill||'','primal-knowledge','Choose a skill'));
  }
- for(const g of classFeatureGroups())rows.push(review?g.label+' · '+(g.options.includes(state[g.key])?esc(state[g.key]):'Choose an option'):select(g.label,g.options,state[g.key],'class-feature:'+g.key,'Choose an option'));
- if(hasFeat('Boon of Energy Resistance')){const picks=activeEnergyResistances();if(review)rows.push('Boon of Energy Resistance · '+esc(picks.join(', ')||'Choose two damage types'));else for(let i=0;i<2;i++)rows.push(select('Energy Resistance '+(i+1),energyResistanceTypes().filter(n=>n===state.energyResistances[i]||!picks.includes(n)),state.energyResistances[i]||'','energy-resistance:'+i,'Choose damage type'));}
+ for(const g of classFeatureGroups()){if(review&&(['beastCompanion','draconicAffinity','fiendResistance'].includes(g.key)||!g.options.includes(state[g.key])))continue;rows.push(review?g.label+' · '+esc(state[g.key]):select(g.label,g.options,state[g.key],'class-feature:'+g.key,'Choose an option'));}
+ if(hasFeat('Boon of Energy Resistance')&&!review){const picks=activeEnergyResistances();for(let i=0;i<2;i++)rows.push(select('Energy Resistance '+(i+1),energyResistanceTypes().filter(n=>n===state.energyResistances[i]||!picks.includes(n)),state.energyResistances[i]||'','energy-resistance:'+i,'Choose damage type'));}
  for(const g of classLanguageRows()){
-  if(review){rows.push(g.label+' · '+(g.picks.length?esc(g.picks.join(', ')):'Choose languages'));continue;}
+  if(review)continue; // Languages are consolidated in the Review notes.
   const occupied=new Set([...automaticLanguages(),...state.languageChoices,...classLanguageRows().filter(r=>r.id!==g.id).flatMap(r=>r.picks)]);
   for(let i=0;i<g.limit;i++)rows.push(select(g.label+' — Language '+(i+1),classLanguageOptions().filter(v=>v===g.saved[i]||(!occupied.has(v)&&!g.saved.includes(v))),g.saved[i]||'','class-language:'+g.id+':'+i,'Choose a language'));
  }
@@ -1307,7 +1308,7 @@ function masteryLimit(id,n){if(!n)return 0;if(id==='fighter')return n>=16?6:n>=1
 function masteryEligible(id,w,martial){if(id==='barbarian')return w.melee;if(id==='rogue'){return w.category==='simple'||martial||w.props.includes('F')||w.props.includes('L');}return true;}
 function masteryGroups(){const c=levelCount(),martial=c.rogue&&equipmentTraining({counts:c,orders:{cleric:c.cleric&&state.clericOrder,druid:c.druid&&state.druidOrder}}).martial;return ['fighter','barbarian','paladin','ranger','rogue'].filter(id=>c[id]).map(id=>{const limit=masteryLimit(id,c[id]),eligible=Object.keys(MASTERY_WEAPONS).filter(n=>!['Staff','Wooden Staff'].includes(n)&&masteryEligible(id,MASTERY_WEAPONS[n],martial)),saved=state.masteryChoices[id]||[],picked=uniq(saved.map(n=>['Staff','Wooden Staff'].includes(n)?'Quarterstaff':n).filter(n=>eligible.includes(n))).slice(0,limit);return {id,limit,eligible,picked,saved};});}
 function masteryLink(n){return referenceLink('mastery',n,214,n);}
-function renderMastery(review=false){const groups=masteryGroups();if(!groups.length)return '';return card('Weapon Mastery',groups.map(g=>'<div class="choice-card" style="margin-bottom:10px"><div class="row space"><b>'+esc(cl(g.id).name)+'</b>'+pill(g.picked.length+' / '+g.limit+' selected · '+(g.limit-g.picked.length)+' remaining')+'</div>'+(review?'':Array.from({length:g.limit},(_,i)=>select('Weapon '+(i+1),g.eligible.filter(n=>!g.picked.includes(n)||g.picked[i]===n).map(n=>({value:n,label:n+' — '+MASTERY_WEAPONS[n].mastery})),g.picked[i]||'','mastery:'+g.id+':'+i,'Choose weapon')).join(''))+'<div class="tag-list">'+g.picked.map(n=>referenceLink('item',n,'',n)+' — '+masteryLink(MASTERY_WEAPONS[n].mastery)).join(' · ')+'</div>'+(g.saved.length>g.picked.length?'<p class="warn">Some saved choices are inactive at the current class level or proficiency.</p>':'')+'</div>').join('')+(review?'':'<p class="small">Choose weapon types, not individual owned items. Each class has its own allowance. Hover a mastery below for its effect.</p><div class="tag-list">'+Object.keys(MASTERY_TEXT).map(masteryLink).join(' · ')+'</div><p class="small">Fighter Tactical Master substitutions and feat-granted mastery are not automated.</p>'));}
+function renderMastery(review=false){const groups=masteryGroups().filter(g=>!review||g.picked.length);if(!groups.length)return '';return card('Weapon Mastery',groups.map(g=>'<div class="choice-card" style="margin-bottom:10px"><div class="row space"><b>'+esc(cl(g.id).name)+'</b>'+pill(g.picked.length+' / '+g.limit+' selected · '+(g.limit-g.picked.length)+' remaining')+'</div>'+(review?'':Array.from({length:g.limit},(_,i)=>select('Weapon '+(i+1),g.eligible.filter(n=>!g.picked.includes(n)||g.picked[i]===n).map(n=>({value:n,label:n+' — '+MASTERY_WEAPONS[n].mastery})),g.picked[i]||'','mastery:'+g.id+':'+i,'Choose weapon')).join(''))+'<div class="tag-list">'+g.picked.map(n=>referenceLink('item',n,'',n)+' — '+masteryLink(MASTERY_WEAPONS[n].mastery)).join(' · ')+'</div>'+(g.saved.length>g.picked.length?'<p class="warn">Some saved choices are inactive at the current class level or proficiency.</p>':'')+'</div>').join('')+(review?'':'<p class="small">Choose weapon types, not individual owned items. Each class has its own allowance. Hover a mastery below for its effect.</p><div class="tag-list">'+Object.keys(MASTERY_TEXT).map(masteryLink).join(' · ')+'</div><p class="small">Fighter Tactical Master substitutions and feat-granted mastery are not automated.</p>'));}
 
 function renderShopGroups(items){
  const groups=new Map();
@@ -1367,11 +1368,31 @@ function renderGear(){let cls=cl(state.plan[0]),bg=background();let equipment=ca
  (state.purchases.length?'<div class="purchased-grid">'+state.purchases.map((p,i)=>'<div class="purchased-item"><span>'+referenceLink('item',START_PACKAGES.items[p.item]?.name||p.item,'',START_PACKAGES.items[p.item]?.name||p.item)+' ×'+p.qty+' — '+money((START_PACKAGES.items[p.item]?.cp||0)*p.qty)+'</span>'+btn('Remove','remove-purchase','data-index="'+i+'"','tiny')+'</div>').join('')+'</div>':'<p class="small">No purchases yet.</p>'));let equipmentNotes=card('Equipment & armor notes',field('Notes','<textarea data-change="equipment" rows="3" placeholder="Equipment, armor, weapons...">'+esc(state.equipment)+'</textarea>'));return '<div class="gear-page">'+head('Inventory','Starting Equipment','Choose starting packages, purchase equipment and track carrying weight.')+equipment+shop+equipmentNotes+renderWeight()+'</div>';}
 function invocationReviewTimeline(){const selected=state.options.EI||[],levels=normalizeInvocationLevels(state.invocationLevels,selected),warlockRows=timeline().filter(t=>t.id==='warlock');if(!selected.length)return '<p class="small">No Eldritch Invocations selected.</p>';const issues=new Set([...invocationAllowanceWarnings(),...invocationAcquisitionPrerequisiteWarnings()]);return '<div class="table-wrap"><table class="table"><thead><tr><th>Invocation</th><th>Warlock level</th><th>Character level</th><th>Progression</th></tr></thead><tbody>'+selected.map((name,index)=>{const level=levels[index],at=warlockRows.find(t=>t.l===level),prefix='Invocation #'+(index+1)+' ('+name+'):',invalid=!level||!at||[...issues].some(issue=>issue.startsWith(prefix)||level>0&&issue.startsWith('Warlock level '+level+':'));return '<tr><td>'+esc(name)+(name==='Lessons of the First Ones'?' · Origin feat':'')+'</td><td>'+(level||'Unassigned')+'</td><td>'+(at?at.i:'—')+'</td><td>'+(invalid?'Review':'Recorded')+'</td></tr>';}).join('')+'</tbody></table></div>';}
 function activeKnownSpells(){const sources=new Map(spellSources().map(s=>[s.id,s])),warlock=levelCount().warlock||0,max=warlock>=11?Math.min(9,6+Math.floor((warlock-11)/2)):0;return uniq([...Object.entries(state.spells).flatMap(([k,names])=>names.filter(n=>{const sp=findSpell(n);return !!sp&&(k==='extra'||(k==='arcanum'?sp.classes.includes('Warlock')&&sp.level>=6&&sp.level<=max:!!sources.get(k)&&isLegalSpell(sp,sources.get(k))));})),...autoGrants().map(g=>g.name)]).filter(n=>findSpell(n));}
-function renderReview(){let d=derived(),w=warnings(),rows=timeline(),slots=slotTotals(),sources=castingSources();
+function reviewSection(label,content){return content?'<div class="review-subsection"><div class="label">'+esc(label)+'</div>'+content+'</div>':'';}
+function reviewSkillLabel(s,d,ex){
+ const expert=ex.applied.includes(s),src=[];
+ if(primalKnowledgeSkills().includes(s))src.push('Primal Knowledge');
+ if(mercySkills().includes(s))src.push('Implements of Mercy');
+ for(const g of multiclassSkillRows())if(g.picked===s)src.push(cl(g.id).name+' multiclass');
+ const min=reliableTalentMinimum(s,d,expert);
+ return title(s)+' '+sign(skillCheckModifier(s,d,expert))+(expert?' (Expertise)':'')+(min!==null?' · Min '+min:'')+(src.length?' · '+src.join(', '):'');
+}
+function reviewColumns(left,right){return '<div class="review-columns"><div class="review-column">'+left.filter(Boolean).join('')+'</div><div class="review-column">'+right.filter(Boolean).join('')+'</div></div>';}
+function renderReview(){let d=derived(),w=warnings(),rows=timeline().filter(t=>t.c),slots=slotTotals(),sources=castingSources();
 let details=card('Character overview','<div class="grid-3"><div><div class="label">Character</div><h3>'+esc(state.name||'Untitled adventurer')+'</h3></div><div><div class="label">Species</div><h3>'+esc(state.species||'Unselected')+' '+esc(state.variant||'')+'</h3></div><div><div class="label">Background</div><h3>'+esc(state.background||'Unselected')+'</h3></div></div><div class="divider"></div><div class="grid-3">'+[['Level',getLevel()],['HP',d.hp],['AC',d.ac],['Initiative',sign(d.initiative)+(d.initiativeAdvantage?' (Advantage)':'')],['Proficiency',sign(d.prof)],['Speed',d.speed?d.speed+' ft':'—'],...(d.speeds.climb!=null?[['Climb Speed',d.speeds.climb+' ft']]:[]),...(d.speeds.swim!=null?[['Swim Speed',d.speeds.swim+' ft']]:[]),...spellSaveDCs(d).map(x=>['Spell Save DC ('+x.ability.toUpperCase()+')',x.dc])].map(([a,b])=>'<div class="choice-card"><div class="label">'+a+'</div><h2>'+b+'</h2></div>').join('')+'</div><div class="divider"></div><div class="ability-grid">'+A.map(a=>'<div class="ability-card"><h3>'+a.toUpperCase()+'</h3><strong class="ability-score">'+d.score[a]+'</strong><span class="ability-mod">'+sign(d.m[a])+'</span></div>').join('')+'</div>');
-let progress=card('Class progression','<div class="table-wrap"><table class="table"><thead><tr><th>Level</th><th>Class</th><th>Class level</th><th>Features</th></tr></thead><tbody>'+rows.map(t=>'<tr><td>'+t.i+'</td><td>'+esc(t.c?.name||'Unselected')+'</td><td>'+t.l+'</td><td>'+t.features.map(n=>featureLink(n,t.c,t.sub,t.l)).join(' · ')+'</td></tr>').join('')+'</tbody></table></div>');
-let reviewExpertise=expertiseAllocation();let fr=card('Feats & skills','<div class="label">Origin feats</div>'+'<div class="tag-list">'+[originFeatName(),state.species==='Human'?state.humanFeat:''].filter(Boolean).map(n=>referenceLink('feat',n,'',n,'','pill gold')).join('')+'</div>'+'<div class="divider"></div><div class="label">Level-up choices</div>'+'<div class="tag-list">'+selectedFeats().map(x=>referenceLink('feat',x.feat.name,x.feat.page,'L'+x.slot.i+' '+x.feat.name,'','pill')).join('')+'</div>'+'<div class="divider"></div><div class="label">Proficient skills</div>'+tags(d.skills.map(s=>title(s)+' '+sign(skillCheckModifier(s,d,reviewExpertise.applied.includes(s)))+(reviewExpertise.applied.includes(s)?' (Expertise)':'')+(reliableTalentMinimum(s,d,reviewExpertise.applied.includes(s))!==null?' · Min '+reliableTalentMinimum(s,d,reviewExpertise.applied.includes(s)):'')))+'<div class="divider"></div><div class="label">Expertise allocation</div><p class="small">'+reviewExpertise.used+' / '+reviewExpertise.total+' assigned · '+reviewExpertise.remaining+' remaining</p>'+tags(reviewExpertise.applied.map(title))+'<div class="divider"></div><div class="label">Tool proficiencies</div>'+tags(effectiveToolProficiencies())+'<div class="divider"></div><div class="label">Class options</div>'+tags(optionGroups().flatMap(g=>g.key==='EI'?uniq(state.options.EI||[]).flatMap(n=>repeatableCantripInvocation(n)?invocationReviewRows(n).map(row=>n+' — '+(row.value||'Unassigned')+(row.issue?' (review)':'')):[n]):state.options[g.key]||[])));
-if(d.counts.warlock>0)fr+=card('Eldritch Invocation acquisition',invocationReviewTimeline());
+let progress=rows.length?card('Class progression','<div class="table-wrap"><table class="table"><thead><tr><th>Level</th><th>Class</th><th>Class level</th><th>Features</th></tr></thead><tbody>'+rows.map(t=>'<tr><td>'+t.i+'</td><td>'+esc(t.c?.name||'Unselected')+'</td><td>'+t.l+'</td><td>'+t.features.map(n=>featureLink(n,t.c,t.sub,t.l)).join(' · ')+'</td></tr>').join('')+'</tbody></table></div>'):'';
+const reviewExpertise=expertiseAllocation(),originNames=[originFeatName(),state.species==='Human'?state.humanFeat:''].filter(Boolean),levelFeats=selectedFeats(),toolProfs=effectiveToolProficiencies();
+const classOptions=optionGroups().flatMap(g=>g.key==='EI'?[]:state.options[g.key]||[]);
+const featsSkills=[
+ reviewSection('Origin feats',originNames.length?'<div class="tag-list">'+originNames.map(n=>referenceLink('feat',n,'',n,'','pill gold')).join('')+'</div>':''),
+ reviewSection('Level-up choices',levelFeats.length?'<div class="tag-list">'+levelFeats.map(x=>referenceLink('feat',x.feat.name,x.feat.page,'L'+x.slot.i+' '+x.feat.name,'','pill')).join('')+'</div>':''),
+ reviewSection('Proficient skills',d.skills.length?tags(d.skills.map(s=>reviewSkillLabel(s,d,reviewExpertise)))+(reviewExpertise.used?'<p class="small">Expertise: '+reviewExpertise.used+' / '+reviewExpertise.total+' assigned</p>':''):''),
+ reviewSection('Tool proficiencies',toolProfs.length?tags(toolProfs.map(n=>n==='Herbalism Kit'&&mercyActive()?n+' · Implements of Mercy':n)):''),
+ reviewSection('Class options',classOptions.length?tags(classOptions):'')
+].filter(Boolean).join('');
+const fr=featsSkills?card('Feats & skills',featsSkills):'';
+const cantripAssignments=d.counts.warlock>0?uniq(state.options.EI||[]).filter(repeatableCantripInvocation).flatMap(n=>invocationReviewRows(n).map(row=>n+' — '+(row.value||'Unassigned')+(row.issue?' (review)':''))):[];
+const invocationRows=d.counts.warlock>0&&(state.options.EI||[]).length?card('Eldritch Invocation acquisition',invocationReviewTimeline()+(cantripAssignments.length?reviewSection('Cantrip assignments',tags(cantripAssignments)):'')):'';
 const wizardPrepared=new Set(spellPicks('wizard-prepared').filter(n=>wizardPreparedSources().some(x=>isLegalSpell(findSpell(n),x))));
 const wizardAlways=new Set(wizardMasterySources().flatMap(x=>spellPicks(x.id).filter(n=>isLegalSpell(findSpell(n),x))));
 const wizardRecorded=new Set(wizardBookNames());
@@ -1381,16 +1402,23 @@ let wizardReview=reviewSpellGroup('Wizard · Cantrips',spellPicks('wizard').filt
 const retainedWizard=uniq([...wizardKeys].flatMap(k=>spellPicks(k)).filter(n=>findSpell(n)?.level>0&&!wizardRecorded.has(n)));
 wizardReview+=reviewSpellGroup('Wizard · Retained spells requiring review',retainedWizard);
 const reviewSources=new Map(spellSources().map(s=>[s.id,s]));
-let spells=card('Chosen spells', (wizardReview+Object.keys(state.spells).filter(k=>!wizardKeys.has(k)&&spellPicks(k).length).map(k=>{
+const chosenSpellContent=wizardReview+Object.keys(state.spells).filter(k=>!wizardKeys.has(k)&&spellPicks(k).length).map(k=>{
  const source=reviewSources.get(k),picks=spellPicks(k).filter(n=>findSpell(n));
  const legal=picks.filter(n=>{const sp=findSpell(n);return k==='extra'||(k==='arcanum'?(levelCount().warlock||0)>=11&&sp.classes.includes('Warlock')&&sp.level>=6&&sp.level<=Math.min(9,6+Math.floor((levelCount().warlock-11)/2)):!!source&&isLegalSpell(sp,source));});
  return reviewSpellGroup(sourceName(k),legal)+reviewSpellGroup(sourceName(k)+' · Retained spells requiring review',picks.filter(n=>!legal.includes(n)));
- }).join(''))||'<p class="muted">No spells selected.</p>');
-let notes=card('Notes','<div class="stack">'+[['Languages',[...knownLanguages().map(v=>v==='Thieves’ Cant'?"Thieves' Cant":v),state.languages].filter(Boolean).filter((v,i,a)=>a.indexOf(v)===i).join(', ')],['Equipment',state.equipment],['Character concept',state.notes],['Other choices',state.profNotes]].map(([l,v])=>'<div><div class="label">'+l+'</div><p style="white-space:pre-wrap">'+esc(v||'—')+'</p></div>').join('')+'</div>');
+ }).join('');
+const spells=chosenSpellContent?card('Chosen spells',chosenSpellContent):'';
+const noteRows=[['Languages',[...knownLanguages().map(v=>v==='Thieves’ Cant'?"Thieves' Cant":v),state.languages].filter(Boolean).filter((v,i,a)=>a.indexOf(v)===i).join(', ')],['Equipment',state.equipment],['Character concept',state.notes],['Other choices',state.profNotes]].filter(([,v])=>String(v||'').trim()).map(([l,v])=>'<div><div class="label">'+l+'</div><p style="white-space:pre-wrap">'+esc(v)+'</p></div>').join('');
+const notes=noteRows?card('Notes','<div class="stack">'+noteRows+'</div>'):'';
 let allKnown=activeKnownSpells().map(findSpell).sort((a,b)=>a.level-b.level||a.name.localeCompare(b.name));
-let spellLevels=card('All known spells by spell level',Array.from({length:10},(_,lvl)=>{let list=allKnown.filter(sp=>sp.level===lvl);return list.length?'<div style="margin-bottom:14px"><h3>'+(lvl?'Level '+lvl:'Cantrips')+'</h3><p>'+list.map(sp=>referenceLink('spell',sp.name,sp.page,sp.name)).join(' · ')+'</p></div>':''}).join('')||'<p>No known spells selected.</p>');
-let validation=card('Build review',w.length?'<div class="stack">'+w.map(x=>'<div class="info warn-box">'+esc(x)+'</div>').join('')+'</div>':'<div class="info" style="color:var(--green)">No current planner warnings. Review your character against the source rules.</div>');
-return head('Summary','Build review','Review and export your planned build. Print this page for a readable build record.','<div class="row">'+btn('Print build','print','','primary')+'</div>')+details+speciesBenefits(d,true)+renderOrders(d,true)+renderClassChoices(true)+renderPactWeapon(d,true)+renderWildShape(true)+renderCompanion()+renderDefenses(d)+renderClassResources(d)+card('Saving throws',renderSavingThrows(d))+renderMulticlassSkills(true)+renderAttacks(d)+card('Carrying weight',weightSummary())+validation+progress+fr+renderMastery(true)+spells+spellLevels+notes+card('Rules coverage','<p class="small">Offline planner based on 5e.tools XPHB reference metadata: 12 classes, 48 subclasses, 10 species, 16 backgrounds, 77 feats, 391 spells and 58 optional class features. Hover reference links for structured previews; complete descriptions can be imported locally or opened through the source links. Feature-specific effects, equipment AC, certain feat prerequisites, bonus spell selections and special subclass choices require manual review. The planner is not a fully automated rules adjudicator.</p>');
+let spellLevels=allKnown.length?card('All known spells by spell level',Array.from({length:10},(_,lvl)=>{let list=allKnown.filter(sp=>sp.level===lvl);return list.length?'<div style="margin-bottom:14px"><h3>'+(lvl?'Level '+lvl:'Cantrips')+'</h3><p>'+list.map(sp=>referenceLink('spell',sp.name,sp.page,sp.name)).join(' · ')+'</p></div>':''}).join('')):'';
+let validation=w.length?card('Build warnings','<div class="stack">'+w.map(x=>'<div class="info warn-box">'+esc(x)+'</div>').join('')+'</div>'):'';
+const weight=carryingWeight(),weightCard=weight.total>0?card('Carrying weight',weightSummary(weight)):'';
+return '<div class="review-page">'+head('Summary','Build review','Review and export your planned build. Print this page for a readable build record.','<div class="row">'+btn('Print build','print','','primary')+'</div>')+details+
+ reviewColumns(
+  [validation,progress,renderOrders(d,true),renderClassChoices(true),fr,renderMastery(true),invocationRows,renderWildShape(true),notes],
+  [card('Saving throws',renderSavingThrows(d)),speciesBenefits(d,true),renderDefenses(d),renderClassResources(d),renderPactWeapon(d,true),renderCompanion(),renderAttacks(d,true),weightCard,spells,spellLevels]
+ )+'</div>';
 }
 function spellSaveDCs(d){
  const groups=new Map();
