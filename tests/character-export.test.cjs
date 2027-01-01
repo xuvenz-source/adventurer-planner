@@ -605,7 +605,7 @@ for(const spell of bundledData.spells){
  for(let i=0;i<m.effectRules.length;i++){
   const rule=m.effectRules[i];
   if(!modifierKinds.has(rule.kind))continue;
-  expected.push({ruleIndex:i,kind:rule.kind,amount:rule.amount??null,dice:rule.dice??null,feet:rule.feet??null,multiplier:rule.multiplier??null,rolls:Array.isArray(rule.rolls)?[...rule.rolls]:[],ability:rule.ability??null,trigger:rule.trigger??null,frequency:rule.frequency??null,restriction:rule.restriction??null,activation:{requiresActiveSpell:true,trigger:rule.trigger??null,restriction:rule.restriction??null,automatic:false},source:'verified-effect-rule'});
+  expected.push({ruleIndex:i,kind:rule.kind,amount:rule.amount??null,dice:rule.dice??null,feet:rule.feet??null,multiplier:rule.multiplier??null,rolls:Array.isArray(rule.rolls)?[...rule.rolls]:[],ability:rule.ability??null,trigger:rule.trigger??null,frequency:rule.frequency??null,restriction:rule.restriction??null,activation:{requiresActiveSpell:true,requiresConcentration:m.concentration===true,concentrationKnown:typeof m.concentration==='boolean',durationProfile:m.durationProfile??null,trigger:rule.trigger??null,restriction:rule.restriction??null,automatic:false},source:'verified-effect-rule'});
  }
  assert.deepEqual(m.modifierProfile,expected,spell.name);
  assert.equal(m.modifierProfileStatus,expected.length?'verified-partial':'unverified',spell.name);
@@ -617,6 +617,9 @@ assert.ok(actualSpell('Ray of Frost').modifierProfile.some(x=>x.kind==='speed-bo
 assert.ok(actualSpell('Resistance').modifierProfile.some(x=>x.kind==='damage-reduction'&&x.frequency==='once-per-turn'));
 assert.ok(actualSpell('Bless').modifierProfile.every(x=>x.activation.requiresActiveSpell===true&&x.activation.automatic===false));
 assert.ok(actualSpell('Bane').modifierProfile.some(x=>x.activation.trigger==='failed-charisma-save'));
+assert.ok(actualSpell('Bless').modifierProfile.every(x=>x.activation.requiresConcentration===true));
+assert.ok(actualSpell('Shield').modifierProfile.every(x=>x.activation.requiresConcentration===false));
+assert.ok(actualSpell('Bless').modifierProfile.every(x=>Array.isArray(x.activation.durationProfile)&&x.activation.durationProfile.length>0));
 assert.ok(actualSpell('Resistance').modifierProfile.some(x=>x.activation.restriction==='chosen-damage-type'));
 assert.equal(actualSpell('Fireball').modifierProfileStatus,'unverified');
 console.log('PASS: full spell modifier catalog, activation prerequisites and verified-source integrity');
