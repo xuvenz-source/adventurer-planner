@@ -2215,7 +2215,7 @@ function characterExportV2(){
  const languageSelections=Array.isArray(state.languageChoices)?state.languageChoices.filter(x=>typeof x==='string'):[];
  const knownSpellEntries=Object.entries(state.spells||{}).flatMap(([source,names])=>(Array.isArray(names)?names:[]).map(name=>{
   const spell=D.spells.find(x=>x.name===name);
-  return {source,name,level:spell?.level??null,school:spell?.school??null};
+  return {source,name,level:spell?.level??null,school:spell?.school??null,castingTime:spell?.time??null,range:spell?.range??null,duration:spell?.duration??null,components:spell?.components??null,descriptionAvailable:!!BUNDLED_REFERENCE_ENTRIES[refKey('spell',name)]};
  }));
  const spellSelections=Object.fromEntries(Object.entries(state.spells||{}).map(([source,names])=>[source,Array.isArray(names)?[...names]:[]]));
  return {format:'AdventurerPlanner2024',schemaVersion:2,...state,derived:{
@@ -2228,11 +2228,13 @@ function characterExportV2(){
   progression:timeline().map(t=>({characterLevel:t.i,classId:t.id,classLevel:t.l,className:t.c?.name||null,subclass:t.sub?.name||null,features:t.features})),
   feats:selectedFeats().map(({slot,feat,entry})=>({name:feat.name,category:feat.category,acquiredAtLevel:slot.i,source:slot.label,choices:entry})),
   traits:{darkvisionFeet:effectiveDarkvision(),species:state.species,variant:state.variant},
+  sourceInfo:{ruleset:'D&D 2024 Player’s Handbook',schema:'AdventurerPlanner2024',schemaVersion:2,derivedValuesAreSnapshots:true},
   spellcasting:{sources:casting,slots:slotTotals(),selectedSpells:spellSelections,knownSpellEntries,automaticGrants:autoGrants()},
   proficiencies:{savingThrows:d.saves,skills:d.skills,expertise:[...expert],tools:effectiveToolProficiencies(),armor:[...equipmentTraining(d).armor],weapons:{martial:equipmentTraining(d).martial}},
   equipment:{equipped:{...state.gearSlots},purchases:state.purchases,items:exportEquipmentEntries(),carryingWeight:carryingWeight()},
   weaponMasteries:masteryGroups().map(g=>({source:g.label,selected:g.picked})),
-  validationWarnings:warnings()
+  validationWarnings:warnings(),
+  completeness:{hasClass:!!state.plan.length,hasSpecies:!!state.species,hasBackground:!!state.background,hasUnresolvedWarnings:warnings().length>0}
  }};
 }
 function exportBuild(){
