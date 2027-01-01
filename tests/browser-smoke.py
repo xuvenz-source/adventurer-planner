@@ -91,6 +91,20 @@ for(const [id,die,saves] of classCases){
  for(let i=5;i<10;i++)changeField('plan:'+i,'barbarian');
  tab('review');const martial=(await readExport()).derived;
  test('independent Fighter 5 Barbarian 5 multiclass',()=>martial.classLevels.fighter===5&&martial.classLevels.barbarian===5&&martial.proficiencyBonus===4&&martial.combat.attacksPerAction===2&&martial.combat.maxHitPoints===89&&martial.combat.armorClass===14);
+
+async function singleClass(id,level){
+ tab('levels');changeField('target-level',level);
+ for(let i=0;i<level;i++)if(window.AdventurerPlanner.getState().plan[i]!==id)changeField('plan:'+i,id);
+ tab('review');return (await readExport()).derived;
+}
+for(const [level,attacks,advantage,rages] of [[1,1,false,2],[3,1,false,3],[5,2,false,3],[6,2,false,4],[7,2,true,4],[12,2,true,5],[17,2,true,6]]){
+ const x=await singleClass('barbarian',level);
+ test('independent Barbarian level '+level,()=>x.combat.armorClass===14&&x.combat.attacksPerAction===attacks&&x.combat.initiativeAdvantage===advantage&&x.features.some(f=>f.name==='Rage'&&f.uses?.maximum===rages));
+}
+for(const level of [1,2,5,6,10,14,18,20]){
+ const x=await singleClass('monk',level);
+ test('independent Monk level '+level,()=>x.combat.armorClass===13&&x.combat.attacksPerAction===(level>=5?2:1)&&(level===1||x.features.some(f=>f.name.toLowerCase()==="monk's focus"&&f.uses?.maximum===level)));
+}
 const result=document.createElement('pre');result.id='browser-smoke-results';result.textContent=checks.join('\n');document.body.appendChild(result);
 })();
 </script>
@@ -112,9 +126,9 @@ with tempfile.TemporaryDirectory() as td:
     from html import unescape
     results=unescape(found.group(1))
     print(results)
-    if 'FAIL ' in results or results.count('PASS ')!=51:
+    if 'FAIL ' in results or results.count('PASS ')!=66:
         raise SystemExit('FAIL: browser smoke checks')
-    print('PASS: all 51 real-browser smoke checks')
+    print('PASS: all 66 real-browser smoke checks')
     # The published GitHub Pages URL is checked separately from the local file.
     # A loaded header alone is not sufficient: JS must populate navigation.
     live=subprocess.run([chrome,'--headless=new','--no-sandbox','--disable-gpu',
