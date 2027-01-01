@@ -870,10 +870,50 @@ console.log('PASS: actual class data HP, saves, initiative and proficiency acros
  assert.equal(sameName.filter(x=>x.rows[0].name==='Dagger').length,2);
  assert.notEqual(sameName[0].key,sameName[1].key);
  console.log('PASS: independent attack-weapon selectors, hidden panels, fallback and view-only state');
- for(const c of D.classes)for(const sub of c.subclasses){
-  build(Array(3).fill(c.id),{subclasses:{[c.id]:sub.id}});
-  for(const fn of [renderCharacter,renderAbilities,renderReview])assert.ok(fn().length>500,c.id+' '+sub.id);
+ // Release-readiness matrix: every class/subclass at key progression thresholds.
+ // The level-1 and level-2 cases intentionally retain a future subclass choice:
+ // it must not grant level-3 subclass features prematurely.
+ assert.equal(D.classes.length,12,'The 2024 PHB should expose all twelve classes');
+ const subclassCount=D.classes.reduce((n,c)=>n+c.subclasses.length,0);
+ assert.equal(subclassCount,48,'The 2024 PHB should expose all forty-eight subclasses');
+ const cases=[1,2,3,5,11,20];
+ let audited=0;
+ for(const c of D.classes){
+  assert.equal(c.subclasses.length,4,c.id+' must expose four subclasses');
+  assert.equal(new Set(c.subclasses.map(sub=>sub.id)).size,4,c.id+' duplicate subclass IDs');
+  for(const sub of c.subclasses)for(const level of cases){
+   const label=c.id+' / '+sub.id+' / level '+level;
+   build(Array(level).fill(c.id),{subclasses:{[c.id]:sub.id}});
+   const d=derived(),t=timeline(),w=warnings();
+   assert.equal(getLevel(),level,label+' character level');
+   assert.equal(t.length,level,label+' timeline length');
+   assert.equal(t[t.length-1].l,level,label+' class progression');
+   assert.ok(Number.isFinite(d.hp)&&d.hp>0,label+' HP');
+   assert.ok(Number.isFinite(d.ac)&&d.ac>=0,label+' AC');
+   assert.ok(Number.isFinite(d.prof)&&d.prof>=2,label+' proficiency');
+   assert.ok(Array.isArray(w),label+' warnings');
+   for(const fn of [renderCharacter,renderAbilities,renderReview]){
+    const page=fn();
+    assert.ok(typeof page==='string'&&page.length>500,label+' '+fn.name+' output');
+    assert.ok(!page.includes('undefined to hit')&&!page.includes('NaN to hit'),label+' invalid attack preview');
+   }
+   const review=renderReview();
+   assert.ok(review.includes('Character overview'),label+' overview');
+   assert.ok(review.includes('class="review-columns"'),label+' responsive columns');
+   if(level>=3){
+    assert.equal(subOf(c.id,level)?.id,sub.id,label+' active subclass');
+    assert.ok(t.some(row=>row.features.includes(sub.name)),label+' subclass acquisition in timeline');
+   }else{
+    assert.ok(!t.some(row=>row.features.includes(sub.name)),label+' premature subclass acquisition');
+   }
+   const saved=loadState(JSON.parse(JSON.stringify(state)));
+   assert.equal(saved.plan.length,level,label+' JSON save/restore levels');
+   assert.equal(saved.subclasses[c.id],sub.id,label+' JSON save/restore subclass');
+   audited++;
+  }
  }
+ assert.equal(audited,288,'All 48 subclasses at six level boundaries');
+ console.log('PASS: 288 class/subclass progression scenarios, derived stats, rendering, subclass gates, JSON round trips');
  console.log('PASS: class orders, training, equipment, all weapon options, Fighting Styles and subclass page rendering');
  `,context);
 }
