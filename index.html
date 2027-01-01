@@ -3036,8 +3036,20 @@ function exportComponentProfile(components){
  if(!components)return null;
  return {verbal:components.v===true,somatic:components.s===true,material:components.m===true,materialCostCopper:components.cost??null,materialConsumed:components.m===true?(components.consume??null):false};
 }
+// A spell may have multiple independently triggered effects. This profile
+// deliberately does not assume that every damage tag represents a cast-time hit.
+function exportSpellEventProfile(damage,effectRules){
+ const events=[];
+ if(damage?.scope)events.push({kind:'damage',scope:damage.scope,trigger:null,source:'verified-numerical-profile'});
+ for(const rule of effectRules){
+  if(rule.kind!=='damage-trigger')continue;
+  const triggers=Array.isArray(rule.triggers)?rule.triggers:rule.trigger?[rule.trigger]:[];
+  for(const trigger of triggers)events.push({kind:'damage-trigger',scope:null,trigger,frequency:rule.frequency??null,source:'verified-effect-rule'});
+ }
+ return events;
+}
 function exportSpellMetadata(spell){
- const empty={available:false,level:null,school:null,castingTime:null,range:null,duration:null,components:null,durationProfile:null,rangeProfile:null,componentProfile:null,conditionTags:[],effectRules:[],effectRulesStatus:'unverified',concentration:null,ritual:null,damage:null,healing:null,temporaryHitPoints:null,savingThrow:null,attackType:null,scaling:null,numericalStatus:'unverified',scalingStatus:'unverified'};
+ const empty={available:false,level:null,school:null,castingTime:null,range:null,duration:null,components:null,durationProfile:null,rangeProfile:null,componentProfile:null,conditionTags:[],effectRules:[],eventProfile:[],eventProfileStatus:'unverified',effectRulesStatus:'unverified',concentration:null,ritual:null,damage:null,healing:null,temporaryHitPoints:null,savingThrow:null,attackType:null,scaling:null,numericalStatus:'unverified',scalingStatus:'unverified'};
  if(!spell)return empty;
  const duration=spell.duration??null;
  const concentration=typeof spell.concentration==='boolean'?spell.concentration:Array.isArray(duration)?duration.some(d=>d?.concentration===true):null;
@@ -3050,7 +3062,7 @@ function exportSpellMetadata(spell){
  const effect=Object.hasOwn(VERIFIED_EXPORT_SPELL_EFFECTS,spell.name)?VERIFIED_EXPORT_SPELL_EFFECTS[spell.name]:null;
  const effectRules=effect&&effect[0]===spell.level?effect.slice(1):[];
  return {...empty,available:true,level:spell.level??null,school:spell.school??null,castingTime:spell.time??null,range:spell.range??null,duration,components:spell.components??null,
-  durationProfile:exportDurationProfile(duration),rangeProfile:exportRangeProfile(spell.range),componentProfile:exportComponentProfile(spell.components),conditionTags:Array.isArray(spell.conditions)?[...spell.conditions]:[],effectRules,effectRulesStatus:effectRules.length?'verified-partial':'unverified',
+  durationProfile:exportDurationProfile(duration),rangeProfile:exportRangeProfile(spell.range),componentProfile:exportComponentProfile(spell.components),conditionTags:Array.isArray(spell.conditions)?[...spell.conditions]:[],effectRules,eventProfile:exportSpellEventProfile(damage,effectRules),eventProfileStatus:damage?.scope||effectRules.some(r=>r.kind==='damage-trigger')?'verified-partial':'unverified',effectRulesStatus:effectRules.length?'verified-partial':'unverified',
   concentration,ritual:typeof spell.ritual==='boolean'?spell.ritual:null,damage,healing:verified?.healing??null,temporaryHitPoints:verified?.temporaryHitPoints??null,savingThrow,attackType,scaling:verified?.scaling??null,numericalStatus:verified?'verified-base-formula':'unverified',scalingStatus:verified?.scaling?'verified':'unverified'};
 }
 // Keep per-source records distinct; the same spell may use different abilities.
