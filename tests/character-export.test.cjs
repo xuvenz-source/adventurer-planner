@@ -52,6 +52,24 @@ assert.deepEqual(gameRules.restoreSpellSlots([1,0,0],[4,3,2]),[4,3,2]);
 assert.deepEqual(gameRules.restoreHitPoints({hp:2,maxHp:19}),{hp:19,maxHp:19});
 assert.throws(()=>gameRules.restoreSpellSlots([4],[3]),RangeError);
 console.log('PASS: conditions, concentration DC and transitions, spell-slot expenditure and recovery');
+assert.equal(gameRules.rollMode(true,true),'normal');
+assert.equal(gameRules.rollMode(true,false),'advantage');
+assert.equal(gameRules.chooseD20(7,18,'advantage'),18);
+assert.equal(gameRules.chooseD20(7,18,'disadvantage'),7);
+assert.equal(gameRules.chooseD20(7,18,'normal'),7);
+assert.equal(gameRules.conditionEffects(['stunned']).canTakeActions,false);
+assert.equal(gameRules.conditionEffects(['grappled']).speedZero,true);
+assert.equal(gameRules.conditionEffects(['poisoned']).attackDisadvantage,true);
+assert.equal(gameRules.attackRollMode(['poisoned'],['restrained']),'normal');
+assert.equal(gameRules.attackRollMode([],['prone'],5),'advantage');
+assert.equal(gameRules.attackRollMode([],['prone'],10),'disadvantage');
+assert.equal(gameRules.attackRollMode([],['invisible']),'disadvantage');
+assert.equal(gameRules.movementCost(5,['grappled']).allowed,false);
+assert.equal(gameRules.movementCost(5,['poisoned']).cost,5);
+assert.throws(()=>gameRules.chooseD20(0,10,'advantage'),RangeError);
+assert.throws(()=>gameRules.conditionEffects(['made-up']),RangeError);
+console.log('PASS: condition enforcement, advantage cancellation and movement constraints');
+
 
 
 
