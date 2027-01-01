@@ -41,6 +41,25 @@ test('download all six ability scores and modifiers',()=>Object.entries({str:'st
 test('download combat statistics',()=>exported.derived.combat.armorClass===d.ac&&exported.derived.combat.maxHitPoints===d.hp&&exported.derived.combat.initiative===d.initiative&&exported.derived.combat.speed===d.speed&&exported.derived.proficiencyBonus===d.prof);
 test('download spell slots and proficiency data',()=>JSON.stringify(exported.derived.spellcasting.slots)===JSON.stringify(summary.slots)&&JSON.stringify(exported.derived.proficiencies.savingThrows)===JSON.stringify(d.saves)&&JSON.stringify(exported.derived.proficiencies.skills)===JSON.stringify(d.skills));
 test('download validation diagnostics',()=>Array.isArray(exported.derived.consistency.failed)&&typeof exported.derived.consistency.passed==='boolean'&&JSON.stringify(exported.derived.validationWarnings)===JSON.stringify(summary.warnings));
+
+// Independent 2024 rules fixture: level 5 Wizard, no background bonuses or equipment.
+function changeField(key,value){const el=document.querySelector('[data-change="'+key+'"]');if(!el)throw Error('missing '+key);el.value=String(value);el.dispatchEvent(new Event('change',{bubbles:true}));}
+function tab(name){document.querySelector('#nav [data-tab="'+name+'"]').click()}
+async function readExport(){let blob;const create=URL.createObjectURL,click=HTMLAnchorElement.prototype.click;try{URL.createObjectURL=b=>{blob=b;return create.call(URL,b)};HTMLAnchorElement.prototype.click=function(){};document.querySelector('[data-action="export"]').click()}finally{URL.createObjectURL=create;HTMLAnchorElement.prototype.click=click}return JSON.parse(await blob.text())}
+tab('abilities');
+document.querySelector('[data-action="method"][data-id="manual"]').click();
+for(const [key,value] of Object.entries({str:8,dex:14,con:14,int:16,wis:12,cha:10}))changeField('score:'+key,value);
+tab('levels');changeField('target-level',5);
+for(let i=0;i<5;i++)changeField('plan:'+i,'wizard');
+tab('review');
+const wizard=(await readExport()).derived;
+test('independent Wizard ability modifiers',()=>Object.entries({strength:-1,dexterity:2,constitution:2,intelligence:3,wisdom:1,charisma:0}).every(([key,value])=>wizard.abilities[key].modifier===value));
+test('independent level 5 proficiency',()=>wizard.proficiencyBonus===3&&wizard.classLevels.wizard===5);
+test('independent Wizard saving throws',()=>wizard.abilities.intelligence.savingThrow===6&&wizard.abilities.wisdom.savingThrow===4&&wizard.abilities.dexterity.savingThrow===2);
+test('independent Wizard spellcasting',()=>wizard.spellcasting.sources.some(x=>x.ability==='intelligence'&&x.saveDC===14&&x.spellAttackBonus===6));
+test('independent Wizard spell slots',()=>JSON.stringify(wizard.spellcasting.slots.slots.slice(0,3))==='[4,3,2]');
+test('independent unarmored defense and initiative',()=>wizard.combat.armorClass===12&&wizard.combat.initiative===2);
+test('independent passive perception',()=>wizard.passiveSkills.perception===10+wizard.skills.perception.modifier);
 const result=document.createElement('pre');result.id='browser-smoke-results';result.textContent=checks.join('\n');document.body.appendChild(result);
 })();
 </script>
@@ -62,9 +81,9 @@ with tempfile.TemporaryDirectory() as td:
     from html import unescape
     results=unescape(found.group(1))
     print(results)
-    if 'FAIL ' in results or results.count('PASS ')!=22:
+    if 'FAIL ' in results or results.count('PASS ')!=29:
         raise SystemExit('FAIL: browser smoke checks')
-    print('PASS: all 22 real-browser smoke checks')
+    print('PASS: all 29 real-browser smoke checks')
     # The published GitHub Pages URL is checked separately from the local file.
     # A loaded header alone is not sufficient: JS must populate navigation.
     live=subprocess.run([chrome,'--headless=new','--no-sandbox','--disable-gpu',
