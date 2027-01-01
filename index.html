@@ -2209,8 +2209,19 @@ function exportRulesDescription(type,name){
 function exportFeatureEntries(){
  return timeline().flatMap(t=>t.features.map(name=>({
   name,characterLevel:t.i,classId:t.id,classLevel:t.l,subclass:t.sub?.name||null,
-  rules:exportRulesDescription('feature',name)
+  rules:exportRulesDescription('feature',name),
+  actionEconomy:null,uses:null,recharge:null,
+  mechanicalClassification:'unclassified',
+  interpretationStatus:'requires-rules-review'
  })));
+}
+function exportRulesCoverage(features,spells,feats){
+ const groups={features,spells,feats};
+ return Object.fromEntries(Object.entries(groups).map(([group,entries])=>[group,{
+  total:entries.length,withDescription:entries.filter(x=>x.rules?.available).length,
+  missingDescriptions:entries.filter(x=>!x.rules?.available).map(x=>x.name),
+  descriptionCoverage:entries.length?entries.filter(x=>x.rules?.available).length/entries.length:1
+ }]));
 }
 function characterExportV2(){
  const d=derived(), expertise=expertiseAllocation(), expert=new Set(expertise.applied);
@@ -2230,6 +2241,8 @@ function characterExportV2(){
   const spell=D.spells.find(x=>x.name===name);
   return {source,name,level:spell?.level??null,school:spell?.school??null,castingTime:spell?.time??null,range:spell?.range??null,duration:spell?.duration??null,components:spell?.components??null,rules:exportRulesDescription('spell',name)};
  }));
+ const featureEntries=exportFeatureEntries();
+ const featEntries=selectedFeats().map(({slot,feat,entry})=>({name:feat.name,category:feat.category,acquiredAtLevel:slot.i,source:slot.label,choices:entry,rules:exportRulesDescription('feat',feat.name)}));
  const spellSelections=Object.fromEntries(Object.entries(state.spells||{}).map(([source,names])=>[source,Array.isArray(names)?[...names]:[]]));
  return {format:'AdventurerPlanner2024',schemaVersion:2,...state,derived:{
   abilities,skills,proficiencyBonus:d.prof,
@@ -2240,8 +2253,9 @@ function characterExportV2(){
   languages:{known:knownLanguages(),selected:languageSelections,automatic:automaticLanguages(),classGranted:classLanguageRows().flatMap(g=>g.picks),legacy:state.languages||''},
   identity:{name:state.name,player:state.player,species:state.species,lineage:state.variant,background:state.background,alignment:state.alignment,size:state.size,level:state.plan.length},
   progression:timeline().map(t=>({characterLevel:t.i,classId:t.id,classLevel:t.l,className:t.c?.name||null,subclass:t.sub?.name||null,features:t.features})),
-  feats:selectedFeats().map(({slot,feat,entry})=>({name:feat.name,category:feat.category,acquiredAtLevel:slot.i,source:slot.label,choices:entry,rules:exportRulesDescription('feat',feat.name)})),
-  features:exportFeatureEntries(),
+  feats:featEntries,
+  features:featureEntries,
+  rulesCoverage:exportRulesCoverage(featureEntries,knownSpellEntries,featEntries),
   traits:{darkvisionFeet:effectiveDarkvision(),species:state.species,variant:state.variant},
   sourceInfo:{ruleset:'D&D 2024 Player’s Handbook',schema:'AdventurerPlanner2024',schemaVersion:2,derivedValuesAreSnapshots:true},
   spellcasting:{sources:casting,slots:slotTotals(),selectedSpells:spellSelections,knownSpellEntries,automaticGrants:autoGrants()},
