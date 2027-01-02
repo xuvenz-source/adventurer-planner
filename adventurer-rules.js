@@ -933,11 +933,11 @@
      const key=state.round+':'+state.index;
      const nearbyAlly=state.actors.some(a=>a.id!==actor.id&&a.id!==target.id&&a.hp>0&&!a.dead&&(a.team??a.id)===(actor.team??actor.id)&&(a.team??a.id)!==(target.team??target.id)&&gridDistance(a.position,target.position)===5&&!conditionEffects(a.conditions||[]).incapacitated);
      if(!actor.sneakAttackDice||actor.sneakAttackTurn===key||!(profile.finesse||profile.rangedWeapon&&profile.kind==='ranged')||mode==='disadvantage'||mode!=='advantage'&&!nearbyAlly)return {ok:false,reason:'sneak-attack-unavailable'};
-     parts.push(...rollDamage([{type:profile.damage[0].type,count:actor.sneakAttackDice,sides:6,bonus:0}],dice.sneakDamage,critical));
+     parts.push(...rollDamage([{type:profile.damage[0].type,count:actor.sneakAttackDice,sides:6,bonus:0}],critical&&dice.sneakDamageCritical!==undefined?dice.sneakDamageCritical:dice.sneakDamage,critical));
      sneakAttackUsed=true;
     }
     if(result.hit&&actor.rage&&profile.ability==='str'&&(profile.weaponAttack||profile.unarmed))parts.push({type:profile.damage[0].type,amount:actor.rage.damageBonus});
-    if(result.hit&&options.smiteProfile){const p=options.smiteProfile;parts.push(...rollDamage([{type:'radiant',count:1+p.level+(['fiend','undead'].includes(target.creatureType)?1:0),sides:8,bonus:0}],dice.smiteDamage,critical));smiteUsed=true;}
+    if(result.hit&&options.smiteProfile){const p=options.smiteProfile;parts.push(...rollDamage([{type:'radiant',count:1+p.level+(['fiend','undead'].includes(target.creatureType)?1:0),sides:8,bonus:0}],critical&&dice.smiteDamageCritical!==undefined?dice.smiteDamageCritical:dice.smiteDamage,critical));smiteUsed=true;}
     damage=damageAfterDefenses(defense==='uncanny-dodge'&&result.hit?halveAttackParts(parts):parts,target);
     const amount=damage.reduce((sum,p)=>sum+p.amount,0);
     after=combatDamage(target,amount,critical);
