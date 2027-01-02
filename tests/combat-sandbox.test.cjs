@@ -71,7 +71,7 @@ assert.match(html,/n\.diagonal%2===1\?10:5/);
 assert.match(html,/state\.pendingDefense\|\|state\.pendingMovement/);
 assert.match(html,/function scheduleNpc\(\)/);
 assert.match(html,/npcTimer=setTimeout/);
-assert.match(html,/issue\('attack',\{attackId:attack.id,targetId:target.id\}/);
+assert.match(html,/issue\('attack',\{attackId:profile.id,targetId:selectedTarget\}/);
 assert.match(html,/issue\('end-turn'\)/);
 assert.match(html,/if\(npcTimer!==null\)\{clearTimeout\(npcTimer\)/);
 assert.match(html,/expectedRevision:state\.revision/);
