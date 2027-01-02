@@ -44,6 +44,28 @@ const path=require('node:path');
   assert.equal(wizard.hasEquipment,true);
   console.log('PASS: guided wizard updates live planner species, class, background, identity and equipment options');
 
+  const classChoices=await page.evaluate(()=>{
+   const p=document.querySelector('#planner').contentWindow.AdventurerPlanner;
+   const fighterChoices=p.wizardClassChoices();
+   p.wizardSelect('class','cleric');
+   const clericChoices=p.wizardClassChoices();
+   p.wizardSelect('class','druid');
+   const druidChoices=p.wizardClassChoices();
+   return {fighterChoices,clericChoices,druidChoices};
+  });
+  assert.ok(Array.isArray(classChoices.fighterChoices));
+  assert.ok(Array.isArray(classChoices.clericChoices));
+  assert.ok(Array.isArray(classChoices.druidChoices));
+  await page.locator('[data-create-step="9"]').click();
+  assert.equal(await page.locator('[data-create-panel="9"]').isVisible(),true);
+  assert.equal(await page.locator('#wizard-name').inputValue(),'Guided Fighter');
+  await page.locator('[data-create-step="8"]').click();
+  assert.equal(await page.locator('[data-create-panel="8"]').isVisible(),true);
+  await page.locator('[data-create-step="7"]').click();
+  assert.equal(await page.locator('[data-create-panel="7"]').isVisible(),true);
+  console.log('PASS: guided equipment, skills and class-feature stages render without page errors');
+
+
   await page.locator('[data-create-step="5"]').click();
 
 
