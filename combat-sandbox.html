@@ -74,8 +74,16 @@ function reset(player){
  const allies=[
   classActor('ally-support','support',{x:1,y:8},13,'Cleric',31,18,[weapon('mace','melee',4,1,6,2,'bludgeoning')],[],{},clericSpells,[4,3]),
   classActor('ally-defender','defender',{x:3,y:6},14,'Fighter',40,19,[weapon('longsword','melee',5,1,8,3,'slashing'),weapon('javelin','ranged',5,1,6,3,'piercing',30)],fighterAbilities,fighterResources),
-  classActor('ally-skirmisher','skirmisher',{x:2,y:9},16,'Rogue',31,15,[weapon('shortbow','ranged',6,1,6,4,'piercing'),weapon('rapier','melee',6,1,8,4,'piercing')],[{id:'cunning-action',kind:'cunning-action'}])
+  classActor('ally-skirmisher','skirmisher',{x:2,y:9},16,'Rogue',31,16,[weapon('shortbow','ranged',6,1,6,4,'piercing'),weapon('rapier','melee',6,1,8,4,'piercing')],[{id:'cunning-action',kind:'cunning-action'}])
  ];
+ // Equipment and scores are retained as encounter presentation metadata; the
+ // rules engine still validates the executable attacks, spells and resources.
+ const loadouts={
+  adventurer:{className:'Fighter 4',armor:'Chain Mail',shield:'Shield',weapons:['Longsword','Javelins'],abilities:{str:16,dex:12,con:14,int:10,wis:10,cha:10}},
+  'ally-defender':{className:'Fighter 4',armor:'Chain Mail (Defense Fighting Style)',shield:'Shield',weapons:['Longsword','Javelins'],abilities:{str:16,dex:12,con:16,int:10,wis:10,cha:10}},
+  'ally-support':{className:'Cleric 4',armor:'Scale Mail',shield:'Shield',weapons:['Mace','Holy Symbol'],abilities:{str:14,dex:14,con:14,int:10,wis:16,cha:10}},
+  'ally-skirmisher':{className:'Rogue 4',armor:'Studded Leather',shield:null,weapons:['Rapier','Shortbow','Arrows','Thieves’ Tools'],abilities:{str:10,dex:18,con:14,int:12,wis:12,cha:10}}
+ };
  allies[2].sneakAttackDice=2;
  // 2025 MM/SRD stat blocks, 2 Ogres (450 XP each), Warrior Veteran (700 XP),
  // and 2 Goblin Bosses (200 XP each) = 2,000 XP: High for four level-4 PCs.
