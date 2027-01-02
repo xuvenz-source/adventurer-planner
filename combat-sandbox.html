@@ -5,7 +5,7 @@
 :root{color-scheme:dark;font-family:Georgia,serif;background:#151b20;color:#f0e8d6}*{box-sizing:border-box}body{max-width:1150px;margin:auto;padding:20px}h1{color:#e7c486}button,input{font:inherit}button{background:#343f45;color:#fff;border:1px solid #9d8a67;border-radius:5px;padding:9px;cursor:pointer}button:focus-visible{outline:3px solid #e7c486}button:disabled{opacity:.45;cursor:not-allowed}section{background:#222c31;border:1px solid #55616a;border-radius:8px;padding:16px;margin:12px 0}.layout{display:grid;grid-template-columns:minmax(0,2fr) minmax(260px,1fr);gap:15px}.board{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));max-width:650px;gap:3px}.cell{aspect-ratio:1;min-width:0;padding:2px;background:#38464c;font:14px system-ui;overflow:hidden}.cell.blocked{background:#171e23}.cell.active{outline:3px solid #e7c486;outline-offset:-3px}.cell.enemy{background:#693d43}.cell.player{background:#305c4c}.cell small{display:block;font-size:10px}#log{height:380px;overflow:auto;font:12px/1.35 system-ui;padding-right:4px}.combat-card{background:#e9e8e3;color:#24282a;border:1px solid #899093;border-radius:5px;margin:9px 0;overflow:hidden}.roll-header{background:linear-gradient(#626c72,#424c54);color:#fff;text-align:center;padding:5px 8px;display:flex;flex-direction:column}.roll-header.spell-header{background:linear-gradient(#655079,#49385e)}.roll-title{font:600 15px Georgia,serif}.roll-subtitle{font-size:11px}.roll-details{padding:5px 8px}.roll-row{display:grid;grid-template-columns:35% 65%;align-items:center;gap:3px;padding:3px 0;border-bottom:1px solid #cdd0cd}.roll-row:last-child{border:0}.roll-label{font-weight:600}.roll-value{font-weight:700;color:#202725!important;text-shadow:none}.roll-details .roll-value,.roll-details strong{color:#202725!important}.combat-card.miss .roll-value{color:#624b4b!important}.round-divider{font-weight:600;text-align:center;color:#e7c486;margin:10px 0 4px}.combat-card.miss .roll-value{color:#6b6060}label{color:#c6d1d4;text-transform:capitalize}.roll-value{color:#ffe5a1;text-align:right}.roll-more{padding:4px 11px 9px;color:#c7d4d7}.roll-more summary{cursor:pointer}.roll-more p{margin:6px 0}.log-note{padding:3px 0}.log-entry{padding:7px 0;border-bottom:1px solid #445159}.log-entry:last-child{border:0}.log-entry.round{color:#e7c486;font-weight:bold;border-top:1px solid #9d8a67;margin-top:8px}.log-entry.hit{border-left:3px solid #b98b50;padding-left:8px}.log-entry.miss{color:#b5c2c8}label{display:block;margin:8px 0}.controls{display:flex;gap:8px;flex-wrap:wrap}#status{min-height:2em;color:#e7c486}input[type=file]{max-width:100%}@media(max-width:700px){.layout{grid-template-columns:1fr}.board{max-width:100%}.cell small{display:none}}
 </style></head><body>
 <h1>Adventurer · Combat Sandbox</h1>
-<p>Internal rules-engine prototype. No campaign progression or automatic dice rolling. Click an adjacent square to move the active combatant; commands are validated by the shared rules engine.</p>
+<p>Internal rules-engine prototype. No campaign progression or automatic dice rolling. Click any reachable square to move along a route; commands are validated by the shared rules engine.</p>
 <section><div class="controls"><button id="demo">Reset demonstration</button><button id="end">End turn</button><button id="dodge">Dodge</button><button id="dash">Dash</button><button id="disengage">Disengage</button><button id="hide">Hide</button><button id="attack">Attack selected target</button><button id="pass-reaction" hidden>Decline reaction</button><button id="shield-reaction" hidden>Shield reaction</button><button id="dodge-reaction" hidden>Uncanny Dodge</button><button id="save">Export encounter JSON</button></div>
 <label>Import a Planner v2 character JSON <input id="file" type="file" accept=".json,application/json"></label>
 <label>Attack profile <select id="attack-profile" aria-label="Attack profile"></select></label><p id="status" role="status" aria-live="polite"></p></section>
@@ -138,6 +138,45 @@ function renderLog(){
  }
  log.scrollTop=log.scrollHeight;
 }
+// Route a destination click through legal adjacent steps. Each step is still
+// validated by the rules engine, preserving terrain and reaction handling.
+function routeTo(destination){
+ const actor=activeActor();
+ if(!actor||actor.team!=='party'||state.pendingDefense||state.pendingMovement)return;
+ const key=(x,y,d)=>x+','+y+','+d;
+ const blocked=new Set(state.grid.blocked.map(p=>p.x+','+p.y));
+ const occupied=new Set(state.actors.filter(a=>a.id!==actor.id&&a.hp>0).map(a=>a.position.x+','+a.position.y));
+ const difficult=new Set(state.grid.difficult.map(p=>p.x+','+p.y));
+ const initial={x:actor.position.x,y:actor.position.y,diagonal:state.turn.diagonalSteps??0,cost:0,path:[]};
+ const queue=[initial],best=new Map([[key(initial.x,initial.y,initial.diagonal%2),0]]);
+ let found=null;
+ while(queue.length){
+  queue.sort((a,b)=>a.cost-b.cost);
+  const n=queue.shift();
+  if(n.x===destination.x&&n.y===destination.y){found=n;break;}
+  if(n.cost>state.turn.movementRemaining)continue;
+  for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++){
+   if(!dx&&!dy)continue;
+   const x=n.x+dx,y=n.y+dy,k=x+','+y,diagonal=dx!==0&&dy!==0;
+   if(x<0||y<0||x>=state.grid.width||y>=state.grid.height||blocked.has(k)||occupied.has(k))continue;
+   if(diagonal&&(blocked.has((n.x+dx)+','+n.y)||blocked.has(n.x+','+(n.y+dy))))continue;
+   const feet=diagonal&&n.diagonal%2===1?10:5;
+   const cost=n.cost+feet+(difficult.has(k)?feet:0);
+   const count=n.diagonal+(diagonal?1:0),id=key(x,y,count%2);
+   if(cost>state.turn.movementRemaining||cost>=(best.get(id)??Infinity))continue;
+   best.set(id,cost);queue.push({x,y,diagonal:count,cost,path:[...n.path,{x,y}]});
+  }
+ }
+ if(!found){status.textContent='No reachable route within remaining movement';return;}
+ for(const step of found.path){
+  const id=state.order[state.index],before=state.revision;
+  const result=R.encounterCommand(state,{type:'move',actorId:id,expectedRevision:before,destination:step});
+  if(!result.ok){status.textContent='Movement stopped: '+result.reason;break;}
+  state=result.state;history.push(...result.events);
+  if(state.pendingDefense||state.pendingMovement){status.textContent='Movement paused for a reaction';break;}
+ }
+ render();scheduleNpc();
+}
 function render(){
  board.replaceChildren();const active=state.order[state.index];
  for(let y=0;y<8;y++)for(let x=0;x<8;x++){
@@ -147,7 +186,7 @@ function render(){
   b.textContent=a?(a.team==='party'?'◆':'●'):'·';if(a&&a.id===selectedTarget)b.style.boxShadow='inset 0 0 0 3px #fff';
   b.title=(a?a.id+' ('+a.hp+'/'+a.maxHp+' HP)':'Empty')+' — '+(x+1)+','+(y+1);
   b.setAttribute('aria-label',b.title);b.disabled=blocked;
-  b.addEventListener('click',()=>{if(a){selectedTarget=a.id;status.textContent='Selected: '+a.id;render();}else issue('move',{destination:{x,y}});});board.append(b);
+  b.addEventListener('click',()=>{if(a){selectedTarget=a.id;status.textContent='Selected: '+a.id;render();}else routeTo({x,y});});board.append(b);
  }
  const turn=state.turn;summary.replaceChildren();const acting=state.actors.find(a=>a.id===active);const picker=document.getElementById('attack-profile');const prior=picker.value;picker.replaceChildren();for(const attack of acting.attacks){const option=document.createElement('option');option.value=attack.id;option.textContent=attack.id+' (+'+attack.bonus+')';picker.append(option);}if(acting.attacks.some(a=>a.id===prior))picker.value=prior;for(const [id,choice] of [['pass-reaction','pass'],['shield-reaction','shield'],['dodge-reaction','uncanny-dodge']]){document.getElementById(id).hidden=!state.pendingDefense||(choice!=='pass'&&!state.pendingDefense.choices.includes(choice));}
  const p=document.createElement('p');p.textContent='Round '+state.round+' · '+active+' · Revision '+state.revision;summary.append(p);
