@@ -53,6 +53,49 @@ const path=require('node:path');
  assert.equal(await page.evaluate(()=>history.find(e=>e.type==='zone-damage').hpAfter),14);
  assert.ok(await page.locator('#log').innerText().then(s=>s.includes('4 fire')));
  console.log('PASS: live zone damage, automatic end continuation and journal');
+ // UI-driven spellcasting: use a controlled fixture but ordinary DOM controls.
+ const installCaster=async()=>page.evaluate(()=>{
+  if(npcTimer!==null)clearTimeout(npcTimer);npcTimer=null;die=s=>s===20?18:Math.min(s,4);resetSpellAim();
+  const player={...makeActor('adventurer','party',{x:1,y:1},20),spellSlots:[2,1],pactSlots:{level:2,remaining:1},spells:[
+   {id:'bolt',level:0,action:'action',target:'enemy',kind:'attack',range:60,attackKind:'ranged',attackBonus:10,damage:[{type:'fire',count:1,sides:10}]},
+   {id:'heal',level:1,action:'bonusAction',target:'ally',kind:'heal',range:60,healing:{count:2,sides:4,bonus:3,upcastDice:2}},
+   {id:'burst',level:1,action:'action',target:'enemy',kind:'save',range:60,ability:'dex',dc:15,onSuccess:'half',area:{shape:'sphere',origin:'point',size:10},damage:[{type:'fire',count:2,sides:6,upcastDice:1}]}
+  ]};
+  const ally={...makeActor('ally','party',{x:2,y:1},10),hp:1};
+  const enemy=makeActor('enemy-a','enemy',{x:4,y:4},8),other=makeActor('enemy-b','enemy',{x:5,y:4},7);
+  state=R.createEncounter({actors:[player,ally,enemy,other],grid:{width:8,height:8}});history=[];selectedTarget=null;render();
+ });
+ await installCaster();
+ const book=page.locator('summary[aria-label="Spellbook"]');
+ if(!await page.locator('#spell-choice').isVisible())await book.click();
+ await page.locator('#spell-choice').selectOption('bolt');
+ await page.locator('#spell-aim').click();
+ await page.locator('#board .cell').nth(4*8+4).click();
+ assert.equal(await page.locator('#spell-cast').isEnabled(),true);
+ await page.locator('#spell-cast').click();
+ assert.equal(await page.evaluate(()=>state.actors.find(a=>a.id==='enemy-a').hp),14);
+ assert.equal(await page.evaluate(()=>state.actors[0].spellSlots[0]),2);
+ console.log('PASS: live cantrip targeting and spell attack');
+ await installCaster();
+ await page.locator('#spell-choice').selectOption('heal');
+ await page.locator('#spell-slot').selectOption('standard:2');
+ await page.locator('#spell-aim').click();
+ await page.locator('#board .cell').nth(1*8+2).click();
+ await page.locator('#spell-cast').click();
+ assert.equal(await page.evaluate(()=>state.actors.find(a=>a.id==='ally').hp),18);
+ assert.equal(await page.evaluate(()=>state.actors[0].spellSlots[1]),0);
+ assert.equal(await page.evaluate(()=>state.turn.bonusActionAvailable),false);
+ console.log('PASS: live bonus-action healing and upcasting');
+ await installCaster();
+ await page.locator('#spell-choice').selectOption('burst');
+ await page.locator('#spell-slot').selectOption('pact:2');
+ await page.locator('#spell-aim').click();
+ await page.locator('#board .cell').nth(4*8+4).click();
+ assert.ok(await page.locator('#board .spell-area').count()>0);
+ await page.locator('#spell-cast').click();
+ assert.equal(await page.evaluate(()=>state.actors[0].pactSlots.remaining),0);
+ assert.equal(await page.evaluate(()=>history.filter(e=>e.type==='spell-resolved').length),2);
+ console.log('PASS: live area preview and Pact Magic casting');
  assert.deepEqual(errors,[]);
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});
