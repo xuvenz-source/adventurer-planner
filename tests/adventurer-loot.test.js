@@ -36,3 +36,25 @@ test('rejects negative and unsafe quantities and arithmetic overflow',()=>{
  assert.throws(()=>loot.creditGold({gold:Number.MAX_SAFE_INTEGER,items:[]},1),RangeError);
  assert.throws(()=>loot.normalize([{id:'rope',quantity:0}]),RangeError);
 });
+
+test('healing potion restores 2d4+2 without exceeding max HP',()=>{
+ const state={gold:0,items:[{id:'potion of healing',quantity:2}]};
+ const actor={hp:7,maxHp:20,dead:false};
+ const result=loot.drinkHealingPotion(state,actor,[3,4]);
+ assert.equal(result.ok,true);
+ assert.equal(result.healing,9);
+ assert.equal(result.actor.hp,16);
+ assert.equal(result.state.items[0].quantity,1);
+ assert.equal(actor.hp,7);
+});
+test('healing potion cannot be wasted on full-health or dead targets',()=>{
+ const state={gold:0,items:[{id:'potion of healing',quantity:1}]};
+ assert.equal(loot.drinkHealingPotion(state,{hp:20,maxHp:20},[1,1]).reason,'full-hit-points');
+ assert.equal(loot.drinkHealingPotion(state,{hp:0,maxHp:20,dead:true},[1,1]).reason,'target-dead');
+ assert.equal(state.items[0].quantity,1);
+});
+test('healing potion validates dice and availability before spending',()=>{
+ const actor={hp:1,maxHp:20};
+ assert.throws(()=>loot.drinkHealingPotion({gold:0,items:[]},actor,[5,1]),RangeError);
+ assert.equal(loot.drinkHealingPotion({gold:0,items:[]},actor,[1,1]).reason,'insufficient-items');
+});
