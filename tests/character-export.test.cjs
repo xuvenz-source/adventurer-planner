@@ -573,6 +573,49 @@ assert.equal(JSON.stringify(areaState),JSON.stringify(fixtures()));
 console.log('PASS: grid area shapes, automatic target selection, shared damage, multi-target limits, condition sources, repeat saves and ongoing spell ticks');
 }
 
+{
+const fear={id:'fear',level:1,action:'action',kind:'condition',target:'enemy',range:60,condition:'frightened',ability:'wis',dc:14,repeatSave:true,concentration:true,durationRounds:10};
+const charm={...fear,id:'charm',condition:'charmed'};
+const harm={id:'harm',level:0,action:'action',kind:'save',target:'any',range:60,ability:'wis',dc:14,onSuccess:'none',damage:[{type:'psychic',count:1,sides:6}]};
+const heal={id:'heal',level:0,action:'action',kind:'heal',target:'any',range:60,healing:{count:1,sides:4,bonus:0}};
+const source={...reactHero,position:{x:2,y:2},team:'party',initiative:20,hp:20,maxHp:30,spells:[fear,charm],spellSlots:[2],concentration:null};
+const subject={...reactFoe,position:{x:3,y:2},team:'foes',initiative:10,hp:30,maxHp:30,attacks:[blade],spells:[harm,heal],concentration:null,freeHands:1};
+const other={...source,id:'other',position:{x:3,y:3},initiative:5,spells:[]};
+const make=(a=source,b=subject,others=[other],grid={})=>gameRules.createEncounter({actors:[a,b,...others],grid:{width:10,height:10,...grid}});
+const cast=(s,spellId)=>cmd(s,'cast-spell',{spellId,targetId:'foe'},{save:{d20:1}});
+const foeTurn=(s,id)=>cmd(cast(s,id).state,'end-turn').state;
+const foeCmd=(s,type,fields={},dice={})=>gameRules.encounterCommand(s,{actorId:'foe',type,...fields},dice);
+const attack=(s,targetId,dice)=>foeCmd(s,'attack',{attackId:'blade',targetId},dice);
+const feared=foeTurn(make(),'fear');assert.ok(feared.actors[1].conditions.includes('frightened'));
+const fearfulHit=attack(feared,'other',{d20:18,secondD20:1});assert.equal(fearfulHit.ok,true);assert.equal(fearfulHit.events[0].mode,'disadvantage');
+const distant=foeTurn(make(source,{...subject,position:{x:4,y:2}},[]),'fear');
+refused(foeCmd(distant,'move',{destination:{x:3,y:2}}),'cannot-approach-fear-source',distant);
+assert.equal(foeCmd(distant,'move',{destination:{x:5,y:2}}).ok,true);
+const invisible=foeTurn(make({...source,conditions:['invisible']}),'fear');
+const unseen=attack(invisible,'other',{d20:18,damage:[4]});assert.equal(unseen.ok,true);assert.equal(unseen.events[0].mode,'normal');
+const unseenDistant=foeTurn(make({...source,conditions:['invisible']},{...subject,position:{x:4,y:2}},[]),'fear');
+refused(foeCmd(unseenDistant,'move',{destination:{x:3,y:2}}),'cannot-approach-fear-source',unseenDistant);
+const blinded=foeTurn(make(source,{...subject,conditions:['blinded']}),'fear');
+assert.equal(attack(blinded,'other',{d20:18,secondD20:1}).events[0].mode,'disadvantage');
+const charmed=foeTurn(make(),'charm');
+refused(attack(charmed,'hero',{d20:18,damage:[4]}),'cannot-harm-charmer',charmed);
+refused(foeCmd(charmed,'grapple',{targetId:'hero'},{targetAbility:'str',d20:1}),'cannot-harm-charmer',charmed);
+refused(foeCmd(charmed,'cast-spell',{spellId:'harm',targetId:'hero'},{save:{d20:1},damage:[4]}),'cannot-harm-charmer',charmed);
+assert.equal(attack(charmed,'other',{d20:18,damage:[4]}).ok,true);
+const friendly=foeCmd(charmed,'cast-spell',{spellId:'heal',targetId:'hero'},{healing:[4]});assert.equal(friendly.ok,true);assert.equal(friendly.state.actors[0].hp,24);
+const ended=foeCmd(charmed,'resolve-end-effects',{}, {effects:{'hero:charm':{d20:20}}});assert.equal(ended.ok,true);assert.equal(ended.state.actors[1].conditions.includes('charmed'),false);
+const immune=cast(make(source,{...subject,conditionImmunities:['frightened']}),'fear');assert.equal(immune.events[0].immune,true);assert.equal(immune.state.activeEffects.length,0);
+const otherSource={...other,initiative:15,spells:[fear],spellSlots:[1]};
+const dualCast=cmd(cast(make(source,subject,[otherSource]),'fear').state,'end-turn');
+const dual=gameRules.encounterCommand(dualCast.state,{actorId:'other',type:'cast-spell',spellId:'fear',targetId:'foe'},{save:{d20:1}});
+const dualTurn=gameRules.encounterCommand(dual.state,{actorId:'other',type:'end-turn'});
+const oneSaved=foeCmd(dualTurn.state,'resolve-end-effects',{}, {effects:{'hero:fear':{d20:20},'other:fear':{d20:1}}});
+assert.equal(oneSaved.ok,true);assert.equal(oneSaved.state.actors[1].conditions.includes('frightened'),true);assert.equal(oneSaved.state.activeEffects.length,1);
+assert.equal(oneSaved.state.activeEffects[0].casterId,'other');
+console.log('PASS: source-linked fear movement, visibility-dependent attack rolls, charm protection, beneficial spells, immunities and overlapping sources');
+}
+
+
 
 {
 const zMage={...reactHero,team:'party',position:{x:1,y:1},initiative:20,concentration:null,spellSlots:[5,5]};
@@ -1117,7 +1160,7 @@ const l=make(loading.actor);
 const shoot=s=>gameRules.encounterCommand(s,{actorId:'auto-hero',type:'attack',targetId:'foe',attackId:'planner-attack-0'},{d20:18,secondD20:18,damage:[4]});
 const first=shoot(l);assert.equal(first.ok,true);assert.equal(first.state.actors[0].inventory.bolt,19);refused(shoot(first.state),'loading-limit',first.state);
 const realData=JSON.parse(html.match(/window\.PLANNER_DATA = (.+);\n/)[1]);
-const names=['Fire Bolt','Poison Spray','Inflict Wounds','Fireball','Lightning Bolt','Burning Hands','Cone of Cold','Cure Wounds','Healing Word','Acid Splash','Thunderclap','Sacred Flame','Ray of Frost','Guiding Bolt','Ray of Sickness','Shatter','Blight','Shocking Grasp','Shield of Faith','Longstrider','Hold Person','Hold Monster','Toll the Dead','Mass Healing Word'];
+const names=['Fire Bolt','Poison Spray','Inflict Wounds','Fireball','Lightning Bolt','Burning Hands','Cone of Cold','Cure Wounds','Healing Word','Acid Splash','Thunderclap','Sacred Flame','Ray of Frost','Guiding Bolt','Ray of Sickness','Shatter','Blight','Shocking Grasp','Shield of Faith','Longstrider','Hold Person','Hold Monster','Toll the Dead','Mass Healing Word','Invisibility','Greater Invisibility'];
 const caster=JSON.parse(JSON.stringify(snapshot));caster.derived.attacks=[];
 caster.derived.identity.level=5;caster.derived.classLevels={rogue:1,wizard:4};caster.derived.proficiencyBonus=3;
 caster.derived.spellcasting.spellEntries=names.map(name=>{
@@ -1127,7 +1170,7 @@ caster.derived.spellcasting.spellEntries=names.map(name=>{
 });
 caster.derived.spellcasting.slotPools={standard:[{spellLevel:1,maximum:4},{spellLevel:2,maximum:3},{spellLevel:3,maximum:2},{spellLevel:4,maximum:1}]};
 const autoCaster=gameRules.importCharacter(caster,opts);
-assert.equal(autoCaster.actor.spells.length,24,JSON.stringify(autoCaster.coverage.unsupportedSpells));
+assert.equal(autoCaster.actor.spells.length,26,JSON.stringify(autoCaster.coverage.unsupportedSpells));
 assert.equal(autoCaster.coverage.unsupportedSpells.length,0);
 assert.equal(autoCaster.actor.spells[0].damage[0].count,2);
 assert.equal(autoCaster.actor.spells[3].area.size,20);
@@ -1222,7 +1265,7 @@ console.log('PASS: Evasion success, failed save, incapacitated exception and cha
 console.log('PASS: ammunition expenditure and recovery, thrown weapon availability, hit riders and creature-specific saves');
 
 
-const readyBuffs=gameRules.importCharacter(caster,{...opts,materialComponentsReady:[18,19,20,21]}).actor;
+const readyBuffs=gameRules.importCharacter(caster,{...opts,materialComponentsReady:[18,19,20,21,24,25]}).actor;
 const buffTarget={...victim,creatureType:'humanoid'};
 const buffState=gameRules.createEncounter({actors:[readyBuffs,buffTarget],grid:{width:10,height:10}});
 const buff=(st,index,targetId,fields={},dice={})=>gameRules.encounterCommand(st,{actorId:'auto-hero',type:'cast-spell',spellId:'planner-spell-'+index,targetId,...fields},dice);
@@ -1262,6 +1305,26 @@ const upHealed=healMany(ids,4,[4,4,4]);assert.equal(upHealed.ok,true);assert.ok(
 refused(healMany([...ids,'auto-hero'],3,[4,4]),'invalid-spell-targets',healingState);
 refused(healMany(['ally0','ally0'],3,[4,4]),'invalid-spell-targets',healingState);
 console.log('PASS: Hold Monster non-humanoid targeting, Toll the Dead health-dependent die, Mass Healing Word six-target limit and upcasting');
+const invisCaster={...readyBuffs,attacks:[blade]};
+const invisState=gameRules.createEncounter({actors:[invisCaster,buffTarget],grid:{width:10,height:10}});
+const invisible=buff(invisState,24,'auto-hero');
+assert.equal(invisible.ok,true);assert.ok(invisible.state.actors[0].conditions.includes('invisible'));assert.equal(invisible.state.actors[0].concentration.spellId,'planner-spell-24');
+const advanceHero=s=>gameRules.encounterCommand(endHero(s),{actorId:'foe',type:'end-turn'}).state;
+const invisibleTurn=advanceHero(invisible.state);
+const invisibleAttack=gameRules.encounterCommand(invisibleTurn,{actorId:'auto-hero',type:'attack',targetId:'foe',attackId:'blade'},{d20:1,secondD20:1});
+assert.equal(invisibleAttack.ok,true);assert.equal(invisibleAttack.events[0].mode,'advantage');assert.equal(invisibleAttack.state.actors[0].conditions.includes('invisible'),false);assert.equal(invisibleAttack.state.actors[0].concentration,null);
+assert.ok(invisibleAttack.events.some(e=>e.reason==='offensive-action'));
+const invisibleSpell=buff(invisibleTurn,22,'foe',{}, {save:{d20:20}});assert.equal(invisibleSpell.ok,true);assert.equal(invisibleSpell.state.actors[0].conditions.includes('invisible'),false);
+const greater=buff(invisState,25,'auto-hero');assert.equal(greater.ok,true);assert.ok(greater.state.actors[0].conditions.includes('invisible'));
+const greaterAttack=gameRules.encounterCommand(advanceHero(greater.state),{actorId:'auto-hero',type:'attack',targetId:'foe',attackId:'blade'},{d20:1,secondD20:1});assert.equal(greaterAttack.ok,true);assert.ok(greaterAttack.state.actors[0].conditions.includes('invisible'));
+const multiple=gameRules.encounterCommand(invisState,{actorId:'auto-hero',type:'cast-spell',spellId:'planner-spell-24',targetIds:['auto-hero','foe'],slotLevel:3});assert.equal(multiple.ok,true);assert.ok(multiple.state.actors.every(a=>a.conditions.includes('invisible')));
+const foeOffense=gameRules.encounterCommand(endHero(multiple.state),{actorId:'foe',type:'attack',targetId:'auto-hero',attackId:'blade'},{d20:1});assert.equal(foeOffense.ok,true);assert.ok(foeOffense.state.actors[0].conditions.includes('invisible'));assert.equal(foeOffense.state.actors[1].conditions.includes('invisible'),false);assert.equal(foeOffense.state.actors[0].concentration.spellId,'planner-spell-24');
+const shieldState=gameRules.createEncounter({actors:[invisCaster,{...buffTarget,shieldSpell:true,spellSlots:[1]}],grid:{width:10,height:10}});
+const veiled=buff(shieldState,24,'foe');assert.equal(veiled.ok,true);
+const hitVeil=gameRules.encounterCommand(advanceHero(veiled.state),{actorId:'auto-hero',type:'attack',attackId:'blade',targetId:'foe'},{d20:18,secondD20:18,damage:[4]});assert.equal(hitVeil.ok,true);assert.ok(hitVeil.state.pendingDefense);
+const shieldUsed=gameRules.encounterCommand(hitVeil.state,{actorId:'foe',type:'defense-reaction',choice:'shield'});assert.equal(shieldUsed.ok,true);assert.equal(shieldUsed.state.actors[1].conditions.includes('invisible'),false);assert.equal(shieldUsed.state.actors[0].concentration,null);
+console.log('PASS: imported Invisibility, attack and spell termination, independent upcast targets, Greater Invisibility and Shield reaction termination');
+
 
 
 caster.derived.spellcasting.spellEntries[0].modifiers=[{kind:'damage-bonus'}];
@@ -1286,7 +1349,7 @@ for(const name of Object.keys(catalogue)){
 assert.equal(verifiedWeapons,Object.keys(catalogue).length-1);
 console.log('PASS: '+verifiedWeapons+' weapon catalogue entries and staff aliases via actual planner row generator; mounted Lance explicitly deferred');
 
-console.log('PASS: automatic weapon bindings, Light alternatives, fixed damage, heavy/loading and Great Weapon Fighting; 24 spell imports and component gates');
+console.log('PASS: automatic weapon bindings, Light alternatives, fixed damage, heavy/loading and Great Weapon Fighting; 26 spell imports and component gates');
 }
 
 assert.equal(output.schemaVersion,2);
