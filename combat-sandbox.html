@@ -1169,14 +1169,14 @@ if(!R){status.textContent='Rules engine unavailable';}else{
    if(snapshot?.derived?.identity?.level!==1||!Array.isArray(snapshot.plan)||snapshot.plan.length!==1||Object.values(snapshot?.derived?.classLevels||{}).reduce((n,v)=>n+Number(v||0),0)!==1)throw new RangeError('Start Game requires exactly one active class level. Higher planned levels must be inactive.');
    const imported=R.importCharacter(snapshot,{id:'adventurer',team:'party',position:{x:1,y:3},initiative:15});
    const actor=imported.actor;
-   if(actor.level!==1||actor.progression?.level!==1||Object.values(actor.progression?.classLevels||{}).reduce((n,v)=>n+Number(v||0),0)!==1)throw new RangeError('Imported character has higher-level combat abilities; refusing to launch.');
+   if(actor.progression?.level!==1||Object.values(actor.progression?.classLevels||{}).reduce((n,v)=>n+Number(v||0),0)!==1)throw new RangeError('Imported character has higher-level combat abilities; refusing to launch.');
    if(actor.maxHp!==snapshot.derived.combat.maxHitPoints)throw new RangeError('Imported hit points do not match the Level 1 character export.');
    // Starting a campaign intentionally replaces any previous browser checkpoint.
    localStorage.removeItem(CAMPAIGN_KEY);checkpointRaw=null;checkpointKnown=true;
    reset({...imported.actor,id:'adventurer',team:'party'},null,true,null,snapshot);
    sessionStorage.removeItem('adventurer.launch-character.v1');
    history.push({type:'campaign-launched',characterLevel:1});
-   status.textContent='Imported '+(imported.actor.name||'Adventurer')+' — Level '+imported.actor.level+', '+imported.actor.maxHp+' maximum HP. Demo companions remain Level 4; this encounter is not yet balanced for a Level 1 party.';
+   status.textContent='Imported '+(imported.actor.name||'Adventurer')+' — Level '+imported.actor.progression.level+', '+imported.actor.maxHp+' maximum HP. Demo companions remain Level 4; this encounter is not yet balanced for a Level 1 party.';
    launched=true;
   }catch(error){status.textContent='Start Game failed: '+error.message;}
  }
