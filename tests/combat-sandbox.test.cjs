@@ -589,3 +589,34 @@ assert.equal(rules.recoveryCommand(waited,{type:'wait',minutes:961}).ok,false);
 assert.equal(rules.recoveryCommand(waited,{type:'wait',minutes:0}).ok,false);
 const preciseSave=rules.createCampaignSave(waited);assert.equal(preciseSave.clockSeconds,606);assert.throws(()=>rules.readCampaignSave({...preciseSave,clockSeconds:1}),/Invalid campaign clock/);
 console.log('PASS: explicit downtime waits, no resource refill, and validated portable elapsed clock');
+
+const xpTable=[0,300,900,2700,6500,14000,23000,34000,48000,64000,85000,100000,120000,140000,165000,195000,225000,265000,305000,355000];
+for(const [i,xp] of xpTable.entries()){assert.equal(rules.xpThreshold(i+1),xp);assert.equal(rules.levelForXP(xp),i+1);if(i>0)assert.equal(rules.levelForXP(xp-1),i);}
+assert.equal(rules.levelForXP(999999),20);assert.throws(()=>rules.xpThreshold(21));
+function levelFixture(level,{name='Adventurer',species='Human',cls='wizard'}={}){
+ const prof=level>=5?3:2,abilities=Object.fromEntries(['strength','dexterity','constitution','intelligence','wisdom','charisma'].map(n=>[n,{score:12,modifier:1,savingThrow:1}]));
+ return {format:'AdventurerPlanner2024',schemaVersion:2,derived:{identity:{name,species,background:'Acolyte',lineage:'',size:'M',level},classLevels:{[cls]:level},progression:Array.from({length:level},(_,i)=>({classId:cls,subclass:i>=2?'Test Subclass':null})),proficiencyBonus:prof,abilities,completeness:{hasClass:true,hasSpecies:true,hasBackground:true,hasUnresolvedWarnings:false},consistency:{passed:true},combat:{maxHitPoints:level===4?24:30,armorClass:13,speed:30,attacksPerAction:cls==='fighter'&&level>=5?2:1},resources:[{id:'test:pool',classId:cls,name:'Test pool',maximum:level===4?2:3,recovery:{shortRest:{mode:'none'},longRest:{mode:'all'}}}],features:[],attacks:[],spellcasting:{spellEntries:[],slotPools:{standard:level===4?[{spellLevel:1,maximum:4},{spellLevel:2,maximum:3}]:[{spellLevel:1,maximum:4},{spellLevel:2,maximum:3},{spellLevel:3,maximum:2}]}},equipment:{equipped:{armor:'',main:'',offhand:''},items:{starting:[],purchased:[{name:'Dagger',quantity:1}]}}}};
+}
+const lev4=levelFixture(4),lev5=levelFixture(5);
+const xpDef=JSON.parse(JSON.stringify(sampleDefinition));xpDef.scenes[0].reward.xpPerCharacter=3800;
+const xpPC=rules.importCharacter(lev4,{id:'adventurer',position:{x:1,y:1},initiative:20}).actor;
+let xpState=rules.startStoryCampaign({definition:xpDef,party:[xpPC]});
+assert.equal(rules.characterProgress(xpState).totalXP,2700);assert.equal(rules.characterProgress(xpState).xpToNext,3800);
+assert.throws(()=>rules.levelUpFromPlanner(xpState,{snapshot:lev5}),/not ready/);
+xpState=defeatEnemies(xpState);xpState={...xpState,actors:xpState.actors.map(a=>a.id==='adventurer'?{...a,hp:7,temporaryHp:2,spellSlots:[1,0,0,0,0,0,0,0,0],hitDice:[{sides:6,max:4,remaining:1}],classResources:{'test:pool':{max:2,remaining:0,shortRest:0,longRest:'all'}},inventory:{dagger:0}}:a)};
+assert.throws(()=>rules.levelUpFromPlanner(xpState,{snapshot:lev5}),/not eligible/);
+const rewardClaim=rules.claimStoryReward(xpState),earned=rewardClaim.state;assert.equal(rules.storyProgress(earned).rewardClaimed,true);assert.equal(rules.characterProgress(earned).totalXP,6500);assert.equal(rules.characterProgress(earned).eligible,true);assert.throws(()=>rules.claimStoryReward(earned),/No unclaimed/);
+assert.throws(()=>rules.levelUpFromPlanner(earned,{snapshot:lev5,expectedRevision:99}),/Stale/);
+assert.throws(()=>rules.levelUpFromPlanner(earned,{snapshot:levelFixture(5,{name:'Different'})}),/origin/);
+assert.throws(()=>rules.levelUpFromPlanner(earned,{snapshot:levelFixture(5,{species:'Elf'})}),/origin/);
+assert.throws(()=>rules.levelUpFromPlanner(earned,{snapshot:levelFixture(5,{cls:'fighter'})}),/Existing class levels/);
+assert.throws(()=>rules.levelUpFromPlanner(earned,{snapshot:levelFixture(6)}),/exactly/);
+const changedGear=JSON.parse(JSON.stringify(lev5));changedGear.derived.equipment.equipped.armor='Plate';assert.throws(()=>rules.levelUpFromPlanner(earned,{snapshot:changedGear}),/equipped items/);
+const changedSub=JSON.parse(JSON.stringify(lev5));changedSub.derived.progression[2].subclass='Changed Subclass';assert.throws(()=>rules.levelUpFromPlanner(earned,{snapshot:changedSub}),/subclass history/);
+const upgraded=rules.levelUpFromPlanner(earned,{snapshot:lev5}).state,promoted=upgraded.actors.find(a=>a.id==='adventurer');
+assert.equal(promoted.progression.level,5);assert.equal(promoted.proficiencyBonus,3);assert.equal(promoted.maxHp,30);assert.equal(promoted.hp,7);assert.equal(promoted.temporaryHp,2);assert.deepEqual(promoted.inventory,{dagger:0});assert.deepEqual(promoted.spellSlots,[1,0,2,0,0,0,0,0,0]);assert.deepEqual(promoted.hitDice,[{sides:6,max:5,remaining:2}]);assert.equal(promoted.classResources['test:pool'].remaining,1);
+assert.equal(rules.characterProgress(upgraded).totalXP,6500);assert.equal(rules.characterProgress(upgraded).xpToNext,7500);
+assert.throws(()=>rules.levelUpFromPlanner(upgraded,{snapshot:lev5}),/not eligible/);
+const savedUpgrade=rules.readCampaignSave(rules.createCampaignSave(upgraded)).state;assert.equal(savedUpgrade.actors[0].progression.level,5);
+const afterClaim=rules.advanceStoryCampaign(savedUpgrade);assert.equal(afterClaim.events.some(e=>e.type==='story-reward'),false);assert.equal(rules.characterProgress(afterClaim.state).earnedXP,3800);assert.equal(afterClaim.state.actors[0].hp,7);
+console.log('PASS: 20 XP thresholds, independent reward claiming, Planner advancement, identity/class history validation and preserved resource deficits');
