@@ -7,6 +7,13 @@ assert.match(html,/R\.importCharacter\(snapshot/);
 assert.match(html,/R\.createEncounter\(/);
 assert.match(html,/R\.encounterCommand\(/);
 assert.match(html,/function npcDecision\(\)/);
+assert.match(html,/if\(state\.pendingMovement\)\{/);
+assert.match(html,/issue\('reaction-pass',\{actorId:choice\.actorId\}\)/);
+assert.match(html,/movementChoice\.actorId!=='adventurer'/);
+assert.match(html,/id="opportunity-reaction"/);
+assert.match(html,/issue\('opportunity-attack',\{actorId:'adventurer'/);
+assert.match(html,/issue\('reaction-pass',\{actorId:'adventurer'\}\)/);
+
 for(const id of ['ally-support','ally-defender','ally-skirmisher','enemy-aggressor','enemy-skirmisher','enemy-defender','enemy-support'])assert.match(html,new RegExp("npc\\('"+id+"'"));
 assert.match(html,/grid:\{width:12,height:12/);
 assert.match(html,/actor\.id==='adventurer'\)return/);
