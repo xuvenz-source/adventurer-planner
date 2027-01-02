@@ -928,7 +928,7 @@
    const mastery=options.useMastery===false?null:profile.mastery,masteryEvents=[],extraEvents=[];
    let sneakAttackUsed=false,smiteUsed=false,stunningStrikeResource=null;
    if(result.hit||mastery==='graze'&&profile.abilityModifier>0){
-    const parts=result.hit?rollDamage(profile.damage,dice.damage,critical,profile.greatWeaponFighting?3:1):[{type:profile.damage[0].type,amount:profile.abilityModifier}];
+    const parts=result.hit?rollDamage(profile.damage,critical&&dice.criticalDamage!==undefined?dice.criticalDamage:dice.damage,critical,profile.greatWeaponFighting?3:1):[{type:profile.damage[0].type,amount:profile.abilityModifier}];
     if(result.hit&&options.sneakAttack===true){
      const key=state.round+':'+state.index;
      const nearbyAlly=state.actors.some(a=>a.id!==actor.id&&a.id!==target.id&&a.hp>0&&!a.dead&&(a.team??a.id)===(actor.team??actor.id)&&(a.team??a.id)!==(target.team??target.id)&&gridDistance(a.position,target.position)===5&&!conditionEffects(a.conditions||[]).incapacitated);
