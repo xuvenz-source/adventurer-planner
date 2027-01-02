@@ -51,7 +51,7 @@ const board=document.querySelector('#board'),viewport=document.querySelector('#b
 let state,history=[],selectedTarget=null,npcTimer=null,lastLoggedRound=null,plannedRoute=null,moving=false;
 let spellAim=false,spellTargets=[],spellOrigin=null,dragTargetId=null;
 const Loot=window.AdventurerLoot;let campaignItems={gold:0,items:[]},claimedLoot=[],creditedGold=[];
-const CAMPAIGN_KEY='adventurer.campaign.checkpoint.v1';let checkpointRaw=null,checkpointKnown=false;let customCampaign=null;
+const CAMPAIGN_KEY='adventurer.campaign.checkpoint.v1';let checkpointRaw=null,checkpointKnown=false;let customCampaign=null;let plannerSnapshot=null;
 const QUICKBAR_KEY='adventurer.quickbar.v1',quickChoices=[['','Empty'],['attack','Attack'],['spell-cast','Cast selected spell'],['potion','Healing potion'],['dodge','Dodge'],['dash','Dash'],['disengage','Disengage'],['hide','Hide'],['end','End turn'],['macro','Macro (planned)']];
 let quickSlots=['attack','spell-cast','potion','dodge','dash','end'];
 try{const saved=JSON.parse(localStorage.getItem(QUICKBAR_KEY));if(Array.isArray(saved)&&saved.length===6&&saved.every(v=>quickChoices.some(c=>c[0]===v)))quickSlots=saved;}catch{}
@@ -1018,7 +1018,7 @@ document.getElementById('opportunity-reaction').onclick=()=>{
 const checkpointStatus=message=>{document.getElementById('campaign-save-status').textContent=message;};
 function currentCampaignSave(){
  const data=R.createCampaignSave(state,history,[...npcRoles].filter(([id])=>state.actors.some(a=>a.id===id)));
- return {...data,loot:{...Loot.inventory(campaignItems),claimedRewardIds:[...claimedLoot],creditedGoldIds:[...creditedGold]}};
+ return {...data,plannerSnapshot,loot:{...Loot.inventory(campaignItems),claimedRewardIds:[...claimedLoot],creditedGoldIds:[...creditedGold]}};
 }
 function readCheckpointStore(raw){
  if(raw===null)return {current:null,previous:null};
@@ -1043,6 +1043,8 @@ function restoreCampaign(input){
  if(moving)throw new RangeError('Finish movement before loading a campaign');
  const restored=R.readCampaignSave(input),old={state,history,roles:[...npcRoles],lastLoggedRound,selectedTarget,items:campaignItems,claimed:claimedLoot,credited:creditedGold};
  const rawLoot=restored.loot;
+ const restoredPlannerSnapshot=input?.plannerSnapshot??null;
+ if(restoredPlannerSnapshot!==null&&(!restoredPlannerSnapshot.derived?.identity?.level||restoredPlannerSnapshot.derived.identity.level!==R.characterProgress(restored.state)?.level))throw new RangeError('Saved Planner snapshot level does not match campaign');
  if(rawLoot!==undefined){
   if(!rawLoot||!Array.isArray(rawLoot.claimedRewardIds)||rawLoot.claimedRewardIds.some(id=>typeof id!=='string'||id.length>120)||new Set(rawLoot.claimedRewardIds).size!==rawLoot.claimedRewardIds.length)throw new RangeError('Invalid campaign loot ledger');
   if(rawLoot.creditedGoldIds!==undefined&&(!Array.isArray(rawLoot.creditedGoldIds)||rawLoot.creditedGoldIds.some(id=>typeof id!=='string'||id.length>120)||new Set(rawLoot.creditedGoldIds).size!==rawLoot.creditedGoldIds.length))throw new RangeError('Invalid campaign gold ledger');
@@ -1052,7 +1054,7 @@ function restoreCampaign(input){
  campaignItems=rawLoot?Loot.inventory(rawLoot):{gold:0,items:[]};claimedLoot=rawLoot?[...rawLoot.claimedRewardIds]:[];creditedGold=rawLoot?.creditedGoldIds?[...rawLoot.creditedGoldIds]:[];
  if(npcTimer!==null){clearTimeout(npcTimer);npcTimer=null;}
  try{
-  state=restored.state;history=restored.events;lastLoggedRound=state.round;selectedTarget=null;plannedRoute=null;dragTargetId=null;resetSpellAim();
+  state=restored.state;plannerSnapshot=restoredPlannerSnapshot;history=restored.events;lastLoggedRound=state.round;selectedTarget=null;plannedRoute=null;dragTargetId=null;resetSpellAim();
   npcRoles.clear();for(const [id,role] of restored.npcRoles)npcRoles.set(id,role);
   document.getElementById('critical-rule').value=state.rules.criticalMode;document.getElementById('critical-scope').value=state.rules.criticalScope;
   const panel=document.getElementById('party-loadouts');panel.replaceChildren();
@@ -1113,6 +1115,7 @@ if(!R){status.textContent='Rules engine unavailable';}else{
    const imported=R.importCharacter(snapshot,{id:'adventurer',team:'party',position:{x:1,y:3},initiative:15});
    // Starting a campaign intentionally replaces any previous browser checkpoint.
    localStorage.removeItem(CAMPAIGN_KEY);checkpointRaw=null;checkpointKnown=true;
+   plannerSnapshot=snapshot;
    reset({...imported.actor,id:'adventurer',team:'party'},null,true,null);
    sessionStorage.removeItem('adventurer.launch-character.v1');
    history.push({type:'campaign-launched',characterLevel:1});
