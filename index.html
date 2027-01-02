@@ -3360,6 +3360,7 @@ function characterExportAtLevel(level){
   snapshot.derived.spellcasting.spellEntries=activeEntries;
   snapshot.derived.spellcasting.activeKnownSpellNames=snapshot.derived.spellcasting.activeKnownSpellNames.filter(name=>activeNames.has(name));
   snapshot.derived.spellcasting.automaticGrantEntries=snapshot.derived.spellcasting.automaticGrantEntries.filter(e=>activeEntries.includes(e));
+  snapshot.derived.spellcasting.spellUsePools=exportSpellUsePools(activeEntries);
   // Future spell selections remain archival only; do not expose them as
   // active top-level choices in the playable lower-level export.
   snapshot.spells=snapshot.derived.spellcasting.selectedSpells;
