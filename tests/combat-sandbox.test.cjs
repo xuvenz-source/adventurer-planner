@@ -15,6 +15,11 @@ let state=rules.createEncounter({actors:[actor('adventurer','party',{x:1,y:3},15
 assert.equal(state.order[state.index],'adventurer');
 const practice={...actor('practice','party',{x:1,y:1},12),attacks:[{id:'practice-sword',kind:'melee',reach:5,bonus:4,damage:[{type:'slashing',count:1,sides:6,bonus:2}]}]};
 assert.equal(rules.createEncounter({actors:[practice],grid:{width:8,height:8}}).actors[0].attacks[0].reach,5);
+const monk={...actor('unarmed-monk','party',{x:1,y:1},16),attacks:[{id:'unarmed-strike',weaponId:'unarmed',kind:'melee',reach:5,bonus:6,damage:[{type:'bludgeoning',count:1,sides:6,bonus:4}],ability:'dex',abilityModifier:4,unarmed:true,weaponAttack:false,monkWeapon:true}]};
+const monkEncounter=rules.createEncounter({actors:[monk],grid:{width:8,height:8}});
+assert.equal(monkEncounter.actors[0].attacks[0].unarmed,true);
+assert.equal(monkEncounter.actors[0].attacks[0].weaponAttack,false);
+assert.equal(monkEncounter.actors[0].attacks[0].reach,5);
 let r=rules.encounterCommand(state,{type:'move',actorId:'adventurer',destination:{x:2,y:3},expectedRevision:0});
 assert.equal(r.ok,true,JSON.stringify(r));state=r.state;
 assert.deepEqual(state.actors[0].position,{x:2,y:3});
