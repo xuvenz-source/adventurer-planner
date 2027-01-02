@@ -115,8 +115,8 @@ function npcPositionScore(role,p,actor,enemies,profiles,distance,plan){
  const melee=profiles.filter(a=>a.kind==='melee');
  const ranged=profiles.filter(a=>a.kind==='ranged');
  if(role==='skirmisher'||role==='support'){
-  const preferred=role==='support'?25:20;
-  const rangePenalty=ranged.length?Math.max(0,nearest-Math.max(...ranged.map(a=>a.normalRange||a.longRange||30))):nearest;
+  const preferred=ranged.length?(role==='support'?25:20):5;
+  const rangePenalty=ranged.length?Math.max(0,nearest-Math.max(...ranged.map(a=>a.normalRange||a.longRange||30))):Math.max(0,nearest-5);
   const allyGap=plan.protectedAlly?distance(p,plan.protectedAlly.position):0;
   const isolation=Math.max(0,allyGap-(role==='support'?20:35));
   const nearbyThreats=enemies.filter(e=>distance(p,e.position)<=5).length;
