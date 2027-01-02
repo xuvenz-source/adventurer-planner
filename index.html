@@ -4049,7 +4049,20 @@ window.AdventurerPlanner={wizardCatalog:()=>({species:D.species.map(x=>({name:x.
  const rule=window.AdventurerPlanner.wizardClassOrders().find(x=>x.id===id);
  if(!rule||!rule.options.includes(value))throw Error('Invalid class order');
  state[id+'Order']=value;updateUI();return JSON.parse(JSON.stringify(state));
-},wizardClassChoices:()=>classFeatureGroups().map(g=>({key:g.key,label:g.label,options:g.options,selected:state[g.key]||''})),wizardClassChoice:(key,value)=>{const g=classFeatureGroups().find(g=>g.key===key);if(!g||!g.options.includes(value))throw Error('Invalid class feature selection');state[key]=value;updateUI();return JSON.parse(JSON.stringify(state));},wizardIdentity:(name)=>{if(typeof name!=='string'||name.trim().length>80)throw Error('Character name must be 80 characters or fewer');state.name=name.trim();updateUI();return JSON.parse(JSON.stringify(state));},wizardEquipmentRules:()=>Object.fromEntries(['class','background'].map(group=>{
+},wizardClassChoices:()=>classFeatureGroups().map(g=>({key:g.key,label:g.label,options:g.options,selected:state[g.key]||''})),wizardClassChoice:(key,value)=>{const g=classFeatureGroups().find(g=>g.key===key);if(!g||!g.options.includes(value))throw Error('Invalid class feature selection');state[key]=value;updateUI();return JSON.parse(JSON.stringify(state));},wizardIdentity:(name)=>{if(typeof name!=='string'||name.trim().length>80)throw Error('Character name must be 80 characters or fewer');state.name=name.trim();updateUI();return JSON.parse(JSON.stringify(state));},wizardShopCatalog:()=>{
+ const budget=startingMoney(),spent=purchaseTotal();
+ return {budget,spent,remaining:budget-spent,categories:[...new Set(Object.entries(START_PACKAGES.items).filter(([key])=>isShopItem(key)).map(([key])=>SHOP_CATEGORIES[key]||'Adventuring Gear'))].sort(),items:Object.entries(START_PACKAGES.items).filter(([key])=>isShopItem(key)).map(([key,item])=>({key,name:item.name||key,cp:item.cp,category:SHOP_CATEGORIES[key]||'Adventuring Gear'})).sort((a,b)=>a.name.localeCompare(b.name)),purchases:(state.purchases||[]).map(p=>({item:p.item,qty:p.qty,name:START_PACKAGES.items[p.item]?.name||p.item,cp:(START_PACKAGES.items[p.item]?.cp||0)*p.qty}))};
+},wizardShopBuy:(key,qty)=>{
+ if(!isShopItem(key)||!Number.isInteger(qty)||qty<1||qty>99)throw Error('Choose a valid shop item and quantity');
+ if(purchaseTotal()+START_PACKAGES.items[key].cp*qty>startingMoney())throw Error('Not enough starting gold');
+ const old=state.purchases.find(p=>p.item===key);
+ if(old)old.qty+=qty;else state.purchases.push({item:key,qty});
+ updateUI();return window.AdventurerPlanner.wizardShopCatalog();
+},wizardShopRemove:(key)=>{
+ const index=state.purchases.findIndex(p=>p.item===key);
+ if(index<0)throw Error('Purchase not found');
+ state.purchases.splice(index,1);updateUI();return window.AdventurerPlanner.wizardShopCatalog();
+},wizardEquipmentRules:()=>Object.fromEntries(['class','background'].map(group=>{
  const owner=group==='class'?cl(state.plan[0])?.name:state.background;
  const cfg=group==='class'?START_PACKAGES.classes[owner]?.defaultData:START_PACKAGES.backgrounds[owner];
  if(!cfg?.length)return [group,{owner:owner||'',options:[],selected:''}];
