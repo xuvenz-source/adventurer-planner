@@ -200,7 +200,14 @@ function npcDecision(){
  const profiles=actor.attacks||[];
  const role=npcRole(actor.id);
  const plan=npcTeamPlan(actor,enemies,distance);
- if(!profiles.length){if(state.turn.actionAvailable)issue('dodge');else issue('end-turn');return;}
+ if(!profiles.length&&!actor.spells?.length){if(state.turn.actionAvailable)issue('dodge');else issue('end-turn');return;}
+ // Resolve mandatory end-of-turn effects and death saves instead of endlessly
+ // retrying a rejected end-turn command.
+ if(state.turn.endEffectsResolved===false&&(state.activeEffects||[]).some(e=>e.targetId===actor.id&&e.kind==='condition'&&e.repeatSave)){
+  issue('end-effects',{}, {d20:die(20)});return;
+ }
+ if(state.turn.deathSaveRequired){issue('death-save',{}, {d20:die(20)});return;}
+
  // Spend useful bonus actions before the ordinary attack. The engine validates
  // resource pools, spell slots, casting time, and the bonus-action limit.
  if(state.turn.bonusActionAvailable){
@@ -215,6 +222,16 @@ function npcDecision(){
   const cunning=actor.classAbilities?.find(a=>a.kind==='cunning-action');
   if(cunning&&enemies.some(e=>distance(e.position,actor.position)<=5)){
    issue('use-class-ability',{abilityId:cunning.id,action:'disengage'});return;
+  }
+ }
+ // Clerics use their action for Cure Wounds when close to a badly wounded
+ // companion, even if a melee attack is also available.
+ if(state.turn.actionAvailable&&actor.spellSlots?.[0]>0){
+  const cure=actor.spells?.find(p=>p.id==='cure-wounds');
+  const ally=state.actors.filter(a=>a.team===actor.team&&!a.dead&&a.hp<a.maxHp&&distance(a.position,actor.position)<=5)
+   .sort((a,b)=>a.hp/a.maxHp-b.hp/b.maxHp)[0];
+  if(cure&&ally&&ally.hp/ally.maxHp<.4){
+   issue('cast-spell',{spellId:cure.id,targetId:ally.id},{healing:[die(8),die(8)]});return;
   }
  }
  const attackOptions=[];
