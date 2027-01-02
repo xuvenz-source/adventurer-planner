@@ -79,7 +79,7 @@ assert.match(html,/n\.diagonal%2===1\?10:5/);
 assert.match(html,/state\.pendingDefense\|\|state\.pendingMovement/);
 assert.match(html,/function scheduleNpc\(\)/);
 assert.match(html,/npcTimer=setTimeout/);
-assert.match(html,/issue\('attack',\{attackId:profile.id,targetId:selectedTarget\}/);
+assert.match(html,/playerAttack\('attack'\)/);
 assert.match(html,/\['end-turn'\]/);
 assert.match(html,/if\(npcTimer!==null\)\{clearTimeout\(npcTimer\)/);
 assert.match(html,/expectedRevision:state\.revision/);
@@ -272,3 +272,49 @@ castResult=castFixture(spellFight(),'burst','pact:2',[],{x:4,y:4});assert.equal(
 castResult=castFixture(spellFight(),'group-heal','standard:2',['adventurer','ally']);assert.equal(castResult.events.filter(e=>e.type==='spell-resolved').length,2);
 const blockedSpell=spellFight();assert.equal(spellVM.spellSlotChoices(blockedSpell.actors[0],blockedSpell.actors[0].spells.find(p=>p.id==='locked'),blockedSpell.turn).length,0);
 console.log('PASS: executable spell packets, cantrips, upcasting, Pact Magic, area saves, multi-target casting and components');
+
+// Execute the actual UI packet builder with deterministic rolls against the kernel.
+const attackCode=html.slice(html.indexOf('function attackChoices('),html.indexOf('const attackControl='));
+const diceCode=html.slice(html.indexOf('function attackDice(profile)'),html.indexOf("document.getElementById('attack').onclick"));
+let d20Calls=0;const attackVM={R:rules,die:s=>s===20&&d20Calls++<2?20:Math.min(s,4)};
+vm.runInNewContext(attackCode+'\n'+diceCode,attackVM);
+const comboProfile={id:'combo',kind:'melee',reach:5,bonus:8,damage:[{type:'piercing',count:1,sides:6,bonus:3}],mastery:'topple',ability:'str',abilityModifier:3,finesse:true,monkWeapon:true};
+const abilityResources={smite:{max:1,remaining:1},focus:{max:2,remaining:2},surge:{max:1,remaining:1},rage:{max:2,remaining:2}};
+const comboAbilities=[{id:'smite',kind:'divine-smite',resourceId:'smite'},{id:'stun',kind:'stunning-strike',resourceId:'focus',dc:14},{id:'surge',kind:'action-surge',resourceId:'surge'},{id:'rage',kind:'rage',resourceId:'rage',damageBonus:2},{id:'reckless',kind:'reckless-attack'}];
+function comboFight(){return rules.createEncounter({actors:[{...actor('adventurer','party',{x:1,y:1},20),attacks:[comboProfile],sneakAttackDice:2,classResources:abilityResources,classAbilities:comboAbilities,spellSlots:[2,1]},actor('ally','party',{x:2,y:2},10),{...actor('target','enemy',{x:2,y:1},8),hp:100,maxHp:100}],grid:{width:8,height:8}});}
+let combo=comboFight();let comboActor=combo.actors[0],comboTarget=combo.actors.find(a=>a.id==='target');
+const comboPacket=attackVM.attackPacket(combo,comboActor,comboActor.attacks[0],comboTarget,{sneak:true,stunning:true,smite:'free:1',reckless:true});
+assert.equal(comboPacket.dice.sneakDamageCritical.length,4);assert.equal(comboPacket.dice.smiteDamageCritical.length,4);
+let comboResult=rules.encounterCommand(combo,{type:'attack',actorId:comboActor.id,expectedRevision:0,...comboPacket.command},comboPacket.dice);
+assert.equal(comboResult.ok,true,JSON.stringify(comboResult));
+const comboEvent=comboResult.events.find(e=>e.type==='attack-resolved');
+assert.equal(comboEvent.critical,true);assert.equal(comboEvent.sneakAttack,true);assert.equal(comboEvent.divineSmite,true);assert.equal(comboEvent.mastery[0].kind,'topple');
+assert.equal(comboResult.state.actors[0].classResources.smite.remaining,0);assert.equal(comboResult.state.actors[0].classResources.focus.remaining,1);
+assert.equal(comboResult.state.actors.find(a=>a.id==='target').hp,57);
+assert.ok(comboResult.events.some(e=>e.type==='stunning-strike-resolved'));
+assert.equal(attackVM.attackChoices(comboResult.state,comboResult.state.actors[0],comboActor.attacks[0]).sneak,false);
+assert.equal(attackVM.attackChoices(comboResult.state,comboResult.state.actors[0],comboActor.attacks[0]).stunning,false);
+let surged=rules.encounterCommand(comboResult.state,{type:'use-class-ability',actorId:'adventurer',abilityId:'surge',expectedRevision:comboResult.state.revision});assert.equal(surged.ok,true);assert.equal(surged.state.turn.surgeActionAvailable,true);
+let rage=rules.encounterCommand(comboFight(),{type:'use-class-ability',actorId:'adventurer',abilityId:'rage',expectedRevision:0});assert.equal(rage.ok,true);assert.equal(rage.state.actors[0].rage.damageBonus,2);assert.equal(attackVM.attackChoices(rage.state,rage.state.actors[0],comboActor.attacks[0]).smite.length,0);
+console.log('PASS: attack rider packets, critical Sneak Attack and Smite, Topple, Stunning Strike, Action Surge and Rage');
+
+const lightA={id:'dagger-a',weaponId:'dagger-a',kind:'melee',reach:5,bonus:8,damage:[{type:'piercing',count:1,sides:4,bonus:3}],light:true,abilityModifier:3};
+const nick={...lightA,id:'dagger-b',weaponId:'dagger-b',mastery:'nick'};
+const cleave={id:'axe',kind:'melee',reach:5,bonus:8,damage:[{type:'slashing',count:1,sides:8,bonus:3}],mastery:'cleave',abilityModifier:3};
+function followFight(attacks){return rules.createEncounter({actors:[{...actor('adventurer','party',{x:1,y:1},20),attacks}, {...actor('target','enemy',{x:2,y:1},8),hp:50,maxHp:50},{...actor('second','enemy',{x:2,y:2},7),hp:50,maxHp:50}],grid:{width:8,height:8}});}
+function followAttack(s,type,profileId,targetId,options={}){const actor=s.actors[0],profile=actor.attacks.find(a=>a.id===profileId),target=s.actors.find(a=>a.id===targetId);const p=attackVM.attackPacket(s,actor,profile,target,options);const result=rules.encounterCommand(s,{type,actorId:actor.id,expectedRevision:s.revision,...p.command},p.dice);assert.equal(result.ok,true,JSON.stringify(result));return result.state;}
+attackVM.die=s=>s===20?18:Math.min(s,4);
+let follow=followAttack(followFight([lightA,nick]),'attack','dagger-a','target');
+assert.equal(attackVM.attackChoices(follow,follow.actors[0],follow.actors[0].attacks[1]).light,true);
+follow=followAttack(follow,'light-attack','dagger-b','target');
+assert.equal(follow.turn.bonusActionAvailable,true,'Nick extra attack does not use bonus action');assert.equal(follow.turn.lightUsed,true);
+follow=followAttack(followFight([cleave]),'attack','axe','target');
+assert.equal(attackVM.attackChoices(follow,follow.actors[0],follow.actors[0].attacks[0]).cleave,true);
+follow=followAttack(follow,'cleave-attack','axe','second');assert.equal(follow.turn.cleaveUsed,true);
+assert.equal(follow.actors.find(a=>a.id==='second').hp,46);
+const ragingActor=rage.state.actors[0],rageTarget=rage.state.actors.find(a=>a.id==='target');
+const ragePacket=attackVM.attackPacket(rage.state,ragingActor,ragingActor.attacks[0],rageTarget,{useMastery:false,reckless:true});
+const rageAttack=rules.encounterCommand(rage.state,{type:'attack',actorId:'adventurer',expectedRevision:rage.state.revision,...ragePacket.command},ragePacket.dice);
+assert.equal(rageAttack.ok,true,JSON.stringify(rageAttack));
+const rageEvent=rageAttack.events.find(e=>e.type==='attack-resolved');assert.equal(rageEvent.mode,'advantage');assert.equal(rageEvent.mastery.length,0);assert.equal(rageEvent.damage.reduce((n,p)=>n+p.amount,0),9);
+console.log('PASS: Nick and Cleave follow-ups, mastery opt-out, Rage damage and Reckless advantage');
