@@ -251,6 +251,37 @@ const path=require('node:path');
  await page.locator('#campaign-resume').click();
  assert.equal(await page.evaluate(()=>history.at(-1).type),'external-tab-marker');
  console.log('PASS: browser autosave, reload, prior checkpoint, portable download/import, invalid save and cross-tab conflict protection');
+ // Start a JSON-authored story through the actual campaign controls.
+ await page.locator('#campaign-storage summary').click();
+ await page.locator('#campaign-setup summary').click();
+ await page.locator('#campaign-definition-select').selectOption('sample');
+ const definition=await page.evaluate(()=>selectedCampaignDefinition());
+ const definitionDownload=page.waitForEvent('download');await page.locator('#campaign-definition-export').click();assert.equal((await definitionDownload).suggestedFilename(),'ashroad-watch-campaign-definition.json');
+ await page.locator('#campaign-definition-file').setInputFiles({name:'story.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(definition))});
+ await page.waitForFunction(()=>document.getElementById('campaign-definition-select').value==='custom');
+ await page.locator('#campaign-start').click();
+ assert.equal(await page.evaluate(()=>R.storyProgress(state).index),0);
+ assert.equal(await page.evaluate(()=>state.actors.length),6);
+ assert.ok(await page.locator('#story-panel').innerText().then(s=>s.includes('The abandoned crossing')));
+ await page.locator('summary[aria-label="System settings"]').click();
+ // Isolate progression from combat rolls; the earlier suite covers actual combat.
+ await page.evaluate(()=>{if(npcTimer!==null)clearTimeout(npcTimer);npcTimer=null;state={...state,actors:state.actors.map(a=>a.team==='enemy'?{...a,hp:0,dead:true}:a.id==='adventurer'?{...a,hp:17}:a)};render();});
+ await page.getByRole('button',{name:'Continue story',exact:true}).click();
+ assert.equal(await page.evaluate(()=>state.campaign.encounterNumber),2);
+ assert.equal(await page.evaluate(()=>R.storyProgress(state).xpByActor.adventurer),75);
+ assert.equal(await page.evaluate(()=>state.actors.find(a=>a.id==='adventurer').hp),17);
+ assert.ok(await page.locator('#story-panel').innerText().then(s=>s.includes('The watchtower gate')));
+ await page.reload();
+ assert.equal(await page.evaluate(()=>R.storyProgress(state).index),1);
+ assert.equal(await page.evaluate(()=>R.storyProgress(state).goldPieces),12);
+ await page.evaluate(()=>{if(npcTimer!==null)clearTimeout(npcTimer);npcTimer=null;state={...state,actors:state.actors.map(a=>a.team==='enemy'?{...a,hp:0,dead:true}:a)};render();});
+ await page.getByRole('button',{name:'Complete campaign',exact:true}).click();
+ assert.ok(await page.locator('#story-panel').innerText().then(s=>s.includes('Campaign complete')&&s.includes('225')&&s.includes('42 GP')));
+ assert.equal(await page.locator('#recovery-panel').isVisible(),false);
+ await page.reload();
+ assert.equal(await page.evaluate(()=>R.storyProgress(state).finished),true);
+ assert.equal(await page.evaluate(()=>R.storyProgress(state).goldPieces),42);
+ console.log('PASS: JSON-defined story setup, rewards, encounter transition, reload and completion');
  assert.deepEqual(errors,[]);
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});
