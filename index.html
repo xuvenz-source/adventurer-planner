@@ -4001,6 +4001,20 @@ window.AdventurerPlanner={wizardCatalog:()=>({species:D.species.map(x=>({name:x.
  if(sp.level>0&&sourceId!=='wizard'&&counts.prep>=source.prepared)throw Error('Prepared spell allowance reached');
  if(source.caster==='wizard-prepared'&&sp.level===0)throw Error('Prepared Wizard spells must be level 1 or higher');
  state.spells[sourceId]=[...current,name];updateUI();return JSON.parse(JSON.stringify(state));
+},wizardMasteryRules:()=>masteryGroups().filter(g=>!g.featKey).map(g=>({id:g.id,label:g.label,limit:g.limit,eligible:g.eligible,picked:g.picked})),wizardMasterySelect:(id,index,weapon)=>{
+ const g=masteryGroups().find(x=>x.id===id&&!x.featKey);
+ if(!g||!Number.isInteger(index)||index<0||index>=g.limit)throw Error('Invalid Weapon Mastery slot');
+ if(weapon&&(!g.eligible.includes(weapon)||g.picked.includes(weapon)&&g.picked[index]!==weapon))throw Error('Weapon Mastery choice unavailable');
+ const picks=g.picked.slice();if(weapon)picks[index]=weapon;else picks.splice(index,1);
+ state.masteryChoices[id]=picks.filter(Boolean);updateUI();return JSON.parse(JSON.stringify(state));
+},wizardExpertiseRules:()=>{
+ const allocation=expertiseAllocation();
+ return {total:allocation.total,used:allocation.used,remaining:allocation.remaining,selected:state.expertise.slice(),eligible:Object.keys(SKILLS).filter(x=>canAssignExpertise(x)),skillNames:Object.fromEntries(Object.keys(SKILLS).map(x=>[x,title(x)]))};
+},wizardExpertiseSelect:(skill,checked)=>{
+ if(!Object.hasOwn(SKILLS,skill))throw Error('Unknown Expertise skill');
+ if(checked){if(!canAssignExpertise(skill))throw Error('Expertise selection unavailable');state.expertise=uniq([...state.expertise,skill]);}
+ else state.expertise=state.expertise.filter(x=>x!==skill);
+ updateUI();return JSON.parse(JSON.stringify(state));
 },wizardClassOrders:()=>['cleric','druid'].filter(id=>(levelCount()[id]||0)>0).map(id=>({id,label:id==='cleric'?'Divine Order':'Primal Order',options:id==='cleric'?['Thaumaturge','Protector']:['Magician','Warden'],selected:state[id+'Order']||''})),wizardClassOrder:(id,value)=>{
  const rule=window.AdventurerPlanner.wizardClassOrders().find(x=>x.id===id);
  if(!rule||!rule.options.includes(value))throw Error('Invalid class order');
