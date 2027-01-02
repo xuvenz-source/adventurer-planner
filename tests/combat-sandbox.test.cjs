@@ -101,7 +101,7 @@ assert.match(html,/aria-label="Weapon and unarmed attacks"/);
 assert.match(html,/aria-label="Spellbook"/);
 assert.match(html,/id="spellbook-list"/);
 assert.match(html,/class="picker-content"/);
-assert.match(html,/availableSpells=acting\.spells\|\|\[\]/);
+assert.match(html,/availableSpells=acting\?\.spells\|\|\[\]/);
 assert.match(html,/Weapon swapping from inventory is not yet implemented/);
 assert.match(html,/class="parchment-icon"/);
 assert.match(html,/id="attack" class="primary-attack">Attack/);
