@@ -190,7 +190,7 @@ function npcDecision(){
  }
  const actor=activeActor();
  if(!actor||actor.id==='adventurer')return;
- if(actor.hp<=0||actor.dead){issue('end-turn');return;}
+ if(actor.hp<=0||actor.dead){if(state.turn.deathSaveRequired&&!actor.dead){issue('death-save',{}, {d20:die(20)});}else issue('end-turn');return;}
  const enemies=state.actors.filter(a=>a.team!==actor.team&&a.hp>0&&!a.dead);
  if(!enemies.length){status.textContent='Encounter finished';return;}
  const distance=(a,b)=>Math.max(Math.abs(a.x-b.x),Math.abs(a.y-b.y))*5;
