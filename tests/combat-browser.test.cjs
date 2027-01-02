@@ -433,6 +433,15 @@ function levelFixture(level,{name='Adventurer',species='Human',cls='wizard'}={})
  await page.reload();
  assert.equal(await page.evaluate(()=>plannerSnapshot),null);
  console.log('PASS: XP threshold, level-up comparison, backup, portable import, mismatch rejection, next encounter and demo snapshot cleanup');
+ // An explicit new-campaign request must never restore an older checkpoint,
+ // even when its selected launch payload is invalid.
+ await page.evaluate(()=>sessionStorage.setItem('adventurer.launch-character.v1',JSON.stringify({derived:{identity:{level:4}}})));
+ await page.goto(pathToFileURL(path.join(__dirname,'../combat-sandbox.html')).href+'?start=1');
+ assert.match(await page.locator('#status').innerText(),/Start Game failed:/);
+ assert.equal(await page.evaluate(()=>typeof state==='undefined'),true,'Old checkpoint was silently restored during a new-campaign request');
+ await page.evaluate(()=>sessionStorage.removeItem('adventurer.launch-character.v1'));
+ console.log('PASS: new campaign launch does not restore previous checkpoint on invalid character');
+
  assert.deepEqual(errors,[]);
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});
