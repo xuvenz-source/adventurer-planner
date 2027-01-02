@@ -20,6 +20,7 @@ document.getElementById('play').disabled=!records.length;
 function saveSheet(sheet){const id=valid(sheet),records=read(),name=String(id.name||sheet.name||'Adventurer').slice(0,80),className=String(id.class||id.className||'Hero').slice(0,60),uid=crypto.randomUUID();records.push({id:uid,name,className,sheet});write(records);localStorage.setItem(PICK,uid);notice.textContent=name+' saved locally.';render();}
 let creationStep=0,creationSnapshot=null;
 function setCreationStep(step){
+ if(step!==2)creationSnapshot=null;
  creationStep=step;
  for(const panel of document.querySelectorAll('[data-create-panel]'))panel.hidden=Number(panel.dataset.createPanel)!==step;
  for(const button of document.querySelectorAll('[data-create-step]')){
@@ -49,7 +50,14 @@ function reviewCreation(){
 document.getElementById('create-begin').onclick=()=>setCreationStep(1);
 document.getElementById('create-review-button').onclick=reviewCreation;
 document.getElementById('create-back').onclick=()=>setCreationStep(1);
-document.getElementById('create-confirm').onclick=()=>{try{if(!creationSnapshot)throw Error('Review your character before saving.');saveSheet(creationSnapshot);creationSnapshot=null;setCreationStep(0);}catch(error){notice.textContent='Cannot save character: '+error.message;}};
+document.getElementById('create-confirm').onclick=()=>{try{
+ if(!creationSnapshot)throw Error('Review your character before saving.');
+ const planner=document.getElementById('planner').contentWindow?.AdventurerPlanner;
+ if(typeof planner?.exportAtLevel!=='function')throw Error('Character creator is still loading.');
+ const latest=planner.exportAtLevel(1);
+ if(JSON.stringify(latest)!==JSON.stringify(creationSnapshot))throw Error('Character changed since review. Review the latest build before saving.');
+ saveSheet(latest);creationSnapshot=null;setCreationStep(0);
+}catch(error){notice.textContent='Cannot save character: '+error.message;}};
 for(const button of document.querySelectorAll('[data-create-step]'))button.onclick=()=>{const step=Number(button.dataset.createStep);if(step===2)reviewCreation();else setCreationStep(step);};
 document.getElementById('save-embedded').onclick=()=>{try{const planner=document.getElementById('planner').contentWindow?.AdventurerPlanner;if(typeof planner?.exportAtLevel!=='function')throw Error('Character creator is still loading. Try again shortly.');saveSheet(planner.exportAtLevel(1));}catch(error){notice.textContent='Cannot save character: '+error.message;}};
 document.getElementById('import').onchange=async e=>{try{const file=e.target.files?.[0];if(!file)return;if(file.size>2e6)throw Error('Character file is too large.');saveSheet(JSON.parse(await file.text()));}catch(error){notice.textContent='Cannot save character: '+error.message;}finally{e.target.value='';}};
