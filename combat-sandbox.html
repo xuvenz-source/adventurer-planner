@@ -80,32 +80,54 @@ function npcDecision(){
  const actor=activeActor();
  if(!actor||actor.team==='party')return;
  const enemies=state.actors.filter(a=>a.team!==actor.team&&a.hp>0&&!a.dead);
- if(!enemies.length){status.textContent='Encounter finished: no opposing actors remain';return;}
+ if(!enemies.length){status.textContent='Encounter finished';return;}
  const distance=(a,b)=>Math.max(Math.abs(a.x-b.x),Math.abs(a.y-b.y))*5;
- enemies.sort((a,b)=>distance(actor.position,a.position)-distance(actor.position,b.position)||a.hp-b.hp||a.id.localeCompare(b.id));
- const target=enemies[0];
- const attack=actor.attacks.find(p=>p.kind==='melee'&&distance(actor.position,target.position)<=p.reach);
- if(attack&&state.turn.actionAvailable){
-  const d20=die(20);
-  const dice={d20,damage:attack.damage.flatMap(p=>Array.from({length:p.count*(d20===20?2:1)},()=>die(p.sides))),concentrationD20:die(20),masterySave:die(20),stunningSave:die(20)};
-  issue('attack',{attackId:attack.id,targetId:target.id},dice);
-  return;
+ const blocked=new Set(state.grid.blocked.map(p=>p.x+','+p.y));
+ const occupied=new Set(state.actors.filter(a=>a.id!==actor.id&&a.hp>0).map(a=>a.position.x+','+a.position.y));
+ const difficult=new Set(state.grid.difficult.map(p=>p.x+','+p.y));
+ const profiles=actor.attacks||[];
+ const attackOptions=[];
+ for(const enemy of enemies)for(const profile of profiles){
+  const d=distance(actor.position,enemy.position);
+  const inRange=profile.kind==='melee'?d>0&&d<=profile.reach:d>0&&d<=(profile.longRange||profile.normalRange||0);
+  if(!inRange)continue;
+  const expected=(profile.damage||[]).reduce((n,p)=>n+p.count*(p.sides+1)/2+(p.bonus||0),0);
+  const long=profile.kind==='ranged'&&d>(profile.normalRange||0);
+  attackOptions.push({enemy,profile,score:expected+(enemy.hp<=expected?5:0)- (long?3:0)-d/100});
  }
- if(state.turn.movementRemaining>=5){
-  const occupied=new Set(state.actors.filter(a=>a.hp>0).map(a=>a.position.x+','+a.position.y));
-  const blocked=new Set(state.grid.blocked.map(p=>p.x+','+p.y));
-  const current=actor.position;
-  const candidates=[];
+ attackOptions.sort((a,b)=>b.score-a.score||a.enemy.hp-b.enemy.hp||a.enemy.id.localeCompare(b.enemy.id));
+ if(attackOptions.length&&state.turn.actionAvailable){
+  const {enemy,profile}=attackOptions[0],d20=die(20);
+  const dice={d20,secondD20:die(20),damage:profile.damage.flatMap(p=>Array.from({length:p.count*(d20===20?2:1)},()=>die(p.sides))),concentrationD20:die(20),masterySave:die(20),stunningSave:die(20)};
+  issue('attack',{attackId:profile.id,targetId:enemy.id},dice);return;
+ }
+ // Search reachable cells by movement cost, including alternating diagonals.
+ // Unlike greedy movement, this can navigate around walls and other actors.
+ const start={x:actor.position.x,y:actor.position.y,parity:(state.turn.diagonalSteps||0)%2,cost:0,first:null};
+ const queue=[start],best=new Map([[start.x+','+start.y+','+start.parity,0]]);
+ let choice=null;
+ const goal=p=>Math.min(...enemies.map(enemy=>Math.min(...profiles.map(profile=>{
+  const d=distance(p,enemy.position);
+  const reach=profile.kind==='melee'?profile.reach:(profile.normalRange||profile.longRange||5);
+  return Math.max(0,d-reach);
+ }))));
+ while(queue.length){
+  queue.sort((a,b)=>a.cost-b.cost);
+  const n=queue.shift(),id=n.x+','+n.y+','+n.parity;
+  if(n.cost!==best.get(id))continue;
+  if(n.first&&(!choice||goal(n)<goal(choice)||goal(n)===goal(choice)&&n.cost<choice.cost))choice=n;
+  if(n.cost>=state.turn.movementRemaining)continue;
   for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++){
    if(!dx&&!dy)continue;
-   const x=current.x+dx,y=current.y+dy,k=x+','+y;
-   if(x<0||y<0||x>=state.grid.width||y>=state.grid.height||occupied.has(k)||blocked.has(k))continue;
-   candidates.push({x,y,score:distance({x,y},target.position),cost:state.grid.difficult.some(p=>p.x===x&&p.y===y)?10:5});
+   const x=n.x+dx,y=n.y+dy,k=x+','+y,diagonal=dx!==0&&dy!==0;
+   if(x<0||y<0||x>=state.grid.width||y>=state.grid.height||blocked.has(k)||occupied.has(k))continue;
+   if(diagonal&&(blocked.has((n.x+dx)+','+n.y)||blocked.has(n.x+','+(n.y+dy))))continue;
+   const feet=diagonal&&n.parity?10:5,cost=n.cost+feet+(difficult.has(k)?feet:0),parity=(n.parity+(diagonal?1:0))%2,key=x+','+y+','+parity;
+   if(cost>state.turn.movementRemaining||cost>=(best.get(key)??Infinity))continue;
+   best.set(key,cost);queue.push({x,y,parity,cost,first:n.first||{x,y}});
   }
-  candidates.sort((a,b)=>a.score-b.score||a.cost-b.cost||a.y-b.y||a.x-b.x);
-  const next=candidates.find(p=>p.score<distance(current,target.position)&&p.cost<=state.turn.movementRemaining);
-  if(next){issue('move',{destination:{x:next.x,y:next.y}});return;}
  }
+ if(choice&&goal(choice)<goal(actor.position)){issue('move',{destination:choice.first});return;}
  if(state.turn.actionAvailable){issue('dodge');return;}
  issue('end-turn');
 }
