@@ -4001,6 +4001,32 @@ window.AdventurerPlanner={wizardCatalog:()=>({species:D.species.map(x=>({name:x.
  if(sp.level>0&&sourceId!=='wizard'&&counts.prep>=source.prepared)throw Error('Prepared spell allowance reached');
  if(source.caster==='wizard-prepared'&&sp.level===0)throw Error('Prepared Wizard spells must be level 1 or higher');
  state.spells[sourceId]=[...current,name];updateUI();return JSON.parse(JSON.stringify(state));
+},wizardInvocations:()=>{
+ const group=optionGroups().find(g=>g.key==='EI');
+ if(!group)return null;
+ const selected=(state.options.EI||[]).slice(),level=levelCount().warlock||0;
+ const options=D.optional.filter(o=>o.types.includes('EI')&&invocationDependencyValid(o.name,level,selected)&&(!selected.includes(o.name)||repeatableInvocation(o.name))).map(o=>({name:o.name,repeatable:repeatableInvocation(o.name),requiresCantrip:repeatableCantripInvocation(o.name)}));
+ return {limit:group.limit,selected,options,cantripAssignments:Object.fromEntries(selected.filter(repeatableCantripInvocation).map(name=>[name,{eligible:invocationEligibleCantrips(name),selected:(state.invocationCantrips?.[name]||[]).slice()}]))};
+},wizardInvocationSelect:(name,add)=>{
+ const group=optionGroups().find(g=>g.key==='EI'),selected=[...(state.options.EI||[])],index=selected.indexOf(name);
+ if(!group||!D.optional.some(o=>o.name===name&&o.types.includes('EI')))throw Error('Invalid invocation');
+ if(add){
+  if(!invocationChoiceAvailable(selected,group.limit)||!invocationDependencyValid(name,levelCount().warlock||0,selected)||index>=0&&!repeatableInvocation(name))throw Error('Invocation unavailable');
+  state.invocationLevels=editInvocationLevels(state.invocationLevels,selected,-1,true);
+  state.invocationLevels[state.invocationLevels.length-1]=levelCount().warlock||1;
+  selected.push(name);state.options.EI=selected;
+ }else{
+  if(index<0)throw Error('Invocation not selected');
+  removeInvocationChoice(selected.lastIndexOf(name),selected);state.options.EI=selected;
+ }
+ state.invocationCantrips=normalizeInvocationCantrips(state.invocationCantrips,selected);
+ updateUI();return JSON.parse(JSON.stringify(state));
+},wizardInvocationCantrip:(name,index,cantrip)=>{
+ const selected=state.options.EI||[],count=selected.filter(n=>n===name).length;
+ if(!repeatableCantripInvocation(name)||!Number.isInteger(index)||index<0||index>=count||cantrip&&!invocationEligibleCantrips(name).includes(cantrip))throw Error('Invalid invocation cantrip');
+ const picks=(state.invocationCantrips?.[name]||[]).slice();
+ if(cantrip&&picks.some((x,i)=>i!==index&&x===cantrip))throw Error('Cantrip already assigned');
+ picks[index]=cantrip;state.invocationCantrips={...state.invocationCantrips,[name]:picks};updateUI();return JSON.parse(JSON.stringify(state));
 },wizardFightingStyles:()=>featSlots().filter(slot=>slot.i===1&&slot.cat.includes('FS')).map(slot=>({key:slot.key,label:slot.label,selected:state.feats[slot.key]?.name||'',options:D.feats.filter(feat=>feat.category==='FS').map(feat=>feat.name)})),wizardFightingStyleSelect:(key,name)=>{
  const slot=featSlots().find(x=>x.key===key&&x.i===1&&x.cat.includes('FS'));
  if(!slot||!D.feats.some(f=>f.name===name&&f.category==='FS'))throw Error('Invalid Fighting Style choice');
