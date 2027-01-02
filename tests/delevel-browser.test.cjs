@@ -8,6 +8,13 @@ const path=require('node:path');
   const page=await browser.newPage();
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.goto('http://127.0.0.1:8765/start-game.html');
+  await page.locator('#start-critical-rule').selectOption('exploding');
+  await page.locator('#start-critical-scope').selectOption('party');
+  assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('adventurer.rules.preferences.v1'))),{criticalMode:'exploding',criticalScope:'party'});
+  await page.reload();
+  assert.equal(await page.locator('#start-critical-rule').inputValue(),'exploding');
+  assert.equal(await page.locator('#start-critical-scope').inputValue(),'party');
+  console.log('PASS: Start Game critical rules persist across reload');
   assert.equal(await page.locator('[data-create-panel="0"]').isVisible(),true);
   assert.equal(await page.locator('[data-create-panel="1"]').isVisible(),false);
   await page.locator('#create-begin').click();
@@ -44,6 +51,11 @@ const path=require('node:path');
   assert.match(await launchPage.locator('#status').innerText(),/Imported Launch Test Hero/);
   assert.equal(await launchPage.evaluate(()=>state.actors.find(a=>a.id==='adventurer').name),'Launch Test Hero');
   assert.equal(await launchPage.evaluate(()=>state.actors.find(a=>a.id==='adventurer').progression.level),1);
+  assert.equal(await launchPage.evaluate(()=>state.rules.criticalMode),'standard');
+  assert.equal(await launchPage.locator('#board .token-name').count(),launchSheet.derived.identity.level>0?await launchPage.evaluate(()=>state.actors.length):0);
+  assert.equal(await launchPage.locator('#board .token-name').first().isVisible(),true);
+  console.log('PASS: token names visible in combat grid');
+
   await launchPage.close();
   console.log('PASS: selected Level 1 character launches instead of default sandbox Adventurer');
 
