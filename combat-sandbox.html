@@ -49,7 +49,7 @@ const R=window.AdventurerRules||window.adventurerRules;
 const board=document.querySelector('#board'),viewport=document.querySelector('#battle-viewport'),status=document.querySelector('#status'),summary=document.querySelector('#summary'),log=document.querySelector('#log');
 let state,history=[],selectedTarget=null,npcTimer=null,lastLoggedRound=null,plannedRoute=null,moving=false;
 let spellAim=false,spellTargets=[],spellOrigin=null,dragTargetId=null;
-const Loot=window.AdventurerLoot;let campaignItems={gold:0,items:[]},claimedLoot=[];
+const Loot=window.AdventurerLoot;let campaignItems={gold:0,items:[]},claimedLoot=[],creditedGold=[];
 const CAMPAIGN_KEY='adventurer.campaign.checkpoint.v1';let checkpointRaw=null,checkpointKnown=false;let customCampaign=null;
 const camera={scale:1,x:0,y:0,dragging:false,lastX:0,lastY:0};
 function updateCamera(){board.style.transform=`translate(${camera.x}px,${camera.y}px) scale(${camera.scale})`;}
@@ -62,7 +62,7 @@ viewport.addEventListener('auxclick',e=>{if(e.button===1)e.preventDefault();});
 const activeActor=()=>state?.actors.find(a=>a.id===state.order[state.index]);
 const makeActor=(id,team,position,initiative)=>({id,team,position,initiative,dexterityModifier:1,maxHp:18,hp:18,ac:13,speed:30,attacks:[{id:'practice-sword',kind:'melee',reach:5,bonus:4,damage:[{type:'slashing',count:1,sides:6,bonus:2}]}],spells:[],conditions:[],spellSlots:[],classAbilities:[]});
 function reset(player,previous=null,autosave=true,definition=null){
- if(!previous){campaignItems={gold:0,items:[{id:'potion of healing',quantity:2}]};claimedLoot=[];}
+ if(!previous){campaignItems={gold:0,items:[{id:'potion of healing',quantity:2}]};claimedLoot=[];creditedGold=[];}
  if(definition){if(moving)throw new RangeError('Finish movement before starting a story');for(const stage of definition.scenes)for(const id of ['adventurer','ally-support','ally-defender','ally-skirmisher'])if(!Object.hasOwn(stage.placements,id))throw new RangeError('Campaign scene '+stage.title+' lacks placement for '+id);}
  if(npcTimer!==null){clearTimeout(npcTimer);npcTimer=null;}plannedRoute=null;moving=false;spellAim=false;spellTargets=[];spellOrigin=null;dragTargetId=null;
  const weapon=(id,kind,bonus,count,sides,flat,type,range=80)=>({id,kind,...(kind==='melee'?{reach:5}:{normalRange:range,longRange:range*4}),bonus,damage:[{type,count,sides,bonus:flat}],weaponId:id,weaponAttack:true,finesse:id==='rapier',rangedWeapon:['shortbow','heavy-crossbow'].includes(id),opportunityEligible:kind==='melee'});
@@ -121,10 +121,19 @@ function applyStoryRoles(){
  for(const id of [...npcRoles.keys()])if(!state.actors.some(a=>a.id===id))npcRoles.delete(id);
  for(const enemy of progress.scene.enemies)npcRoles.set(enemy.id,enemy.role);
 }
+function syncStoryGold(){
+ const entries=state?.campaign?.story?.ledger||[];
+ for(const entry of entries){
+  if(creditedGold.includes(entry.sceneId))continue;
+  campaignItems=Loot.creditGold(campaignItems,entry.goldPieces);
+  creditedGold.push(entry.sceneId);
+ }
+}
 function renderCampaignInventory(outcome){
  const panel=document.getElementById('campaign-inventory');panel.replaceChildren();
  const add=(tag,label)=>{const el=document.createElement(tag);el.textContent=label;panel.append(el);return el;};
- add('h3','Supplies');add('p',campaignItems.items.map(i=>i.quantity+' × '+i.id).join(' · ')||'No items');
+ add('h3','Supplies');add('p','Party purse: '+campaignItems.gold+' GP');
+ add('p',campaignItems.items.map(i=>i.quantity+' × '+i.id).join(' · ')||'No items');
  const usable=outcome==='victory'&&!state.recovery.shortRestOpen;
  const player=state.actors.find(a=>a.id==='adventurer');
  const drink=add('button','Drink Potion of Healing (2d4 + 2)');
@@ -137,6 +146,17 @@ function renderCampaignInventory(outcome){
   status.textContent='Potion restored '+result.healing+' HP';render();saveCheckpoint();
  };
  const story=R.storyProgress(state);
+ if(usable&&story?.rewardClaimed){
+  add('h4','Travelling merchant');
+  const buy=add('button','Buy Potion of Healing — 50 GP');
+  buy.disabled=campaignItems.gold<50;
+  buy.onclick=()=>{
+   const result=Loot.purchase(campaignItems,'potion of healing',1,50);
+   if(!result.ok){status.textContent=result.reason;return;}
+   campaignItems=result.state;history.push({type:'merchant-purchase',itemId:'potion of healing',goldSpent:result.cost});
+   status.textContent='Purchased Potion of Healing for 50 GP';render();saveCheckpoint();
+  };
+ }
  if(usable&&story?.rewardClaimed&&!claimedLoot.includes(story.scene.id)){
   const claim=add('button','Collect encounter supplies (1 healing potion)');
   claim.onclick=()=>{
@@ -767,7 +787,7 @@ function renderCombatantStatus(){
  if(target&&target.id!==player?.id)describe(target);
 }
 function render(){
- renderCampaignInventory(encounterOutcome(state));
+ syncStoryGold();renderCampaignInventory(encounterOutcome(state));
  board.replaceChildren();const active=state.order[state.index];
  const aimed=chosenSpell(),caster=state.actors.find(a=>a.id==='adventurer');
  const previewOrigin=active==='adventurer'&&aimed?.area&&spellControl('spell-choice').closest('details')?.open?(aimed.area.origin==='caster'?caster.position:spellOrigin):null;
@@ -890,7 +910,7 @@ document.getElementById('opportunity-reaction').onclick=()=>{
 const checkpointStatus=message=>{document.getElementById('campaign-save-status').textContent=message;};
 function currentCampaignSave(){
  const data=R.createCampaignSave(state,history,[...npcRoles].filter(([id])=>state.actors.some(a=>a.id===id)));
- return {...data,loot:{...Loot.inventory(campaignItems),claimedRewardIds:[...claimedLoot]}};
+ return {...data,loot:{...Loot.inventory(campaignItems),claimedRewardIds:[...claimedLoot],creditedGoldIds:[...creditedGold]}};
 }
 function readCheckpointStore(raw){
  if(raw===null)return {current:null,previous:null};
@@ -913,14 +933,15 @@ function saveCheckpoint(){
 }
 function restoreCampaign(input){
  if(moving)throw new RangeError('Finish movement before loading a campaign');
- const restored=R.readCampaignSave(input),old={state,history,roles:[...npcRoles],lastLoggedRound,selectedTarget,items:campaignItems,claimed:claimedLoot};
+ const restored=R.readCampaignSave(input),old={state,history,roles:[...npcRoles],lastLoggedRound,selectedTarget,items:campaignItems,claimed:claimedLoot,credited:creditedGold};
  const rawLoot=restored.loot;
  if(rawLoot!==undefined){
   if(!rawLoot||!Array.isArray(rawLoot.claimedRewardIds)||rawLoot.claimedRewardIds.some(id=>typeof id!=='string'||id.length>120)||new Set(rawLoot.claimedRewardIds).size!==rawLoot.claimedRewardIds.length)throw new RangeError('Invalid campaign loot ledger');
+  if(rawLoot.creditedGoldIds!==undefined&&(!Array.isArray(rawLoot.creditedGoldIds)||rawLoot.creditedGoldIds.some(id=>typeof id!=='string'||id.length>120)||new Set(rawLoot.creditedGoldIds).size!==rawLoot.creditedGoldIds.length))throw new RangeError('Invalid campaign gold ledger');
   const normalized=Loot.inventory(rawLoot);
   if(JSON.stringify(normalized)!==JSON.stringify({gold:rawLoot.gold,items:rawLoot.items}))throw new RangeError('Invalid campaign inventory');
  }
- campaignItems=rawLoot?Loot.inventory(rawLoot):{gold:0,items:[]};claimedLoot=rawLoot?[...rawLoot.claimedRewardIds]:[];
+ campaignItems=rawLoot?Loot.inventory(rawLoot):{gold:0,items:[]};claimedLoot=rawLoot?[...rawLoot.claimedRewardIds]:[];creditedGold=rawLoot?.creditedGoldIds?[...rawLoot.creditedGoldIds]:[];
  if(npcTimer!==null){clearTimeout(npcTimer);npcTimer=null;}
  try{
   state=restored.state;history=restored.events;lastLoggedRound=state.round;selectedTarget=null;plannedRoute=null;dragTargetId=null;resetSpellAim();
@@ -930,7 +951,7 @@ function restoreCampaign(input){
   for(const a of state.actors.filter(a=>a.team==='party')){const line=document.createElement('p');line.textContent=(a.name||a.id)+' — '+a.attacks.map(p=>p.name||p.id).join(', ');panel.append(line);}
   render();status.textContent='Campaign restored · encounter '+state.campaign.encounterNumber+' · round '+state.round;
  }catch(error){
-  state=old.state;history=old.history;campaignItems=old.items;claimedLoot=old.claimed;lastLoggedRound=old.lastLoggedRound;selectedTarget=old.selectedTarget;npcRoles.clear();for(const [id,role] of old.roles)npcRoles.set(id,role);
+  state=old.state;history=old.history;campaignItems=old.items;claimedLoot=old.claimed;creditedGold=old.credited;lastLoggedRound=old.lastLoggedRound;selectedTarget=old.selectedTarget;npcRoles.clear();for(const [id,role] of old.roles)npcRoles.set(id,role);
   if(state){document.getElementById('critical-rule').value=state.rules.criticalMode;document.getElementById('critical-scope').value=state.rules.criticalScope;render();scheduleNpc();}
   throw error;
  }
