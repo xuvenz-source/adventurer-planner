@@ -329,6 +329,11 @@ function levelFixture(level,{name='Adventurer',species='Human',cls='wizard'}={})
  await page.getByRole('button',{name:'Claim encounter reward',exact:true}).click();
  assert.equal(await page.evaluate(()=>R.characterProgress(state).totalXP),6500);
  assert.equal(await page.locator('#level-up-file').isVisible(),true);
+ await page.locator('#level-up-file').setInputFiles({name:'wrong-level.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(levelFixture(6)))});
+ await page.waitForFunction(()=>document.querySelector('#level-up-preview')?.textContent?.includes('Expected a Level 5 Planner export'));
+ assert.equal(await page.locator('#level-up-confirm').isDisabled(),true);
+ assert.equal(await page.evaluate(()=>R.characterProgress(state).level),4);
+
  await page.locator('#level-up-file').setInputFiles({name:'level5.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(levelFixture(5)))});
  assert.equal(await page.evaluate(()=>R.characterProgress(state).level),4,'import must not automatically advance');
  await page.waitForFunction(()=>document.querySelector('#level-up-preview')?.textContent?.includes('Level 4 → 5'));
