@@ -1233,7 +1233,7 @@
     const fear=fearMove(state,actor,destination);if(fear)return reject(fear);
     if((state.grid.blocked||[]).some(p=>sameCell(p,destination)))return reject('blocked-cell');
     if(actor.position.x!==destination.x&&actor.position.y!==destination.y&& (state.grid.blocked||[]).some(p=>sameCell(p,{x:actor.position.x,y:destination.y})||sameCell(p,{x:destination.x,y:actor.position.y})))return reject('blocked-corner');
-    if(state.actors.some(a=>a.id!==actor.id&&sameCell(a.position,destination)))return reject('occupied-cell');
+    if(state.actors.some(a=>a.id!==actor.id&&a.hp>0&&!a.dead&&sameCell(a.position,destination)))return reject('occupied-cell');
     if(effectiveSpeed(state,actor)===0)return reject('speed-zero');
     const drag=dragStep(state,actor,destination,command.drag);if(!drag.ok)return reject(drag.reason);
     const diagonal=actor.position.x!==destination.x&&actor.position.y!==destination.y;
