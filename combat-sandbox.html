@@ -86,6 +86,7 @@ function npcDecision(){
  const occupied=new Set(state.actors.filter(a=>a.id!==actor.id&&a.hp>0).map(a=>a.position.x+','+a.position.y));
  const difficult=new Set(state.grid.difficult.map(p=>p.x+','+p.y));
  const profiles=actor.attacks||[];
+ if(!profiles.length){if(state.turn.actionAvailable)issue('dodge');else issue('end-turn');return;}
  const attackOptions=[];
  for(const enemy of enemies)for(const profile of profiles){
   const d=distance(actor.position,enemy.position);
