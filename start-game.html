@@ -43,7 +43,7 @@ function reviewCreation(){
   const id=valid(creationSnapshot);
   const d=creationSnapshot.derived;
   const missing=creationMissingChoices(id);
-  document.getElementById('create-confirm').disabled=missing.length>0;
+  document.getElementById('create-confirm').disabled=missing.length>0||d.consistency?.passed===false;
   document.getElementById('creation-review').textContent=[
    'Name: '+(id.name||'Adventurer'),'Level: '+id.level,
    'Class: '+(id.class||id.className||'Not selected'),
@@ -65,6 +65,7 @@ document.getElementById('create-confirm').onclick=()=>{try{
  if(!creationSnapshot)throw Error('Review your character before saving.');
  const missing=creationMissingChoices(valid(creationSnapshot));
  if(missing.length)throw Error('Complete required choices: '+missing.join(', '));
+ if(creationSnapshot.derived.consistency?.passed===false)throw Error('Resolve export consistency failures before saving.');
  const planner=document.getElementById('planner').contentWindow?.AdventurerPlanner;
  if(typeof planner?.exportAtLevel!=='function')throw Error('Character creator is still loading.');
  const latest=planner.exportAtLevel(1);
