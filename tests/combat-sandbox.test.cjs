@@ -65,7 +65,7 @@ assert.match(html,/profile\.kind==='ranged'/);
 assert.match(html,/attackOptions\.sort/);
 assert.match(html,/const queue=\[start\],best=new Map/);
 assert.match(html,/diagonal&&n\.parity\?10:5/);
-assert.match(html,/if\(!profiles\.length\)/);
+assert.match(html,/if\(!profiles\.length&&!actor\.spells\?\.length\)/);
 assert.match(html,/async function routeTo\(destination\)/);
 assert.match(html,/plannedRoute=\{x:destination\.x/);
 assert.match(html,/Click the destination again to move/);
@@ -153,7 +153,7 @@ r=rules.encounterCommand(state,{type:'end-turn',actorId:'adventurer',expectedRev
 assert.equal(r.ok,true,JSON.stringify(r));
 assert.equal(r.state.order[r.state.index],'training-opponent');
 assert.equal(rules.encounterCommand(state,{type:'move',actorId:'adventurer',destination:{x:3,y:3},expectedRevision:0}).reason,'stale-revision');
-assert.match(html,/if\(actor\.hp<=0\|\|actor\.dead\)\{issue\('end-turn'\)/);
+assert.match(html,/if\(actor\.hp<=0\|\|actor\.dead\)\{if\(state\.turn\.deathSaveRequired/);
 assert.match(html,/if\(a&&a\.hp>0&&!a\.dead\)/);
 const fallen={...actor('fallen','enemy',{x:2,y:1},14),hp:0,dead:true};
 const walker=actor('walker','party',{x:1,y:1},18);
@@ -170,3 +170,26 @@ step=rules.encounterCommand(afterDefeat,{type:'end-turn',actorId:'fallen',expect
 assert.equal(step.ok,true,'fallen NPC turn should be passable');
 assert.equal(step.state.order[step.state.index],'survivor');
 console.log('PASS: sandbox HTML wiring, demo encounter movement, turn advancement and revision protection');
+
+// Execute the sandbox NPC decision in isolation with deterministic state and dice.
+const vm=require('node:vm');
+const npcSource=html.slice(html.indexOf('function npcDecision()'),html.indexOf('function scheduleNpc()'));
+function decide(actor,turn,effects=[],otherActors=[]){
+ const issued=[];const enemy={id:'enemy',team:'enemy',hp:10,maxHp:10,position:{x:2,y:1}};
+ const context={state:{actors:[actor,...otherActors,enemy],turn,activeEffects:effects,grid:{width:8,height:8,blocked:[],difficult:[]}},activeActor:()=>actor,issue:(...args)=>issued.push(args),die:()=>10,status:{},npcRole:()=> 'support',npcTeamPlan:()=>({}),npcRoleScore:()=>1,npcPositionScore:()=>0};
+ vm.runInNewContext(npcSource+';npcDecision()',context);
+ assert.equal(issued.length,1,'NPC must issue exactly one command');return issued[0];
+}
+const cleric={id:'cleric',team:'party',hp:18,maxHp:18,position:{x:1,y:1},attacks:[{id:'mace',kind:'melee',reach:5,damage:[{count:1,sides:6}]}],spells:[{id:'healing-word'},{id:'cure-wounds'}],spellSlots:[3]};
+const repeat=[{targetId:'cleric',casterId:'enemy',spellId:'hold',kind:'condition',repeatSave:true}];
+assert.equal(decide(cleric,{actionAvailable:true,movementRemaining:0},repeat)[0],'attack','repeat save must not end turn before an action');
+let repeatCommand=decide(cleric,{actionAvailable:false,movementRemaining:0},repeat);
+assert.equal(repeatCommand[0],'resolve-end-effects','unset endEffectsResolved must still resolve');
+assert.equal(repeatCommand[2].effects['enemy:hold'].d20,10);
+assert.equal(decide({...cleric,hp:0},{deathSaveRequired:true},repeat)[0],'death-save');
+assert.equal(decide({...cleric,hp:0},{deathSaveRequired:false},repeat)[0],'resolve-end-effects');
+assert.equal(decide({...cleric,hp:0,dead:true},{deathSaveRequired:false},repeat)[0],'end-turn');
+const hurt={id:'hurt',team:'party',hp:1,maxHp:20,position:{x:1,y:2}};
+assert.equal(decide(cleric,{actionAvailable:true,bonusActionAvailable:false,spellSlotSpent:false},[],[hurt])[0],'cast-spell');
+assert.equal(decide(cleric,{actionAvailable:true,bonusActionAvailable:true,spellSlotSpent:true},[],[hurt])[0],'attack','cannot spend another spell slot');
+console.log('PASS: NPC decision ordering, repeating saves, death saves and spell-slot limits');
