@@ -921,6 +921,64 @@ assert.equal(immune.state.actors[1].conditions.includes('stunned'),false);
 console.log('PASS: Stunning Strike hit/once-per-turn Focus expenditure, successful save slowdown, one attack advantage and expiration');
 }
 
+
+{
+const striker={...reactHero,position:{x:2,y:2},team:'party',initiative:20,attacksPerAction:2};
+const defender={...reactFoe,position:{x:3,y:2},initiative:10,team:'foes',hp:30,maxHp:30,temporaryHp:0,ac:13,concentration:null,uncannyDodge:true,shieldSpell:true,spellSlots:[2]};
+const make=(target=defender,attacker=striker)=>gameRules.createEncounter({actors:[attacker,target],grid:{width:10,height:10}});
+const swing=(s,roll=10,damage=[4])=>cmd(s,'attack',{targetId:'foe',attackId:'blade'},{d20:roll,damage});
+const choose=(s,choice,fields={})=>gameRules.encounterCommand(s,{type:'defense-reaction',actorId:'foe',choice,...fields},{d20:1,damage:[1]});
+const init=make(),opened=swing(init);
+assert.equal(opened.ok,true);assert.equal(opened.events[0].type,'defense-reaction-opened');
+assert.deepEqual(opened.state.pendingDefense.choices,['uncanny-dodge','shield']);
+assert.equal(opened.state.actors[1].hp,30);assert.equal(opened.state.turn.actionAvailable,true);
+assert.deepEqual(JSON.parse(JSON.stringify(opened.state)),opened.state);
+refused(cmd(opened.state,'end-turn'),'defense-reaction-pending',opened.state);
+refused(choose(opened.state,'counterspell'),'invalid-defense-reaction',opened.state);
+refused(choose(opened.state,'shield',{slotLevel:2}),'insufficient-spell-slots',opened.state);
+refused(choose(opened.state,'pass',{expectedRevision:0}),'stale-revision',opened.state);
+const passed=choose(opened.state,'pass');assert.equal(passed.ok,true);assert.equal(passed.state.actors[1].hp,23);assert.equal(passed.state.actors[1].reactionAvailable,true);
+assert.equal(passed.state.turn.actionAvailable,false);assert.equal(passed.state.turn.attacksRemaining,1);
+assert.equal(passed.state.revision,2);assert.equal(passed.state.pendingDefense,null);
+const dodged=choose(opened.state,'uncanny-dodge');assert.equal(dodged.state.actors[1].hp,27);assert.equal(dodged.state.actors[1].reactionAvailable,false);
+assert.equal(dodged.state.actors[1].spellSlots[0],2);
+assert.equal(swing(dodged.state).state.actors[1].hp,20);
+const resisted=swing(make({...defender,resistances:['slashing']}));
+assert.equal(choose(resisted.state,'uncanny-dodge').state.actors[1].hp,29);
+const shielded=choose(opened.state,'shield');assert.equal(shielded.ok,true);assert.equal(shielded.state.actors[1].hp,30);
+assert.equal(shielded.state.actors[1].spellSlots[0],1);assert.equal(shielded.state.actors[1].reactionAvailable,false);
+assert.equal(shielded.events[1].hit,false);assert.equal(gameRules.effectiveAC(shielded.state,shielded.state.actors[1]),18);
+assert.equal(swing(shielded.state).events[0].hit,false);
+const targetTurn=cmd(shielded.state,'end-turn');assert.equal(gameRules.effectiveAC(targetTurn.state,targetTurn.state.actors[1]),13);assert.equal(targetTurn.state.actors[1].reactionAvailable,true);
+const crit=swing(init,20,[4,4]);const critShield=choose(crit.state,'shield');assert.equal(critShield.events[1].hit,true);assert.equal(critShield.state.actors[1].hp,19);
+const unseen=cmd(make({...defender,shieldSpell:false},{...striker,conditions:['invisible']}),'attack',{targetId:'foe',attackId:'blade'},{d20:10,secondD20:10,damage:[4]});assert.equal(unseen.ok,true);assert.equal(unseen.state.pendingDefense,undefined);
+const spellcaster={...striker,spells:[{id:'bolt',level:0,kind:'attack',action:'action',target:'enemy',range:60,attackKind:'ranged',attackBonus:5,damage:[{type:'fire',count:1,sides:10}]}]};
+const spellPending=cmd(make(defender,spellcaster),'cast-spell',{spellId:'bolt',targetId:'foe'},{d20:10,secondD20:10,damage:[6]});
+assert.equal(spellPending.events[0].type,'defense-reaction-opened');assert.equal(choose(spellPending.state,'shield').state.actors[1].hp,30);
+const mover={...reactHero,shieldSpell:true,spellSlots:[1],concentration:null};
+const movement=moveAway(reactionState(mover));
+const oa=react(movement.state,'foe','opportunity-attack',{d20:11,damage:[4]});
+assert.equal(oa.events[0].type,'defense-reaction-opened');
+const moveDef=gameRules.encounterCommand(oa.state,{actorId:'hero',type:'defense-reaction',choice:'shield'});
+assert.equal(moveDef.ok,true);assert.equal(moveDef.state.actors[0].hp,mover.hp);assert.equal(moveDef.state.actors[0].spellSlots[0],0);assert.equal(moveDef.state.turn.spellSlotSpent,true);
+assert.deepEqual(moveDef.state.actors[0].position,{x:3,y:3});
+assert.equal(moveDef.state.pendingMovement,null);
+
+const concentrating=make({...defender,hp:6,maxHp:30,concentration:{spellId:'focus'},shieldSpell:false});
+refused(swing(concentrating),'defense-input-required',concentrating);
+const supplied=cmd(concentrating,'attack',{targetId:'foe',attackId:'blade'},{d20:10,damage:[4],concentrationD20:12});
+assert.equal(supplied.events[0].type,'defense-reaction-opened');
+assert.equal(choose(supplied.state,'uncanny-dodge').state.actors[1].hp,3);
+const pactOnly=make({...defender,spellSlots:[],pactSlots:{level:2,remaining:1},uncannyDodge:false});
+const pactPending=swing(pactOnly);const pactShield=choose(pactPending.state,'shield',{slotSource:'pact'});
+assert.equal(pactShield.state.actors[1].pactSlots.remaining,0);
+const shieldNoComponents=swing(make({...defender,uncannyDodge:false,shieldComponentsReady:false}));
+assert.equal(shieldNoComponents.state.pendingDefense,undefined);
+
+assert.equal(JSON.stringify(init),JSON.stringify(make()));
+console.log('PASS: defensive reaction windows, replay protection, Uncanny Dodge mitigation and Shield across attack, spell and opportunity attack paths');
+}
+
 const fs=require('node:fs');
 const vm=require('node:vm');
 const html=fs.readFileSync(require('node:path').join(__dirname,'..','index.html'),'utf8');
@@ -942,6 +1000,15 @@ state.background='';
 const original=JSON.stringify(importOutput);
 const opts={id:'imported-hero',position:{x:1,y:1},initiative:16,attackProfiles:[{rowIndex:0,profile:{id:'dagger',kind:'melee',reach:5,bonus:6,damage:[{type:'piercing',count:1,sides:4,bonus:4}],mastery:'nick',abilityModifier:4,ability:'dex',light:true,finesse:true}}]};
 const imported=gameRules.importCharacter(importOutput,opts);
+const defenseImport=JSON.parse(JSON.stringify(importOutput));
+defenseImport.derived.features.push({classId:'rogue',name:'Uncanny Dodge'});
+defenseImport.derived.spellcasting.spellEntries=[{name:'Shield',level:1,availability:'eligible-selection',castingMethods:[{mode:'spell-slot'}]}];
+defenseImport.derived.spellcasting.slotPools={standard:[{spellLevel:1,maximum:2}]};
+const importedDefense=gameRules.importCharacter(defenseImport,opts);
+assert.equal(importedDefense.actor.uncannyDodge,true);
+assert.equal(importedDefense.actor.shieldSpell,true);
+assert.equal(importedDefense.coverage.unsupportedSpells.length,0);
+
 assert.equal(imported.actor.ac,15);
 assert.equal(imported.actor.hp,9);
 assert.equal(imported.actor.abilityModifiers.dex,4);
@@ -1020,7 +1087,7 @@ const l=make(loading.actor);
 const shoot=s=>gameRules.encounterCommand(s,{actorId:'auto-hero',type:'attack',targetId:'foe',attackId:'planner-attack-0'},{d20:18,secondD20:18,damage:[4]});
 const first=shoot(l);assert.equal(first.ok,true);assert.equal(first.state.actors[0].inventory.bolt,19);refused(shoot(first.state),'loading-limit',first.state);
 const realData=JSON.parse(html.match(/window\.PLANNER_DATA = (.+);\n/)[1]);
-const names=['Fire Bolt','Poison Spray','Inflict Wounds','Fireball','Lightning Bolt','Burning Hands','Cone of Cold','Cure Wounds','Healing Word','Acid Splash','Thunderclap','Sacred Flame','Ray of Frost','Guiding Bolt','Ray of Sickness','Shatter','Blight'];
+const names=['Fire Bolt','Poison Spray','Inflict Wounds','Fireball','Lightning Bolt','Burning Hands','Cone of Cold','Cure Wounds','Healing Word','Acid Splash','Thunderclap','Sacred Flame','Ray of Frost','Guiding Bolt','Ray of Sickness','Shatter','Blight','Shocking Grasp','Shield of Faith','Longstrider','Hold Person','Hold Monster'];
 const caster=JSON.parse(JSON.stringify(snapshot));caster.derived.attacks=[];
 caster.derived.identity.level=5;caster.derived.classLevels={rogue:1,wizard:4};caster.derived.proficiencyBonus=3;
 caster.derived.spellcasting.spellEntries=names.map(name=>{
@@ -1030,7 +1097,7 @@ caster.derived.spellcasting.spellEntries=names.map(name=>{
 });
 caster.derived.spellcasting.slotPools={standard:[{spellLevel:1,maximum:4},{spellLevel:2,maximum:3},{spellLevel:3,maximum:2},{spellLevel:4,maximum:1}]};
 const autoCaster=gameRules.importCharacter(caster,opts);
-assert.equal(autoCaster.actor.spells.length,17,JSON.stringify(autoCaster.coverage.unsupportedSpells));
+assert.equal(autoCaster.actor.spells.length,22,JSON.stringify(autoCaster.coverage.unsupportedSpells));
 assert.equal(autoCaster.coverage.unsupportedSpells.length,0);
 assert.equal(autoCaster.actor.spells[0].damage[0].count,2);
 assert.equal(autoCaster.actor.spells[3].area.size,20);
@@ -1124,6 +1191,31 @@ console.log('PASS: Evasion success, failed save, incapacitated exception and cha
 
 console.log('PASS: ammunition expenditure and recovery, thrown weapon availability, hit riders and creature-specific saves');
 
+
+const readyBuffs=gameRules.importCharacter(caster,{...opts,materialComponentsReady:[18,19,20,21]}).actor;
+const buffTarget={...victim,creatureType:'humanoid'};
+const buffState=gameRules.createEncounter({actors:[readyBuffs,buffTarget],grid:{width:10,height:10}});
+const buff=(st,index,targetId,fields={},dice={})=>gameRules.encounterCommand(st,{actorId:'auto-hero',type:'cast-spell',spellId:'planner-spell-'+index,targetId,...fields},dice);
+const faith=buff(buffState,18,'auto-hero');assert.equal(faith.ok,true);
+assert.equal(gameRules.effectiveAC(faith.state,faith.state.actors[0]),readyBuffs.ac+2);
+assert.equal(faith.state.actors[0].concentration.spellId,'planner-spell-18');
+assert.equal(gameRules.encounterCommand(faith.state,{actorId:'auto-hero',type:'end-concentration'}).state.activeEffects.length,0);
+const strider=buff(buffState,19,'auto-hero');assert.equal(strider.ok,true);
+assert.equal(gameRules.effectiveSpeed(strider.state,strider.state.actors[0]),readyBuffs.speed+10);
+assert.equal(strider.state.turn.movementRemaining,readyBuffs.speed+10);
+const hold=buff(buffState,20,'foe',{}, {save:{d20:1}});
+assert.equal(hold.ok,true);assert.ok(hold.state.actors[1].conditions.includes('paralyzed'));
+const holdFoe=endHero(hold.state);
+const repeat=gameRules.encounterCommand(holdFoe,{actorId:'foe',type:'resolve-end-effects'},{effects:{'auto-hero:planner-spell-20':{d20:20}}});
+assert.equal(repeat.ok,true);assert.equal(repeat.state.actors[1].conditions.includes('paralyzed'),false);
+const notHumanoid=gameRules.createEncounter({actors:[readyBuffs,{...buffTarget,creatureType:'beast'}],grid:{width:10,height:10}});
+refused(buff(notHumanoid,20,'foe',{}, {save:{d20:1}}),'invalid-creature-type',notHumanoid);
+const grasp=buff(buffState,17,'foe',{}, {d20:18,damage:[2,2]});
+assert.equal(grasp.ok,true);
+const withdrawal=gameRules.encounterCommand(grasp.state,{actorId:'auto-hero',type:'move',destination:{x:1,y:2}});
+assert.equal(withdrawal.ok,true);assert.equal(withdrawal.state.pendingMovement,undefined);
+console.log('PASS: imported concentration buffs, Longstrider movement, Hold Person repeat saves and Shocking Grasp opportunity suppression');
+
 caster.derived.spellcasting.spellEntries[0].modifiers=[{kind:'damage-bonus'}];
 assert.equal(gameRules.importCharacter(caster,opts).coverage.unsupportedSpells[0].name,'Fire Bolt');
 
@@ -1146,7 +1238,7 @@ for(const name of Object.keys(catalogue)){
 assert.equal(verifiedWeapons,Object.keys(catalogue).length-1);
 console.log('PASS: '+verifiedWeapons+' weapon catalogue entries and staff aliases via actual planner row generator; mounted Lance explicitly deferred');
 
-console.log('PASS: automatic weapon bindings, Light alternatives, fixed damage, heavy/loading and Great Weapon Fighting; 17 spell imports and component gates');
+console.log('PASS: automatic weapon bindings, Light alternatives, fixed damage, heavy/loading and Great Weapon Fighting; 22 spell imports and component gates');
 }
 
 assert.equal(output.schemaVersion,2);
