@@ -28,7 +28,7 @@ body{max-width:none;width:100%;margin:0;padding:12px 16px 150px}
 #encounter-outcome{padding:9px;border:1px solid #bc9c69;border-radius:5px;background:#403a2c;color:#f6e2ba;font:600 14px system-ui;margin-bottom:8px}#encounter-outcome[hidden]{display:none}</style></head><body>
 <h1>Adventurer · Combat Sandbox</h1>
 <p>Internal rules-engine prototype. No campaign progression; the sandbox rolls dice locally. Click a reachable square to preview the route, then click it again to confirm movement; commands are validated by the shared rules engine.</p>
-<details class="system-settings"><summary aria-label="System settings" title="System settings">⚙ <span>Settings</span></summary><div class="settings-content"><label>Critical hits (next encounter)<select id="critical-rule"><option value="standard">Standard (double dice)</option><option value="exploding">Exploding Die (one normalized die)</option></select></label><label>Exploding Dice applies to<select id="critical-scope"><option value="all">Everyone</option><option value="player">Adventurer only</option><option value="party">Adventurer and companions</option></select></label><small>Applied on reset or character import. Critical damage is normalized to one die per damage component (2d6 → 1d12). Each maximum rolls again.</small><button id="demo">Reset demonstration</button><button id="save">Export encounter JSON</button><label>Import Planner v2 character JSON <input id="file" type="file" accept=".json,application/json"></label></div></details>
+<details class="system-settings"><summary aria-label="System settings" title="System settings">⚙ <span>Settings</span></summary><div class="settings-content"><label>Critical hits (next encounter)<select id="critical-rule"><option value="standard">Standard (double dice)</option><option value="exploding">Exploding Die (one normalized die)</option></select></label><label>Exploding Dice applies to<select id="critical-scope"><option value="all">Everyone</option><option value="player">Adventurer only</option><option value="party">Adventurer and companions</option></select></label><small>Applied on reset or character import. Critical damage is normalized to one die per damage component (2d6 → 1d12). Each maximum rolls again.</small><button id="demo">Reset demonstration</button><button id="save">Export encounter JSON</button><details id="campaign-storage"><summary>Campaign saves</summary><div><button id="campaign-export">Export campaign save</button> <button id="campaign-resume">Resume browser save</button> <button id="campaign-backup">Restore previous checkpoint</button><label>Import campaign save <input id="campaign-file" type="file" accept=".json,application/json"></label><p id="campaign-save-status" role="status">No checkpoint yet.</p></div></details><label>Import Planner v2 character JSON <input id="file" type="file" accept=".json,application/json"></label></div></details>
 <div class="layout"><section><h2>Battlefield</h2><div class="battle-viewport" id="battle-viewport" aria-label="Battle map: mouse wheel to zoom, middle mouse drag to pan"><div class="board" id="board" aria-label="Tactical grid"></div></div>
 <div class="player-toolbar" aria-label="Player combat actions">
  <details class="action-group" open><summary>Action</summary><div class="controls compact-actions">
@@ -49,6 +49,7 @@ const R=window.AdventurerRules||window.adventurerRules;
 const board=document.querySelector('#board'),viewport=document.querySelector('#battle-viewport'),status=document.querySelector('#status'),summary=document.querySelector('#summary'),log=document.querySelector('#log');
 let state,history=[],selectedTarget=null,npcTimer=null,lastLoggedRound=null,plannedRoute=null,moving=false;
 let spellAim=false,spellTargets=[],spellOrigin=null,dragTargetId=null;
+const CAMPAIGN_KEY='adventurer.campaign.checkpoint.v1';let checkpointRaw=null,checkpointKnown=false;
 const camera={scale:1,x:0,y:0,dragging:false,lastX:0,lastY:0};
 function updateCamera(){board.style.transform=`translate(${camera.x}px,${camera.y}px) scale(${camera.scale})`;}
 viewport.addEventListener('wheel',e=>{e.preventDefault();const rect=viewport.getBoundingClientRect(),px=e.clientX-rect.left,py=e.clientY-rect.top,previous=camera.scale,next=Math.max(.2,Math.min(2.5,previous*Math.exp(-e.deltaY*.0015)));camera.x=px-(px-camera.x)*next/previous;camera.y=py-(py-camera.y)*next/previous;camera.scale=next;updateCamera();},{passive:false});
@@ -59,7 +60,7 @@ viewport.addEventListener('pointerup',endPan);viewport.addEventListener('pointer
 viewport.addEventListener('auxclick',e=>{if(e.button===1)e.preventDefault();});
 const activeActor=()=>state?.actors.find(a=>a.id===state.order[state.index]);
 const makeActor=(id,team,position,initiative)=>({id,team,position,initiative,dexterityModifier:1,maxHp:18,hp:18,ac:13,speed:30,attacks:[{id:'practice-sword',kind:'melee',reach:5,bonus:4,damage:[{type:'slashing',count:1,sides:6,bonus:2}]}],spells:[],conditions:[],spellSlots:[],classAbilities:[]});
-function reset(player,previous=null){
+function reset(player,previous=null,autosave=true){
  if(npcTimer!==null){clearTimeout(npcTimer);npcTimer=null;}plannedRoute=null;moving=false;spellAim=false;spellTargets=[];spellOrigin=null;dragTargetId=null;
  const weapon=(id,kind,bonus,count,sides,flat,type,range=80)=>({id,kind,...(kind==='melee'?{reach:5}:{normalRange:range,longRange:range*4}),bonus,damage:[{type,count,sides,bonus:flat}],weaponId:id,weaponAttack:true,finesse:id==='rapier',rangedWeapon:['shortbow','heavy-crossbow'].includes(id),opportunityEligible:kind==='melee'});
  const classActor=(id,role,position,initiative,cls,hp,ac,attacks,abilities=[],resources={},spells=[],slots=[])=>({
@@ -105,7 +106,7 @@ function reset(player,previous=null){
  npcRoles.set('adventurer','defender');npcRoles.set('enemy-ogre-a','aggressor');npcRoles.set('enemy-ogre-b','aggressor');
  npcRoles.set('enemy-veteran','defender');npcRoles.set('enemy-boss-a','skirmisher');npcRoles.set('enemy-boss-b','skirmisher');
  state=previous?R.continueEncounter(previous,{actors:actors.filter(a=>a.team==='enemy'),placements:Object.fromEntries([demo,...allies].map(a=>[a.id,{position:a.position,initiative:a.initiative}])),grid:{width:12,height:12,blocked:[{x:5,y:2},{x:5,y:3},{x:5,y:4},{x:6,y:8},{x:6,y:9}],difficult:[{x:5,y:6},{x:6,y:6}]}}):R.createEncounter({actors,rules:{criticalMode:document.getElementById('critical-rule').value,criticalScope:document.getElementById('critical-scope').value},grid:{width:12,height:12,blocked:[{x:5,y:2},{x:5,y:3},{x:5,y:4},{x:6,y:8},{x:6,y:9}],difficult:[{x:5,y:6},{x:6,y:6}]}});
- history=[{type:'encounter-started',round:state.round}];lastLoggedRound=state.round;selectedTarget=null;status.textContent='Encounter ready';render();scheduleNpc();
+ history=[{type:'encounter-started',round:state.round}];lastLoggedRound=state.round;selectedTarget=null;status.textContent='Encounter ready';render();if(autosave)saveCheckpoint();scheduleNpc();
 }
 function encounterOutcome(s){return R.encounterOutcome(s);}
 function applyRecovery(type,extra={},dice={}){
@@ -113,7 +114,7 @@ function applyRecovery(type,extra={},dice={}){
  if(!result.ok){status.textContent='Recovery rejected: '+result.reason;return;}
  state=result.state;history.push(...result.events);
  const last=result.events[0];status.textContent=last?.type==='hit-die-spent'?'Rolled '+last.roll+'; recovered '+last.healing+' HP':type.replace(/-/g,' ')+' completed';
- render();
+ render();saveCheckpoint();
 }
 function renderRecovery(outcome){
  const box=document.getElementById('recovery-panel');box.hidden=outcome!=='victory';box.replaceChildren();if(box.hidden)return;
@@ -147,7 +148,7 @@ function issue(type,extra={},dice={}){
   const [endType,endExtra={},endDice={}]=endTurnCommand(state,activeActor());
   result=R.encounterCommand(state,{type:endType,actorId:activeActor().id,expectedRevision:state.revision,...endExtra},endDice);if(!result.ok)return;
  }
- state=result.state;if(lastLoggedRound!==state.round){history.push({type:'round-started',round:state.round});lastLoggedRound=state.round;}history.push(...result.events.map(e=>({...e,...(!e.actorId&&['attack-resolved','spell-attack-resolved','spell-resolved','death-save'].includes(e.type)?{actorId}:{} )})));status.textContent='';render();scheduleNpc();
+ state=result.state;if(lastLoggedRound!==state.round){history.push({type:'round-started',round:state.round});lastLoggedRound=state.round;}history.push(...result.events.map(e=>({...e,...(!e.actorId&&['attack-resolved','spell-attack-resolved','spell-resolved','death-save'].includes(e.type)?{actorId}:{} )})));status.textContent='';render();saveCheckpoint();scheduleNpc();
 }
 // NPC decisions are deliberately separate from the pure rules engine. The
 // engine remains authoritative; AI only proposes ordinary validated commands.
@@ -472,12 +473,12 @@ async function routeTo(destination){
   const id=state.order[state.index],before=state.revision;
   const result=R.encounterCommand(state,{type:'move',actorId:id,expectedRevision:before,destination:step});
   if(!result.ok){status.textContent='Movement stopped: '+result.reason;break;}
-  state=result.state;history.push(...result.events);
+  state=result.state;history.push(...result.events);saveCheckpoint();
   if(state.pendingDefense||state.pendingMovement||state.pendingZoneTriggers?.length){status.textContent='Movement paused for a reaction or spell effect';break;}
   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
   place(step,true);await new Promise(resolve=>setTimeout(resolve,145));
  }
- token.remove();moving=false;render();scheduleNpc();
+ token.remove();moving=false;render();saveCheckpoint();scheduleNpc();
 }
 // Spell controls generate trusted dice packets; only the kernel resolves effects.
 function spellLabel(spell){
@@ -809,6 +810,68 @@ document.getElementById('opportunity-reaction').onclick=()=>{
  if(!profile)return;
  issue('opportunity-attack',{actorId:'adventurer',attackId:profile.id},attackDice(profile,R.criticalModeFor(state,state.actors.find(a=>a.id==='adventurer'))));
 };
+// Browser storage is optional; portable exports work even if storage is blocked.
+const checkpointStatus=message=>{document.getElementById('campaign-save-status').textContent=message;};
+function currentCampaignSave(){return R.createCampaignSave(state,history,[...npcRoles].filter(([id])=>state.actors.some(a=>a.id===id)));}
+function readCheckpointStore(raw){
+ if(raw===null)return {current:null,previous:null};
+ const value=JSON.parse(raw);if(value?.version!==1||!value.current)throw new RangeError('Browser save store is invalid');
+ return value;
+}
+function saveCheckpoint(){
+ if(!R.campaignCheckpointReady(state)){checkpointStatus('Waiting for reaction resolution; previous checkpoint retained.');return false;}
+ try{
+  const next=currentCampaignSave(),raw=localStorage.getItem(CAMPAIGN_KEY);
+  if(checkpointKnown&&raw!==checkpointRaw){checkpointStatus('Another tab changed the browser save. Resume that save or export this campaign.');return false;}
+  let previous=null;
+  if(raw!==null)try{const stored=readCheckpointStore(raw);try{previous=R.readCampaignSave(stored.current);}catch{if(stored.previous)previous=R.readCampaignSave(stored.previous);}}catch{}
+  // Avoid replacing the backup with an identical checkpoint on repeated renders.
+  if(previous&&JSON.stringify(previous)===JSON.stringify(next)){checkpointRaw=raw;checkpointKnown=true;checkpointStatus('Browser checkpoint saved · encounter '+state.campaign.encounterNumber+' · round '+state.round);return true;}
+  const encoded=JSON.stringify({version:1,current:next,previous});
+  localStorage.setItem(CAMPAIGN_KEY,encoded);checkpointRaw=encoded;checkpointKnown=true;
+  checkpointStatus('Browser checkpoint saved · encounter '+state.campaign.encounterNumber+' · round '+state.round);return true;
+ }catch(error){checkpointStatus('Browser checkpoint unavailable: '+error.message+'. Export your campaign instead.');return false;}
+}
+function restoreCampaign(input){
+ if(moving)throw new RangeError('Finish movement before loading a campaign');
+ const restored=R.readCampaignSave(input),old={state,history,roles:[...npcRoles],lastLoggedRound,selectedTarget};
+ if(npcTimer!==null){clearTimeout(npcTimer);npcTimer=null;}
+ try{
+  state=restored.state;history=restored.events;lastLoggedRound=state.round;selectedTarget=null;plannedRoute=null;dragTargetId=null;resetSpellAim();
+  npcRoles.clear();for(const [id,role] of restored.npcRoles)npcRoles.set(id,role);
+  document.getElementById('critical-rule').value=state.rules.criticalMode;document.getElementById('critical-scope').value=state.rules.criticalScope;
+  const panel=document.getElementById('party-loadouts');panel.replaceChildren();
+  for(const a of state.actors.filter(a=>a.team==='party')){const line=document.createElement('p');line.textContent=(a.name||a.id)+' — '+a.attacks.map(p=>p.name||p.id).join(', ');panel.append(line);}
+  render();status.textContent='Campaign restored · encounter '+state.campaign.encounterNumber+' · round '+state.round;
+ }catch(error){
+  state=old.state;history=old.history;lastLoggedRound=old.lastLoggedRound;selectedTarget=old.selectedTarget;npcRoles.clear();for(const [id,role] of old.roles)npcRoles.set(id,role);
+  if(state){document.getElementById('critical-rule').value=state.rules.criticalMode;document.getElementById('critical-scope').value=state.rules.criticalScope;render();scheduleNpc();}
+  throw error;
+ }
+ scheduleNpc();
+}
+function resumeBrowserCheckpoint(previous=false){
+ const raw=localStorage.getItem(CAMPAIGN_KEY),stored=readCheckpointStore(raw),data=previous?stored.previous:stored.current;
+ if(!data)throw new RangeError(previous?'No previous checkpoint exists':'No browser checkpoint exists');
+ restoreCampaign(data);checkpointRaw=raw;checkpointKnown=true;
+ if(previous)saveCheckpoint();else checkpointStatus('Browser checkpoint restored.');
+}
+document.getElementById('campaign-export').onclick=()=>{
+ try{
+  if(moving)throw new RangeError('Finish movement before exporting');
+  const data=currentCampaignSave(),blob=new Blob([JSON.stringify(data)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');
+  a.href=url;a.download='adventurer-campaign.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  checkpointStatus('Portable campaign save exported.');
+ }catch(error){checkpointStatus('Export unavailable: '+error.message);}
+};
+document.getElementById('campaign-resume').onclick=()=>{try{resumeBrowserCheckpoint();}catch(error){checkpointStatus('Resume rejected: '+error.message);}};
+document.getElementById('campaign-backup').onclick=()=>{try{resumeBrowserCheckpoint(true);}catch(error){checkpointStatus('Backup rejected: '+error.message);}};
+document.getElementById('campaign-file').onchange=async e=>{
+ const file=e.target.files?.[0];if(!file)return;
+ try{if(file.size>2000000)throw new RangeError('Campaign save exceeds size limit');restoreCampaign(await file.text());saveCheckpoint();}
+ catch(error){checkpointStatus('Import rejected: '+error.message);}
+ finally{e.target.value='';}
+};
 document.querySelector('#save').onclick=()=>{
  const blob=new Blob([JSON.stringify({format:'AdventurerCombatSandbox',version:1,state,outcome:encounterOutcome(state),events:history},null,2)],{type:'application/json'});
  const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='adventurer-encounter.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
@@ -824,5 +887,9 @@ document.querySelector('#file').onchange=async e=>{
  }catch(err){status.textContent='Import rejected: '+err.message;}
  e.target.value='';
 };
-if(!R){status.textContent='Rules engine unavailable';}else reset();
+if(!R){status.textContent='Rules engine unavailable';}else{
+ let restored=false,problem=null;
+ try{checkpointRaw=localStorage.getItem(CAMPAIGN_KEY);checkpointKnown=true;if(checkpointRaw!==null){resumeBrowserCheckpoint();restored=true;}}catch(error){problem=error.message;}
+ if(!restored){reset(undefined,null,!problem);if(problem)checkpointStatus('Could not restore browser checkpoint: '+problem+'. You can import a portable save.');}
+}
 </script></body></html>
