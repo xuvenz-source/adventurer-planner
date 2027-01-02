@@ -282,6 +282,30 @@ const path=require('node:path');
  assert.equal(await page.evaluate(()=>R.storyProgress(state).finished),true);
  assert.equal(await page.evaluate(()=>R.storyProgress(state).goldPieces),42);
  console.log('PASS: JSON-defined story setup, rewards, encounter transition, reload and completion');
+ // A genuinely cast Longstrider survives a short journey and a browser reload.
+ await page.evaluate(()=>{
+  if(npcTimer!==null)clearTimeout(npcTimer);npcTimer=null;resetSpellAim();dragTargetId=null;
+  const player={...makeActor('adventurer','party',{x:1,y:1},20),spells:[{id:'longstrider',name:'Longstrider',level:1,action:'action',target:'ally',kind:'modifier',range:5,durationRounds:600,modifiers:{speedDelta:10}}],spellSlots:[2]};
+  const enemy=makeActor('enemy','enemy',{x:2,y:1},8);
+  state=R.createEncounter({actors:[player,enemy],grid:{width:8,height:8}});history=[];selectedTarget=null;
+  const cast=R.encounterCommand(state,{type:'cast-spell',actorId:'adventurer',targetId:'adventurer',spellId:'longstrider',slotSource:'standard',slotLevel:1},{save:{d20:10},concentrationD20:10});
+  if(!cast.ok)throw new Error(cast.reason);
+  state={...cast.state,actors:cast.state.actors.map(a=>a.team==='enemy'?{...a,hp:0,dead:true}:a)};history.push(...cast.events);render();
+ });
+ assert.equal(await page.evaluate(()=>R.campaignTime(state)),6);
+ await page.getByRole('button',{name:'Wait 10 minutes',exact:true}).click();
+ assert.equal(await page.evaluate(()=>R.campaignTime(state)),606);
+ await page.getByRole('button',{name:'Continue training encounter',exact:true}).click();
+ assert.equal(await page.evaluate(()=>R.campaignTime(state)),606);
+ assert.equal(await page.evaluate(()=>R.effectiveSpeed(state,state.actors.find(a=>a.id==='adventurer'))),40);
+ assert.equal(await page.evaluate(()=>state.turn.movementRemaining),40);
+ assert.equal(await page.evaluate(()=>state.actors.find(a=>a.id==='adventurer').spellSlots[0]),1);
+ assert.equal(await page.evaluate(()=>R.effectRemainingSeconds(state,state.activeEffects[0])),2994);
+ await page.reload();
+ assert.equal(await page.evaluate(()=>R.effectRemainingSeconds(state,state.activeEffects[0])),2994);
+ await page.locator('#combatant-details summary').click();
+ assert.ok(await page.locator('#combatant-status').innerText().then(s=>s.includes('49m 54s')&&s.includes('10m 6s')));
+ console.log('PASS: elapsed clock, downtime, spell duration and movement bonus across encounter and reload');
  assert.deepEqual(errors,[]);
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});
