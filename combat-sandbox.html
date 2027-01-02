@@ -79,10 +79,10 @@ function reset(player){
  // Equipment and scores are retained as encounter presentation metadata; the
  // rules engine still validates the executable attacks, spells and resources.
  const loadouts={
-  adventurer:{className:'Fighter 4',armor:'Chain Mail',shield:'Shield',weapons:['Longsword','Javelins'],abilities:{str:16,dex:12,con:14,int:10,wis:10,cha:10}},
-  'ally-defender':{className:'Fighter 4',armor:'Chain Mail (Defense Fighting Style)',shield:'Shield',weapons:['Longsword','Javelins'],abilities:{str:16,dex:12,con:16,int:10,wis:10,cha:10}},
-  'ally-support':{className:'Cleric 4',armor:'Scale Mail',shield:'Shield',weapons:['Mace','Holy Symbol'],abilities:{str:14,dex:14,con:14,int:10,wis:16,cha:10}},
-  'ally-skirmisher':{className:'Rogue 4',armor:'Studded Leather',shield:null,weapons:['Rapier','Shortbow','Arrows','Thieves’ Tools'],abilities:{str:10,dex:18,con:14,int:12,wis:12,cha:10}}
+  adventurer:{className:'Fighter 4 (Champion; level 4 Strength ASI)',armor:'Chain Mail',shield:'Shield',weapons:['Longsword','Javelins'],abilities:{str:16,dex:12,con:14,int:10,wis:10,cha:10}},
+  'ally-defender':{className:'Fighter 4 (Champion; level 4 Strength ASI)',armor:'Chain Mail (Defense Fighting Style)',shield:'Shield',weapons:['Longsword','Javelins'],abilities:{str:16,dex:12,con:16,int:10,wis:10,cha:10}},
+  'ally-support':{className:'Cleric 4 (Life Domain; level 4 Wisdom ASI)',armor:'Scale Mail',shield:'Shield',weapons:['Mace','Holy Symbol'],abilities:{str:14,dex:14,con:14,int:10,wis:16,cha:10}},
+  'ally-skirmisher':{className:'Rogue 4 (Thief; level 4 Dexterity ASI)',armor:'Studded Leather',shield:null,weapons:['Rapier','Shortbow','Arrows','Thieves’ Tools'],abilities:{str:10,dex:18,con:14,int:12,wis:12,cha:10}}
  };
  const loadoutPanel=document.getElementById('party-loadouts');loadoutPanel.replaceChildren();for(const [id,kit] of Object.entries(loadouts)){const p=document.createElement('p');p.textContent=(id==='adventurer'&&player?'Imported Adventurer':id.replace('ally-',''))+' — '+(id==='adventurer'&&player?'Imported character equipment':kit.className+': '+kit.armor+(kit.shield?', '+kit.shield:'')+'; '+kit.weapons.join(', '));loadoutPanel.append(p);}
  allies[2].sneakAttackDice=2;
