@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Adventurer — Combat Sandbox (Internal)</title>
 <style>
-:root{color-scheme:dark;font-family:Georgia,serif;background:#151b20;color:#f0e8d6}*{box-sizing:border-box}body{max-width:1150px;margin:auto;padding:20px}h1{color:#e7c486}button,input{font:inherit}button{background:#343f45;color:#fff;border:1px solid #9d8a67;border-radius:5px;padding:9px;cursor:pointer}button:focus-visible{outline:3px solid #e7c486}button:disabled{opacity:.45;cursor:not-allowed}section{background:#222c31;border:1px solid #55616a;border-radius:8px;padding:16px;margin:12px 0}.layout{display:grid;grid-template-columns:minmax(0,2fr) minmax(260px,1fr);gap:15px}.board{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));max-width:650px;gap:3px}.cell{aspect-ratio:1;min-width:0;padding:2px;background:#38464c;font:14px system-ui;overflow:hidden}.cell.blocked{background:#171e23}.cell.active{outline:3px solid #e7c486;outline-offset:-3px}.cell.enemy{background:#693d43}.cell.player{background:#305c4c}.cell small{display:block;font-size:10px}#log{height:420px;overflow:auto;font:13px/1.5 system-ui;padding-right:5px}.combat-card{background:#1b242a;border:1px solid #52616a;border-radius:7px;margin:10px 0;overflow:hidden;padding:0}.roll-header{background:linear-gradient(135deg,#315b60,#223b47);padding:9px 12px;display:flex;flex-direction:column}.roll-title{font:600 18px Georgia,serif;color:#f4e5bf}.roll-subtitle{font-size:12px;color:#d4e2e5}.roll-details{padding:7px 11px}.roll-row{display:flex;justify-content:space-between;gap:12px;padding:5px 2px;border-bottom:1px solid #35434b}.roll-row:last-child{border:0}.roll-label{color:#c6d1d4;text-transform:capitalize}.roll-value{color:#ffe5a1;text-align:right}.roll-more{padding:4px 11px 9px;color:#c7d4d7}.roll-more summary{cursor:pointer}.roll-more p{margin:6px 0}.log-note{padding:3px 0}.log-entry{padding:7px 0;border-bottom:1px solid #445159}.log-entry:last-child{border:0}.log-entry.round{color:#e7c486;font-weight:bold;border-top:1px solid #9d8a67;margin-top:8px}.log-entry.hit{border-left:3px solid #b98b50;padding-left:8px}.log-entry.miss{color:#b5c2c8}label{display:block;margin:8px 0}.controls{display:flex;gap:8px;flex-wrap:wrap}#status{min-height:2em;color:#e7c486}input[type=file]{max-width:100%}@media(max-width:700px){.layout{grid-template-columns:1fr}.board{max-width:100%}.cell small{display:none}}
+:root{color-scheme:dark;font-family:Georgia,serif;background:#151b20;color:#f0e8d6}*{box-sizing:border-box}body{max-width:1150px;margin:auto;padding:20px}h1{color:#e7c486}button,input{font:inherit}button{background:#343f45;color:#fff;border:1px solid #9d8a67;border-radius:5px;padding:9px;cursor:pointer}button:focus-visible{outline:3px solid #e7c486}button:disabled{opacity:.45;cursor:not-allowed}section{background:#222c31;border:1px solid #55616a;border-radius:8px;padding:16px;margin:12px 0}.layout{display:grid;grid-template-columns:minmax(0,2fr) minmax(260px,1fr);gap:15px}.board{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));max-width:650px;gap:3px}.cell{aspect-ratio:1;min-width:0;padding:2px;background:#38464c;font:14px system-ui;overflow:hidden}.cell.blocked{background:#171e23}.cell.active{outline:3px solid #e7c486;outline-offset:-3px}.cell.enemy{background:#693d43}.cell.player{background:#305c4c}.cell small{display:block;font-size:10px}#log{height:380px;overflow:auto;font:12px/1.35 system-ui;padding-right:4px}.combat-card{background:#e9e8e3;color:#24282a;border:1px solid #899093;border-radius:5px;margin:9px 0;overflow:hidden}.roll-header{background:linear-gradient(#626c72,#424c54);color:#fff;text-align:center;padding:5px 8px;display:flex;flex-direction:column}.roll-header.spell-header{background:linear-gradient(#655079,#49385e)}.roll-title{font:600 15px Georgia,serif}.roll-subtitle{font-size:11px}.roll-details{padding:5px 8px}.roll-row{display:grid;grid-template-columns:35% 65%;align-items:center;gap:3px;padding:3px 0;border-bottom:1px solid #cdd0cd}.roll-row:last-child{border:0}.roll-label{font-weight:600}.roll-value{font-weight:600;color:#202725}.round-divider{font-weight:600;text-align:center;color:#e7c486;margin:10px 0 4px}.combat-card.miss .roll-value{color:#6b6060}label{color:#c6d1d4;text-transform:capitalize}.roll-value{color:#ffe5a1;text-align:right}.roll-more{padding:4px 11px 9px;color:#c7d4d7}.roll-more summary{cursor:pointer}.roll-more p{margin:6px 0}.log-note{padding:3px 0}.log-entry{padding:7px 0;border-bottom:1px solid #445159}.log-entry:last-child{border:0}.log-entry.round{color:#e7c486;font-weight:bold;border-top:1px solid #9d8a67;margin-top:8px}.log-entry.hit{border-left:3px solid #b98b50;padding-left:8px}.log-entry.miss{color:#b5c2c8}label{display:block;margin:8px 0}.controls{display:flex;gap:8px;flex-wrap:wrap}#status{min-height:2em;color:#e7c486}input[type=file]{max-width:100%}@media(max-width:700px){.layout{grid-template-columns:1fr}.board{max-width:100%}.cell small{display:none}}
 </style></head><body>
 <h1>Adventurer · Combat Sandbox</h1>
 <p>Internal rules-engine prototype. No campaign progression or automatic dice rolling. Click an adjacent square to move the active combatant; commands are validated by the shared rules engine.</p>
@@ -108,39 +108,30 @@ function renderLog(){
  const who=id=>state.actors.find(a=>a.id===id)?.name||String(id||'Combatant').replace(/-/g,' ');
  const add=(parent,tag,cls,value)=>{const node=document.createElement(tag);node.className=cls;node.textContent=value;parent.append(node);return node;};
  const row=(parent,label,value)=>{const r=add(parent,'div','roll-row','');add(r,'span','roll-label',label);add(r,'strong','roll-value',String(value));};
- for(const e of history.slice(-60)){
-  const combat=e.type==='attack-resolved'||e.type==='spell-attack-resolved'||e.type==='spell-resolved'||e.type==='death-save';
-  const card=add(log,'article','log-entry'+(combat?' combat-card':'')+(e.type==='round-started'?' round':'')+(e.hit===false?' miss':''),'');
-  if(!combat){add(card,'div','log-note',describeEvent(e));continue;}
-  const actor=who(e.actorId),target=who(e.targetId);
-  const heading=e.type==='death-save'?'Death Saving Throw':e.type==='spell-resolved'?'Spell Effect':e.type==='spell-attack-resolved'?'Spell Attack':String(e.attackId||'Attack').replace(/^planner-attack-/,'Attack #').replace(/-/g,' ');
-  const header=add(card,'header','roll-header','');
+ const visible=history.filter(e=>['attack-resolved','spell-attack-resolved','spell-resolved','death-save','round-started'].includes(e.type)).slice(-40);
+ for(const e of visible){
+  if(e.type==='round-started'){add(log,'div','round-divider','Round '+e.round);continue;}
+  const card=add(log,'article','combat-card'+(e.hit===false?' miss':''),'');
+  const actor=who(e.actorId);
+  const spell=e.type==='spell-resolved'||e.type==='spell-attack-resolved';
+  const heading=e.type==='death-save'?'Death Save':spell?(e.spellName||e.spellId||'Spell'):String(e.attackName||e.attackId||'Attack').replace(/^planner-attack-/,'Attack #').replace(/-/g,' ');
+  const header=add(card,'header','roll-header'+(spell?' spell-header':''),'');
   add(header,'strong','roll-title',heading);
-  add(header,'span','roll-subtitle',actor+(e.targetId?' → '+target:''));
+  add(header,'span','roll-subtitle',actor);
   const details=add(card,'div','roll-details','');
-  if(Number.isInteger(e.roll))row(details,e.type==='death-save'?'D20':'Attack roll',e.roll);
-  if(Number.isInteger(e.total))row(details,'Total',e.total);
-  if(e.type==='attack-resolved'||e.type==='spell-attack-resolved'){
-   row(details,'Result',e.hit?(e.critical?'Critical hit':'Hit'):'Miss');
-   if(e.cover!==undefined&&e.cover!==null&&e.cover!==0)row(details,'Cover',String(e.cover));
+  if(e.type==='death-save'){
+   row(details,'Save',String(e.roll??'—')+' · '+(e.stable?'Stable':e.dead?'Dead':(e.successes??0)+' success / '+(e.failures??0)+' failure'));
+  }else if(e.type==='attack-resolved'||e.type==='spell-attack-resolved'){
+   row(details,'Attack',(Number.isInteger(e.total)?e.total:Number.isInteger(e.roll)?e.roll:'—')+' · '+(e.hit?(e.critical?'Critical':'Hit'):'Miss'));
+  }else if(e.kind==='save'||e.dc!==undefined){
+   row(details,'Save',(e.dc!==undefined?'DC '+e.dc:'Saving throw')+(e.ability?' '+String(e.ability).toUpperCase():''));
   }
   if(Array.isArray(e.damage)&&e.damage.length){
-   for(const part of e.damage)row(details,part.type+' damage',part.amount);
-   row(details,'Total damage',e.damage.reduce((n,p)=>n+(p.amount||0),0));
+   for(const part of e.damage)row(details,'Damage',part.amount+' '+part.type);
   }
   if(e.healing!==undefined)row(details,'Healing',e.healing+' HP');
-  if(e.type==='death-save'){
-   row(details,'Successes',e.successes??0);row(details,'Failures',e.failures??0);
-   if(e.stable)row(details,'Outcome','Stabilized');
-   if(e.dead)row(details,'Outcome','Died');
-  }
-  if(e.hpAfter===0&&e.hpBefore>0)row(details,'Outcome',target+' reduced to 0 HP');
-  if(e.sneakAttack)row(details,'Feature','Sneak Attack');
-  if(e.divineSmite)row(details,'Feature','Divine Smite');
-  if(e.mastery?.length)row(details,'Mastery',e.mastery.map(m=>m.mastery||m.type||'applied').join(', '));
-  const more=add(card,'details','roll-more','');
-  add(more,'summary','','Narrative');
-  add(more,'p','',describeEvent(e));
+  if(e.saveSuccess!==undefined)row(details,'Save',e.saveSuccess?'Success':'Failure');
+  if(e.hpAfter===0&&e.hpBefore>0)row(details,'Result','Reduced to 0 HP');
  }
  log.scrollTop=log.scrollHeight;
 }
