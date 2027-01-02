@@ -14,7 +14,7 @@ const path=require('node:path');
   const result=await page.evaluate(()=>{
    const w=document.querySelector('#planner').contentWindow;
    const base=w.AdventurerPlanner.getState();
-   const future={...base,name:'Future Hero',plan:['fighter','fighter','fighter','fighter'],purchases:[{item:'Longsword',qty:1}],gearSlots:{armor:'Plate Armor',main:'Longsword',offhand:'Shield'},ac:'25',hp:'90',spells:{extra:['Fireball']},feats:{'4:fighter:ASI':{name:'Tough'}}};
+   const future={...base,name:'Future Hero',plan:['fighter','fighter','fighter','fighter'],purchases:[{item:'iron spike',qty:1}],gearSlots:{armor:'Plate Armor',main:'Longsword',offhand:'Shield'},ac:'25',hp:'90',spells:{extra:['Fireball']},feats:{'4:fighter:ASI':{name:'Tough'}}};
    w.localStorage.setItem('adventurer-planner-2024-v1',JSON.stringify(future));
    return true;
   });
