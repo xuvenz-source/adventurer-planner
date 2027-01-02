@@ -177,7 +177,8 @@ const npcSource=html.slice(html.indexOf('function npcDecision()'),html.indexOf('
 function decide(actor,turn,effects=[],otherActors=[]){
  const issued=[];const enemy={id:'enemy',team:'enemy',hp:10,maxHp:10,position:{x:2,y:1}};
  const context={state:{actors:[actor,...otherActors,enemy],turn,activeEffects:effects,grid:{width:8,height:8,blocked:[],difficult:[]}},activeActor:()=>actor,issue:(...args)=>issued.push(args),die:()=>10,status:{},npcRole:()=> 'support',npcTeamPlan:()=>({}),npcRoleScore:()=>1,npcPositionScore:()=>0};
- vm.runInNewContext(npcSource+';npcDecision()',context);
+ const diceSource=html.slice(html.indexOf('function attackDice(profile)'),html.indexOf("document.getElementById('attack').onclick"));
+ vm.runInNewContext(diceSource+'\n'+npcSource+';npcDecision()',context);
  assert.equal(issued.length,1,'NPC must issue exactly one command');return issued[0];
 }
 const cleric={id:'cleric',team:'party',hp:18,maxHp:18,position:{x:1,y:1},attacks:[{id:'mace',kind:'melee',reach:5,damage:[{count:1,sides:6}]}],spells:[{id:'healing-word'},{id:'cure-wounds'}],spellSlots:[3]};
@@ -193,3 +194,18 @@ const hurt={id:'hurt',team:'party',hp:1,maxHp:20,position:{x:1,y:2}};
 assert.equal(decide(cleric,{actionAvailable:true,bonusActionAvailable:false,spellSlotSpent:false},[],[hurt])[0],'cast-spell');
 assert.equal(decide(cleric,{actionAvailable:true,bonusActionAvailable:true,spellSlotSpent:true},[],[hurt])[0],'attack','cannot spend another spell slot');
 console.log('PASS: NPC decision ordering, repeating saves, death saves and spell-slot limits');
+
+// Verify final roll selection against the real rules engine, including mixed dice.
+const multi={...actor('multi','party',{x:1,y:1},18),attacks:[{id:'mixed',kind:'melee',reach:5,bonus:10,damage:[{type:'slashing',count:1,sides:6,bonus:2},{type:'fire',count:1,sides:4,bonus:0}]}]};
+function hitWith(conditions,d20,secondD20){
+ const target={...actor('target','enemy',{x:2,y:1},10),maxHp:50,hp:50,conditions};
+ const fight=rules.createEncounter({actors:[multi,target],grid:{width:8,height:8}});
+ const result=rules.encounterCommand(fight,{type:'attack',actorId:'multi',attackId:'mixed',targetId:'target',expectedRevision:0},{d20,secondD20,damage:[5,3],criticalDamage:[5,6,3,4],concentrationD20:10});
+ assert.equal(result.ok,true,JSON.stringify(result));return result.events.find(e=>e.type==='attack-resolved');
+}
+assert.equal(hitWith([],10,20).critical,false,'unused second d20 must not produce critical');
+assert.deepEqual(hitWith([],10,20).damage.map(({type,amount})=>({type,amount})),[{type:'slashing',amount:7},{type:'fire',amount:3}]);
+assert.equal(hitWith(['restrained'],10,20).critical,true,'advantaged second d20 can crit');
+assert.deepEqual(hitWith(['restrained'],10,20).damage.map(({type,amount})=>({type,amount})),[{type:'slashing',amount:13},{type:'fire',amount:7}]);
+assert.equal(hitWith(['paralyzed'],10,11).critical,true,'adjacent paralyzed target auto-crit');
+console.log('PASS: mixed damage and engine-selected critical dice');
