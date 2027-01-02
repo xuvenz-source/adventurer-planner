@@ -180,6 +180,26 @@ const path=require('node:path');
  assert.equal(await page.locator('#end').isDisabled(),true);
  assert.equal(await page.locator('#attack').isDisabled(),true);
  console.log('PASS: live victory and stopped combat controls');
+ // Campaign setup persists optional critical rules on reset; standard is default.
+ await page.locator('summary[aria-label="System settings"]').click();
+ await page.locator('#critical-rule').selectOption('exploding-double');
+ await page.locator('#critical-scope').selectOption('player');
+ await page.locator('#demo').click();
+ assert.deepEqual(await page.evaluate(()=>state.rules),{criticalMode:'exploding-double',criticalScope:'player'});
+ await page.locator('summary[aria-label="System settings"]').click();
+ await page.evaluate(()=>{
+  if(npcTimer!==null)clearTimeout(npcTimer);npcTimer=null;resetSpellAim();dragTargetId=null;
+  let d6=[6,2,6,3];die=s=>s===20?20:s===6?(d6.shift()??2):Math.min(s,3);
+  const player={...makeActor('adventurer','party',{x:1,y:1},20),attacks:[{id:'explosive',kind:'melee',reach:5,bonus:8,damage:[{type:'slashing',count:1,sides:6,bonus:2}]}]},enemy={...makeActor('enemy','enemy',{x:2,y:1},8),hp:50,maxHp:50};
+  state=R.createEncounter({actors:[player,enemy],grid:{width:8,height:8},rules:state.rules});history=[];selectedTarget=null;render();
+ });
+ await page.locator('#board .cell').nth(1*8+2).click();
+ await page.locator('#attack').click();
+ assert.equal(await page.evaluate(()=>state.actors[1].hp),31);
+ const crit=await page.evaluate(()=>history.find(e=>e.type==='attack-resolved'));
+ assert.equal(crit.explosionCount,2);assert.equal(crit.criticalRule,'exploding-double');
+ assert.ok(await page.locator('#log').innerText().then(s=>s.includes('Exploding Dice')&&s.includes('2 extra dice')));
+ console.log('PASS: live campaign critical-rule selection, chained exploding dice and journal');
  assert.deepEqual(errors,[]);
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});
