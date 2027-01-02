@@ -137,7 +137,16 @@ function npcDecision(){
  if(!state)return;
  if(state.pendingMovement){
   const choice=state.pendingMovement.candidates?.[0];
-  if(choice&&choice.actorId!=='adventurer')issue('reaction-pass',{actorId:choice.actorId});
+  if(choice&&choice.actorId!=='adventurer'){
+   const reactor=state.actors.find(a=>a.id===choice.actorId);
+   const mover=state.actors.find(a=>a.id===state.pendingMovement.moverId);
+   const legal=(reactor?.attacks||[]).filter(p=>choice.attackIds.includes(p.id)&&p.kind==='melee'&&p.opportunityEligible!==false);
+   const expected=p=>(p.damage||[]).reduce((n,d)=>n+(d.count||0)*((d.sides||0)+1)/2+(d.bonus||0),0);
+   legal.sort((a,b)=>expected(b)-expected(a));
+   if(reactor?.hp>0&&!reactor.dead&&reactor.reactionAvailable!==false&&mover?.hp>0&&legal.length){
+    issue('opportunity-attack',{actorId:reactor.id,attackId:legal[0].id},attackDice(legal[0]));
+   }else issue('reaction-pass',{actorId:choice.actorId});
+  }
   return;
  }
  if(state.pendingDefense){
