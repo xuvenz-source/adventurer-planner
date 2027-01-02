@@ -45,6 +45,16 @@
   if(!result.ok)return result;
   return {ok:true,state:creditGold(result.state,proceeds),proceeds};
  };
+ // Consume a potion atomically: no item is spent if the target cannot benefit.
+ const drinkHealingPotion=(state,actor,rolls)=>{
+  if(!actor||!Number.isSafeInteger(actor.hp)||!Number.isSafeInteger(actor.maxHp)||actor.maxHp<1||actor.hp<0||actor.hp>actor.maxHp)throw new RangeError('invalid actor HP');
+  if(actor.dead||actor.hp===actor.maxHp)return {ok:false,reason:actor.dead?'target-dead':'full-hit-points',state,actor};
+  if(!Array.isArray(rolls)||rolls.length!==2||rolls.some(n=>!Number.isSafeInteger(n)||n<1||n>4))throw new RangeError('healing potion requires two d4 rolls');
+  const spent=removeItem(state,'potion of healing',1);
+  if(!spent.ok)return {...spent,actor};
+  const healing=rolls[0]+rolls[1]+2;
+  return {ok:true,state:spent.state,actor:{...actor,hp:Math.min(actor.maxHp,actor.hp+healing)},healing};
+ };
  const claimReward=(state,reward)=>{
   if(!state||!Array.isArray(state.claimedRewardIds))throw new TypeError('claimedRewardIds array required');
   if(!reward||typeof reward.id!=='string'||!reward.id.trim())throw new TypeError('reward ID required');
@@ -54,5 +64,5 @@
   for(const item of items)next=addItem(next,item.id,item.quantity);
   return {ok:true,state:{...state,...next,claimedRewardIds:[...state.claimedRewardIds,reward.id]}};
  };
- return Object.freeze({normalize,inventory,addItem,removeItem,creditGold,purchase,sell,claimReward});
+ return Object.freeze({normalize,inventory,addItem,removeItem,creditGold,purchase,sell,claimReward,drinkHealingPotion});
 });
