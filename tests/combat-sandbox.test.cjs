@@ -318,3 +318,40 @@ const rageAttack=rules.encounterCommand(rage.state,{type:'attack',actorId:'adven
 assert.equal(rageAttack.ok,true,JSON.stringify(rageAttack));
 const rageEvent=rageAttack.events.find(e=>e.type==='attack-resolved');assert.equal(rageEvent.mode,'advantage');assert.equal(rageEvent.mastery.length,0);assert.equal(rageEvent.damage.reduce((n,p)=>n+p.amount,0),9);
 console.log('PASS: Nick and Cleave follow-ups, mastery opt-out, Rage damage and Reckless advantage');
+
+const tacticalCode=html.slice(html.indexOf('function tacticalChoices('),html.indexOf('function routeDrag('));
+const tacticalVM={R:rules,die:s=>Math.min(s,4)};vm.runInNewContext(tacticalCode,tacticalVM);
+function grappleFight(){return rules.createEncounter({actors:[{...actor('adventurer','party',{x:2,y:2},20),freeHands:1,abilityModifiers:{str:4},attacksPerAction:2}, {...actor('grapplee','enemy',{x:3,y:2},10),savingThrowBonuses:{str:0,dex:2},athleticsBonus:8,acrobaticsBonus:1},actor('other','enemy',{x:3,y:3},8)],grid:{width:8,height:8}});}
+function tacticalApply(s,type,extra={},dice={}){const result=rules.encounterCommand(s,{type,actorId:s.order[s.index],expectedRevision:s.revision,...extra},dice);assert.equal(result.ok,true,JSON.stringify(result));return result.state;}
+let grappling=grappleFight();let grappler=grappling.actors[0],victim=grappling.actors[1];
+assert.equal(tacticalVM.tacticalChoices(grappling,grappler,victim).grapple,true);
+const grapplePacket=tacticalVM.unarmedPacket(victim,'grapple',null);
+assert.equal(grapplePacket.dice.targetAbility,'dex','defending creature chooses stronger save');
+grappling=tacticalApply(grappling,'grapple',grapplePacket.command,grapplePacket.dice);
+assert.ok(grappling.actors[1].conditions.includes('grappled'));assert.equal(grappling.turn.attacksRemaining,1);
+assert.equal(tacticalVM.tacticalChoices(grappling,grappling.actors[0],grappling.actors[2]).grapple,false,'occupied free hand');
+let drag=tacticalVM.dragPreview(grappling,grappling.actors[0],'grapplee',{x:1,y:2});
+assert.equal(drag.ok,true);assert.equal(drag.cost,10);assert.equal(drag.drag.destination.x,2);assert.equal(drag.drag.destination.y,2);
+grappling=tacticalApply(grappling,'move',{destination:{x:1,y:2},drag:drag.drag});
+// A bystander can offer an opportunity attack; decline to resume movement.
+while(grappling.pendingMovement){grappling=tacticalApply(grappling,'reaction-pass',{actorId:grappling.pendingMovement.candidates[0].actorId});}
+assert.deepEqual(grappling.actors[0].position,{x:1,y:2});assert.deepEqual(grappling.actors[1].position,{x:2,y:2});assert.equal(grappling.turn.movementRemaining,20);
+grappling=tacticalApply(grappling,'release-grapple',{targetId:'grapplee'});assert.ok(!grappling.actors[1].conditions.includes('grappled'));
+assert.equal(tacticalVM.tacticalChoices(grappling,grappling.actors[0],grappling.actors[1]).grapple,true);
+const shovePacket=tacticalVM.unarmedPacket(grappling.actors[1],'shove','prone');
+grappling=tacticalApply(grappling,'shove',shovePacket.command,shovePacket.dice);assert.ok(grappling.actors[1].conditions.includes('prone'));
+grappling=tacticalApply(grappling,'end-turn');assert.equal(grappling.order[grappling.index],'grapplee');
+grappling=tacticalApply(grappling,'stand');assert.ok(!grappling.actors[1].conditions.includes('prone'));assert.equal(grappling.turn.movementRemaining,15);
+let escape=grappleFight();escape=tacticalApply(escape,'grapple',grapplePacket.command,grapplePacket.dice);escape=tacticalApply(escape,'end-turn');
+assert.equal(tacticalVM.tacticalChoices(escape,escape.actors[1],escape.actors[0]).escape,true);
+escape=tacticalApply(escape,'escape-grapple',{targetId:'adventurer',skill:'athletics'},{d20:20,secondD20:20});assert.ok(!escape.actors[1].conditions.includes('grappled'));
+console.log('PASS: tactical controls, defender save choice, grapple ownership, drag preview, release, shove, stand and escape');
+
+const outcomeVM={};vm.runInNewContext(html.slice(html.indexOf('function encounterOutcome('),html.indexOf('function issue(')),outcomeVM);
+const outcome=outcomeVM.encounterOutcome;
+assert.equal(outcome({actors:[{team:'party',hp:0,deathSaveEnabled:true},{team:'enemy',hp:10}]}),null,'unstable character still gets death saves');
+assert.equal(outcome({actors:[{team:'party',hp:0,deathSaveEnabled:true,stable:true},{team:'enemy',hp:10}]}),'defeat');
+assert.equal(outcome({actors:[{team:'party',hp:10},{team:'enemy',hp:0}]}),'victory');
+assert.equal(outcome({actors:[{team:'party',hp:0,dead:true},{team:'enemy',hp:0}]}),'draw');
+assert.equal(outcome({actors:[{team:'party',hp:10},{team:'enemy',hp:0}],pendingZoneTriggers:[{}]}),null,'resolve pending effect before outcome');
+console.log('PASS: encounter victory, defeat, draw and death-save continuation');
