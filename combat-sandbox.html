@@ -29,7 +29,7 @@ function issue(type,extra={},dice={}){
  const actorId=state.order[state.index];
  const result=R.encounterCommand(state,{type,actorId,expectedRevision:state.revision,...extra},dice);
  if(!result.ok){status.textContent='Rejected: '+result.reason;if(activeActor()?.team!=='party'&&type!=='end-turn'&&!state.pendingDefense){const fallback=R.encounterCommand(state,{type:'end-turn',actorId:activeActor().id,expectedRevision:state.revision});if(fallback.ok){state=fallback.state;history.push(...fallback.events);render();scheduleNpc();}}return;}
- state=result.state;if(lastLoggedRound!==state.round){history.push({type:'round-started',round:state.round});lastLoggedRound=state.round;}history.push(...result.events);status.textContent='Accepted: '+type;render();scheduleNpc();
+ state=result.state;if(lastLoggedRound!==state.round){history.push({type:'round-started',round:state.round});lastLoggedRound=state.round;}history.push(...result.events.map(e=>({...e,...(!e.actorId&&['attack-resolved','spell-attack-resolved','spell-resolved','death-save'].includes(e.type)?{actorId}:{} )})));status.textContent='Accepted: '+type;render();scheduleNpc();
 }
 // NPC decisions are deliberately separate from the pure rules engine. The
 // engine remains authoritative; AI only proposes ordinary validated commands.
@@ -113,8 +113,11 @@ function renderLog(){
   if(e.type==='round-started'){add(log,'div','round-divider','Round '+e.round);continue;}
   const card=add(log,'article','combat-card'+(e.hit===false?' miss':''),'');
   const actor=who(e.actorId);
+  const source=state.actors.find(a=>a.id===e.actorId);
+  const attackProfile=source?.attacks?.find(p=>p.id===e.attackId);
+  const spellProfile=source?.spells?.find(p=>p.id===e.spellId);
   const spell=e.type==='spell-resolved'||e.type==='spell-attack-resolved';
-  const heading=e.type==='death-save'?'Death Save':spell?(e.spellName||e.spellId||'Spell'):String(e.attackName||e.attackId||'Attack').replace(/^planner-attack-/,'Attack #').replace(/-/g,' ');
+  const heading=e.type==='death-save'?'Death Save':spell?(e.spellName||spellProfile?.name||e.spellId||'Spell'):String(e.attackName||attackProfile?.name||attackProfile?.weaponId||e.attackId||'Attack').replace(/^planner-attack-/,'Attack #').replace(/-/g,' ');
   const header=add(card,'header','roll-header'+(spell?' spell-header':''),'');
   add(header,'strong','roll-title',heading);
   add(header,'span','roll-subtitle',actor);
