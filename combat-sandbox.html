@@ -145,6 +145,21 @@ function renderCampaignInventory(outcome){
   history.push({type:'potion-consumed',actorId:player.id,healing:result.healing});
   status.textContent='Potion restored '+result.healing+' HP';render();saveCheckpoint();
  };
+ if(outcome===null&&state.order[state.index]==='adventurer'){
+  const combatDrink=add('button','Drink Potion (Bonus Action)');
+  combatDrink.disabled=!state.turn.bonusActionAvailable||!player||player.hp<=0||player.dead||player.hp===player.maxHp||!campaignItems.items.some(i=>i.id==='potion of healing');
+  combatDrink.onclick=()=>{
+   if(!campaignItems.items.some(i=>i.id==='potion of healing'))return;
+   const rolls=[die(4),die(4)];
+   const result=R.encounterCommand(state,{type:'drink-healing-potion',actorId:'adventurer',expectedRevision:state.revision},{healing:rolls});
+   if(!result.ok){status.textContent='Potion rejected: '+result.reason;return;}
+   const spent=Loot.removeItem(campaignItems,'potion of healing',1);
+   if(!spent.ok){status.textContent='Potion unavailable';return;}
+   campaignItems=spent.state;state=result.state;history.push(...result.events);
+   status.textContent='Potion restored '+result.events[0].healing+' HP (Bonus Action)';
+   render();saveCheckpoint();scheduleNpc();
+  };
+ }
  const story=R.storyProgress(state);
  if(usable&&story?.rewardClaimed){
   add('h4','Travelling merchant');
