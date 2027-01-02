@@ -24,7 +24,8 @@ body{max-width:none;width:100%;margin:0;padding:12px 16px 150px}
 .cell .death-cross{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#fff;font-family:Arial,sans-serif;font-size:clamp(22px,3vw,38px);font-weight:900;line-height:1;text-shadow:0 1px 3px #000,0 0 5px #000;pointer-events:none;z-index:3}
 .cell.spell-area{box-shadow:inset 0 0 0 2px #b69deb;background:#51456b}.cell.spell-target{outline:3px solid #edb6ff;outline-offset:-4px}.cell.spell-origin{outline:3px solid #f2d292;outline-offset:-4px}#spellbook-list{max-height:280px}#spellbook-list label{display:grid;gap:3px;margin:4px 0}#spellbook-list [hidden]{display:none}#spell-details,#spell-hint{font:12px/1.4 system-ui}#spell-aim[aria-pressed="true"]{border-color:#d8a5ff;background:#57446c}
 #attack-options{display:grid;gap:4px}#attack-options label{margin:3px 0;display:flex;align-items:center;gap:6px}#attack-options label[hidden]{display:none}#attack-options input[type=checkbox]{width:auto;height:auto}#attack-options select{max-width:150px}#light-attack[hidden],#cleave-attack[hidden]{display:none}
-</style></head><body>
+.cell .condition-count{position:absolute;bottom:2px;left:2px;min-width:15px;padding:1px 3px;border:1px solid #d6bafa;border-radius:4px;background:#302341;color:#f4e7ff;font:10px system-ui}.cell.drag-destination{outline:3px dashed #d8a6e6;outline-offset:-4px}#tactical-actions button{font-size:12px;text-align:left}#combatant-details{font:12px system-ui;margin:4px 0}#combatant-status{max-height:220px;overflow:auto;padding:7px 0}#combatant-status h3{font:600 14px Georgia,serif;margin:7px 0;color:#e7c486}#combatant-status p{margin:4px 0;overflow-wrap:anywhere}.condition-tag{display:inline-block;border:1px solid #a895c1;border-radius:4px;padding:2px 5px;margin:2px 3px 2px 0;background:#403550;color:#f2e6ff}
+#encounter-outcome{padding:9px;border:1px solid #bc9c69;border-radius:5px;background:#403a2c;color:#f6e2ba;font:600 14px system-ui;margin-bottom:8px}#encounter-outcome[hidden]{display:none}</style></head><body>
 <h1>Adventurer · Combat Sandbox</h1>
 <p>Internal rules-engine prototype. No campaign progression; the sandbox rolls dice locally. Click a reachable square to preview the route, then click it again to confirm movement; commands are validated by the shared rules engine.</p>
 <details class="system-settings"><summary aria-label="System settings" title="System settings">⚙ <span>Settings</span></summary><div class="settings-content"><button id="demo">Reset demonstration</button><button id="save">Export encounter JSON</button><label>Import Planner v2 character JSON <input id="file" type="file" accept=".json,application/json"></label></div></details>
@@ -34,20 +35,20 @@ body{max-width:none;width:100%;margin:0;padding:12px 16px 150px}
  <details class="action-picker"><summary title="Choose equipped weapon or unarmed strike" aria-label="Weapon and unarmed attacks"><span class="parchment-icon" aria-hidden="true">⚔</span></summary><div class="picker-content"><label>Equipped attack <select id="attack-profile" aria-label="Attack profile"></select></label><div id="attack-options"><label id="mastery-option" hidden><input id="use-mastery" type="checkbox" checked> <span id="mastery-name"></span></label><label id="push-option" hidden>Push distance <select id="push-feet"><option value="0">0 ft</option><option value="5">5 ft</option><option value="10" selected>10 ft</option></select></label><label id="sneak-option" hidden><input id="sneak-attack" type="checkbox"> Sneak Attack</label><label id="reckless-option" hidden><input id="reckless-attack" type="checkbox"> Reckless Attack</label><label id="stunning-option" hidden><input id="stunning-strike" type="checkbox"> Stunning Strike</label><label id="smite-option" hidden>Divine Smite <select id="smite-source"><option value="">None</option></select></label></div><small id="attack-options-hint">Weapon swapping from inventory is not yet implemented.</small></div></details>
  <details class="action-picker"><summary title="Spellbook" aria-label="Spellbook"><span class="parchment-icon" aria-hidden="true">✧</span></summary><div class="picker-content"><div id="spellbook-list" class="spellbook-list"><label>Spell <select id="spell-choice"></select></label><label>Cast using <select id="spell-slot"></select></label><label id="spell-facing-label" hidden>Direction <select id="spell-facing"><option value="0,-1">North</option><option value="1,-1">North-east</option><option value="1,0">East</option><option value="1,1">South-east</option><option value="0,1">South</option><option value="-1,1">South-west</option><option value="-1,0">West</option><option value="-1,-1">North-west</option></select></label><div id="spell-details"></div></div><button id="spell-aim">Select on map</button><button id="spell-cast">Cast spell</button><small id="spell-hint"></small></div></details>
  <button id="attack" class="primary-attack">Attack</button><button id="light-attack" hidden>Light extra attack</button><button id="cleave-attack" hidden>Cleave attack</button>
- <button id="dodge" title="Dodge action">Dodge</button><button id="dash" title="Dash action">Dash</button><button id="disengage" title="Disengage action">Disengage</button><button id="hide" title="Hide action">Hide</button>
+ <details class="action-picker"><summary aria-label="Tactical actions" title="Tactical actions">Tactics</summary><div class="picker-content" id="tactical-actions"></div></details><button id="dodge" title="Dodge action">Dodge</button><button id="dash" title="Dash action">Dash</button><button id="disengage" title="Disengage action">Disengage</button><button id="hide" title="Hide action">Hide</button>
  </div></details>
  <details class="action-group"><summary>Bonus Action</summary><div class="controls" id="bonus-actions"><span class="action-placeholder">No bonus actions available yet</span></div></details>
  <details class="action-group"><summary>Free Action</summary><div class="controls" id="free-actions"><span class="action-placeholder">Movement: select a destination on the map</span></div></details>
  <div class="end-group"><button id="end">End turn</button><button id="death-save" hidden>Roll death save</button><span id="turn-resources"></span></div>
  <div class="reaction-controls" aria-label="Pending reaction"><button id="pass-reaction" hidden>Decline reaction</button><button id="opportunity-reaction" hidden>Opportunity attack</button><button id="shield-reaction" hidden>Shield reaction</button><button id="dodge-reaction" hidden>Uncanny Dodge</button></div>
  <span id="status" role="status" aria-live="polite"></span>
-</div></section><section class="combat-sidebar"><h2 id="round-heading">Round 1</h2><details><summary>Level 4 party equipment</summary><div id="party-loadouts"></div></details><div id="summary" hidden></div><div id="log" aria-live="polite"></div></section></div>
+</div></section><section class="combat-sidebar"><h2 id="round-heading">Round 1</h2><div id="encounter-outcome" role="status" hidden></div><details><summary>Level 4 party equipment</summary><div id="party-loadouts"></div></details><details id="combatant-details"><summary>Combatant &amp; resources</summary><div id="combatant-status"></div></details><div id="summary" hidden></div><div id="log" aria-live="polite"></div></section></div>
 <script src="./adventurer-rules.js"></script><script>
 'use strict';
 const R=window.AdventurerRules||window.adventurerRules;
 const board=document.querySelector('#board'),viewport=document.querySelector('#battle-viewport'),status=document.querySelector('#status'),summary=document.querySelector('#summary'),log=document.querySelector('#log');
 let state,history=[],selectedTarget=null,npcTimer=null,lastLoggedRound=null,plannedRoute=null,moving=false;
-let spellAim=false,spellTargets=[],spellOrigin=null;
+let spellAim=false,spellTargets=[],spellOrigin=null,dragTargetId=null;
 const camera={scale:1,x:0,y:0,dragging:false,lastX:0,lastY:0};
 function updateCamera(){board.style.transform=`translate(${camera.x}px,${camera.y}px) scale(${camera.scale})`;}
 viewport.addEventListener('wheel',e=>{e.preventDefault();const rect=viewport.getBoundingClientRect(),px=e.clientX-rect.left,py=e.clientY-rect.top,previous=camera.scale,next=Math.max(.2,Math.min(2.5,previous*Math.exp(-e.deltaY*.0015)));camera.x=px-(px-camera.x)*next/previous;camera.y=py-(py-camera.y)*next/previous;camera.scale=next;updateCamera();},{passive:false});
@@ -59,7 +60,7 @@ viewport.addEventListener('auxclick',e=>{if(e.button===1)e.preventDefault();});
 const activeActor=()=>state?.actors.find(a=>a.id===state.order[state.index]);
 const makeActor=(id,team,position,initiative)=>({id,team,position,initiative,dexterityModifier:1,maxHp:18,hp:18,ac:13,speed:30,attacks:[{id:'practice-sword',kind:'melee',reach:5,bonus:4,damage:[{type:'slashing',count:1,sides:6,bonus:2}]}],spells:[],conditions:[],spellSlots:[],classAbilities:[]});
 function reset(player){
- if(npcTimer!==null){clearTimeout(npcTimer);npcTimer=null;}plannedRoute=null;moving=false;spellAim=false;spellTargets=[];spellOrigin=null;
+ if(npcTimer!==null){clearTimeout(npcTimer);npcTimer=null;}plannedRoute=null;moving=false;spellAim=false;spellTargets=[];spellOrigin=null;dragTargetId=null;
  const weapon=(id,kind,bonus,count,sides,flat,type,range=80)=>({id,kind,...(kind==='melee'?{reach:5}:{normalRange:range,longRange:range*4}),bonus,damage:[{type,count,sides,bonus:flat}],weaponId:id,weaponAttack:true,opportunityEligible:kind==='melee'});
  const classActor=(id,role,position,initiative,cls,hp,ac,attacks,abilities=[],resources={},spells=[],slots=[])=>({
   ...makeActor(id,'party',position,initiative),name:id==='adventurer'?'Adventurer':id.replace('ally-',''),
@@ -106,12 +107,24 @@ function reset(player){
  state=R.createEncounter({actors,grid:{width:12,height:12,blocked:[{x:5,y:2},{x:5,y:3},{x:5,y:4},{x:6,y:8},{x:6,y:9}],difficult:[{x:5,y:6},{x:6,y:6}]}});
  history=[{type:'encounter-started',round:state.round}];lastLoggedRound=state.round;selectedTarget=null;status.textContent='Encounter ready';render();scheduleNpc();
 }
+function encounterOutcome(s){
+ if(!s||s.pendingDefense||s.pendingMovement||s.pendingZoneTriggers?.length)return null;
+ const party=s.actors.filter(a=>a.team==='party'),enemies=s.actors.filter(a=>a.team==='enemy');
+ if(!party.length||!enemies.length)return null;
+ const hostileDown=enemies.every(a=>a.dead||a.hp<=0);
+ // Unstable player characters may still roll death saves, even if nobody is conscious.
+ const partyOut=party.every(a=>a.dead||a.hp<=0&&(!a.deathSaveEnabled||a.stable));
+ return hostileDown&&partyOut?'draw':hostileDown?'victory':partyOut?'defeat':null;
+}
 function issue(type,extra={},dice={}){
  plannedRoute=null;if(moving)return;
- if(!state)return;
+ if(!state||encounterOutcome(state))return;
  const actorId=extra.actorId||state.order[state.index];
- const result=R.encounterCommand(state,{type,actorId,expectedRevision:state.revision,...extra},dice);
- if(!result.ok){status.textContent='Rejected: '+result.reason;if(activeActor()?.id!=='adventurer'&&!['end-turn','resolve-end-effects','resolve-start-effects','resolve-zone-effect','death-save'].includes(type)&&!state.pendingDefense&&!state.pendingMovement&&!state.pendingZoneTriggers?.length){const fallback=R.encounterCommand(state,{type:'end-turn',actorId:activeActor().id,expectedRevision:state.revision});if(fallback.ok){state=fallback.state;history.push(...fallback.events);render();scheduleNpc();}}return;}
+ let result=R.encounterCommand(state,{type,actorId,expectedRevision:state.revision,...extra},dice);
+ if(!result.ok){status.textContent='Rejected: '+result.reason;if(activeActor()?.id==='adventurer'||['end-turn','resolve-end-effects','resolve-start-effects','resolve-zone-effect','death-save'].includes(type)||state.pendingDefense||state.pendingMovement||state.pendingZoneTriggers?.length)return;
+  const [endType,endExtra={},endDice={}]=endTurnCommand(state,activeActor());
+  result=R.encounterCommand(state,{type:endType,actorId:activeActor().id,expectedRevision:state.revision,...endExtra},endDice);if(!result.ok)return;
+ }
  state=result.state;if(lastLoggedRound!==state.round){history.push({type:'round-started',round:state.round});lastLoggedRound=state.round;}history.push(...result.events.map(e=>({...e,...(!e.actorId&&['attack-resolved','spell-attack-resolved','spell-resolved','death-save'].includes(e.type)?{actorId}:{} )})));status.textContent='';render();scheduleNpc();
 }
 // NPC decisions are deliberately separate from the pure rules engine. The
@@ -225,8 +238,11 @@ function npcDecision(){
  const finishTurn=()=>issue(...endTurnCommand(state,actor));
  if(actor.hp<=0||actor.dead){if(state.turn.deathSaveRequired&&!actor.dead){issue('death-save',{}, {d20:die(20)});}else finishTurn();return;}
  if(R.conditionEffects(actor.conditions||[]).incapacitated){finishTurn();return;}
+ const grappler=(state.activeEffects||[]).find(e=>e.grapple&&e.targetId===actor.id);
+ if(grappler&&(state.turn.actionAvailable||state.turn.surgeActionAvailable)){issue('escape-grapple',{targetId:grappler.casterId,skill:actor.athleticsBonus>=actor.acrobaticsBonus?'athletics':'acrobatics'},{d20:die(20),secondD20:die(20)});return;}
+ if(actor.conditions?.includes('prone')&&!R.conditionEffects(actor.conditions).speedZero&&state.turn.movementRemaining>=Math.floor(R.effectiveSpeed(state,actor)/2)&&R.effectiveSpeed(state,actor)>0){issue('stand');return;}
  const enemies=state.actors.filter(a=>a.team!==actor.team&&a.hp>0&&!a.dead);
- if(!enemies.length){status.textContent='Encounter finished';return;}
+ if(!enemies.length){finishTurn();return;}
  const distance=(a,b)=>Math.max(Math.abs(a.x-b.x),Math.abs(a.y-b.y))*5;
  const blocked=new Set(state.grid.blocked.map(p=>p.x+','+p.y));
  const occupied=new Set(state.actors.filter(a=>a.id!==actor.id&&a.hp>0).map(a=>a.position.x+','+a.position.y));
@@ -291,7 +307,7 @@ function npcDecision(){
    const x=n.x+dx,y=n.y+dy,k=x+','+y,diagonal=dx!==0&&dy!==0;
    if(x<0||y<0||x>=state.grid.width||y>=state.grid.height||blocked.has(k)||occupied.has(k))continue;
    if(diagonal&&(blocked.has((n.x+dx)+','+n.y)||blocked.has(n.x+','+(n.y+dy))))continue;
-   const feet=diagonal&&n.parity?10:5,cost=n.cost+feet+(difficult.has(k)?feet:0),parity=(n.parity+(diagonal?1:0))%2,key=x+','+y+','+parity;
+   const feet=diagonal&&n.parity?10:5,step=R.movementCost(feet,actor.conditions||[]);if(!step.allowed)continue;const cost=n.cost+step.cost+(difficult.has(k)?feet:0),parity=(n.parity+(diagonal?1:0))%2,key=x+','+y+','+parity;
    if(cost>state.turn.movementRemaining||cost>=(best.get(key)??Infinity))continue;
    best.set(key,cost);queue.push({x,y,parity,cost,first:n.first||{x,y}});
   }
@@ -302,7 +318,7 @@ function npcDecision(){
 }
 function scheduleNpc(){
  if(npcTimer!==null){clearTimeout(npcTimer);npcTimer=null;}
- if(!state)return;
+ if(!state||encounterOutcome(state))return;
  const actor=activeActor(),pending=state.pendingDefense,movementChoice=state.pendingMovement?.candidates?.[0];
  const later=()=>{npcTimer=setTimeout(()=>{npcTimer=null;npcDecision();},300);};
  if(pending){if(state.actors.find(a=>a.id===pending.targetId)?.id!=='adventurer')later();return;}
@@ -338,7 +354,7 @@ function renderLog(){
  const who=id=>state.actors.find(a=>a.id===id)?.name||String(id||'Combatant').replace(/-/g,' ');
  const add=(parent,tag,cls,value)=>{const node=document.createElement(tag);node.className=cls;node.textContent=value;parent.append(node);return node;};
  const row=(parent,label,value)=>{const r=add(parent,'div','roll-row','');add(r,'span','roll-label',label);add(r,'strong','roll-value',String(value));};
- const visible=history.filter(e=>['attack-resolved','opportunity-attack-resolved','spell-attack-resolved','spell-resolved','zone-created','ongoing-spell-damage','zone-damage','condition-repeat-save','stunning-strike-resolved','class-ability-resolved','rage-extended','death-save','round-started'].includes(e.type)).slice(-40);
+ const visible=history.filter(e=>['attack-resolved','opportunity-attack-resolved','spell-attack-resolved','spell-resolved','zone-created','ongoing-spell-damage','zone-damage','condition-repeat-save','stunning-strike-resolved','class-ability-resolved','rage-extended','grapple-resolved','shove-resolved','grapple-escape','grapple-released','stood','death-save','round-started'].includes(e.type)).slice(-40);
  for(const e of visible){
   if(e.type==='round-started'){add(log,'div','round-divider','Round '+e.round);continue;}
   const card=add(log,'article','combat-card'+(e.hit===false?' miss':''),'');
@@ -347,7 +363,7 @@ function renderLog(){
   const attackProfile=source?.attacks?.find(p=>p.id===e.attackId);
   const spellProfile=source?.spells?.find(p=>p.id===e.spellId);
   const spell=['spell-resolved','spell-attack-resolved','zone-created','ongoing-spell-damage','zone-damage','condition-repeat-save'].includes(e.type);
-  const heading=e.type==='death-save'?'Death Save':e.type==='stunning-strike-resolved'?'Stunning Strike':e.type==='class-ability-resolved'?String(e.abilityId).replace(/-/g,' '):e.type==='rage-extended'?'Rage extended':spell?(e.spellName||(spellProfile&&spellLabel(spellProfile))||e.spellId||'Spell'):String(e.attackName||attackProfile?.name||attackProfile?.weaponId||e.attackId||'Attack').replace(/^planner-attack-/,'Attack #').replace(/-/g,' ');
+  const heading=e.type==='death-save'?'Death Save':e.type==='stunning-strike-resolved'?'Stunning Strike':e.type==='class-ability-resolved'?String(e.abilityId).replace(/-/g,' '):e.type==='rage-extended'?'Rage extended':e.type==='grapple-resolved'?'Grapple':e.type==='shove-resolved'?'Shove':e.type==='grapple-escape'?'Escape grapple':e.type==='grapple-released'?'Release grapple':e.type==='stood'?'Stand up':spell?(e.spellName||(spellProfile&&spellLabel(spellProfile))||e.spellId||'Spell'):String(e.attackName||attackProfile?.name||attackProfile?.weaponId||e.attackId||'Attack').replace(/^planner-attack-/,'Attack #').replace(/-/g,' ');
   const header=add(card,'header','roll-header'+(spell?' spell-header':''),'');
   add(header,'strong','roll-title',heading);
   add(header,'span','roll-subtitle',actor);
@@ -371,6 +387,9 @@ function renderLog(){
   if(e.saveSuccess!==undefined)row(details,'Save',e.saveSuccess?'Success':'Failure');
   if(e.save)row(details,'Save',(e.save.total??e.save.roll??'—')+' · '+(e.save.success?'Success':'Failure'));
   if(e.condition)row(details,'Condition',e.condition);
+  if(e.type==='grapple-escape')row(details,'Escape',(e.total??e.roll??'—')+' · '+(e.success?'Success':'Failure'));
+  if(e.type==='shove-resolved')row(details,'Effect',e.effect);
+  if(e.type==='stood')row(details,'Movement spent',e.cost+' ft');
   if(e.hpAfter===0&&e.hpBefore>0)row(details,'Result','Reduced to 0 HP');
  }
  log.scrollTop=log.scrollHeight;
@@ -378,9 +397,10 @@ function renderLog(){
 // Route a destination click through legal adjacent steps. Each step is still
 // validated by the rules engine, preserving terrain and reaction handling.
 async function routeTo(destination){
- if(moving)return;
+ if(moving||encounterOutcome(state))return;
  const actor=activeActor();
  if(!actor||actor.id!=='adventurer'||actor.hp<=0||actor.dead||state.pendingDefense||state.pendingMovement||boundaryPending(state,actor))return;
+ if(dragTargetId){routeDrag(destination,actor);return;}
  const key=(x,y,d)=>x+','+y+','+d;
  const blocked=new Set(state.grid.blocked.map(p=>p.x+','+p.y));
  const occupied=new Set(state.actors.filter(a=>a.id!==actor.id&&a.hp>0).map(a=>a.position.x+','+a.position.y));
@@ -399,7 +419,8 @@ async function routeTo(destination){
    if(x<0||y<0||x>=state.grid.width||y>=state.grid.height||blocked.has(k)||occupied.has(k))continue;
    if(diagonal&&(blocked.has((n.x+dx)+','+n.y)||blocked.has(n.x+','+(n.y+dy))))continue;
    const feet=diagonal&&n.diagonal%2===1?10:5;
-   const cost=n.cost+feet+(difficult.has(k)?feet:0);
+   const step=R.movementCost(feet,actor.conditions||[]);if(!step.allowed)continue;
+   const cost=n.cost+step.cost+(difficult.has(k)?feet:0);
    const count=n.diagonal+(diagonal?1:0),id=key(x,y,count%2);
    if(cost>state.turn.movementRemaining||cost>=(best.get(id)??Infinity))continue;
    best.set(id,cost);queue.push({x,y,diagonal:count,cost,path:[...n.path,{x,y}]});
@@ -555,6 +576,88 @@ function playerAttack(type,profileOverride=null){
  const packet=attackPacket(state,actor,profile,target,options);
  issue(type,packet.command,packet.dice);
 }
+// Tactical actions are command adapters, not a parallel implementation of rules.
+function tacticalChoices(s,actor,target){
+ const links=(s.activeEffects||[]).filter(e=>e.grapple),owned=links.filter(e=>e.casterId===actor.id),held=links.filter(e=>e.targetId===actor.id),turn=s.turn;
+ const normal=!!(turn.actionAvailable||turn.surgeActionAvailable||(turn.attacksRemaining||0)>0),bonus=(turn.unarmedBonusRemaining||0)>0;
+ const sizes=['tiny','small','medium','large','huge','gargantuan'];
+ const adjacent=!!target&&target.id!==actor.id&&!target.dead&&R.gridDistance(actor.position,target.position)===5&&sizes.indexOf(target.size)<=sizes.indexOf(actor.size)+1;
+ return {owned,held,normal,bonus,shove:adjacent&&(normal||bonus),grapple:adjacent&&(normal||bonus)&&owned.length<actor.freeHands&&!owned.some(e=>e.targetId===target.id),escape:!!(turn.actionAvailable||turn.surgeActionAvailable)&&held.length>0};
+}
+function unarmedPacket(target,type,effect,bonusUnarmed=false){
+ // Defending creature chooses its better saving throw; the attacker cannot choose it.
+ const saves=target.savingThrowBonuses||{},targetAbility=(saves.str??0)>=(saves.dex??0)?'str':'dex';
+ return {command:{targetId:target.id,...(type==='shove'?{effect}:{}),...(bonusUnarmed?{bonusUnarmed:true}:{})},dice:{targetAbility,d20:die(20),secondD20:die(20)}};
+}
+function dragPreview(s,actor,targetId,destination){
+ if(R.gridDistance(actor.position,destination)!==5)return {ok:false,reason:'Drag one adjacent square at a time'};
+ const target=s.actors.find(a=>a.id===targetId);
+ if(!target)return {ok:false,reason:'Unknown grapple target'};
+ const points=[actor.position];
+ for(let y=target.position.y-1;y<=target.position.y+1;y++)for(let x=target.position.x-1;x<=target.position.x+1;x++)if(x!==target.position.x||y!==target.position.y)points.push({x,y});
+ let reason='No legal dragged position';
+ for(const point of points){
+  if(point.x===destination.x&&point.y===destination.y)continue;
+  const drag={targetId,destination:{...point}},command={type:'move',actorId:actor.id,expectedRevision:s.revision,destination,drag};
+  const result=R.encounterCommand(s,command);
+  if(result.ok)return {ok:true,drag,cost:result.state.pendingMovement?.cost??result.state.turn.movementSpent-s.turn.movementSpent};
+  reason=result.reason;
+ }
+ return {ok:false,reason};
+}
+function routeDrag(destination,actor){
+ const preview=dragPreview(state,actor,dragTargetId,destination);
+ if(!preview.ok){plannedRoute=null;status.textContent='Drag unavailable: '+preview.reason;render();return;}
+ if(plannedRoute?.revision===state.revision&&plannedRoute.x===destination.x&&plannedRoute.y===destination.y&&plannedRoute.drag?.targetId===dragTargetId){issue('move',{destination,drag:preview.drag});return;}
+ plannedRoute={...destination,revision:state.revision,path:[destination],cost:preview.cost,drag:preview.drag};
+ status.textContent='Drag preview: '+preview.cost+' ft. Click again to move both creatures.';render();
+}
+function renderTacticalControls(actor,ready,freeDock){
+ const dock=document.getElementById('tactical-actions');dock.replaceChildren();
+ if(!actor||!ready){dock.textContent='Available on your turn';dragTargetId=null;return;}
+ const target=state.actors.find(a=>a.id===selectedTarget),choices=tacticalChoices(state,actor,target);
+ const button=(parent,label,handler)=>{const b=document.createElement('button');b.textContent=label;b.onclick=handler;parent.append(b);};
+ const add=(type,effect,bonus)=>button(dock,(bonus?'Bonus ':'')+(type==='grapple'?'Grapple':effect==='push'?'Shove 5 ft':'Shove prone'),()=>{const packet=unarmedPacket(target,type,effect,bonus);issue(type,packet.command,packet.dice);});
+ for(const bonus of [false,true])if(bonus?choices.bonus:choices.normal){
+  if(choices.grapple)add('grapple',null,bonus);
+  if(choices.shove){add('shove','push',bonus);add('shove','prone',bonus);}
+ }
+ if(choices.escape)for(const link of choices.held)for(const skill of ['athletics','acrobatics'])button(dock,'Escape '+link.casterId+' ('+skill+')',()=>issue('escape-grapple',{targetId:link.casterId,skill},{d20:die(20),secondD20:die(20)}));
+ if(!dock.children.length)dock.textContent='Select an adjacent target to grapple or shove.';
+ if(actor.conditions.includes('prone')&&R.effectiveSpeed(state,actor)>0&&state.turn.movementRemaining>=Math.floor(R.effectiveSpeed(state,actor)/2))button(freeDock,'Stand up',()=>issue('stand'));
+ if(actor.concentration)button(freeDock,'End concentration',()=>issue('end-concentration'));
+ if(!choices.owned.some(e=>e.targetId===dragTargetId))dragTargetId=null;
+ for(const link of choices.owned){
+  const label=state.actors.find(a=>a.id===link.targetId)?.name||link.targetId;
+  button(freeDock,'Release '+label,()=>{if(dragTargetId===link.targetId)dragTargetId=null;issue('release-grapple',{targetId:link.targetId});});
+  button(freeDock,dragTargetId===link.targetId?'Stop dragging '+label:'Drag '+label,()=>{dragTargetId=dragTargetId===link.targetId?null:link.targetId;resetSpellAim();plannedRoute=null;status.textContent=dragTargetId?'Select one adjacent destination to drag '+label:'Drag mode off';render();});
+ }
+}
+function actorConditions(a){
+ return [...new Set([...(a.conditions||[]),...(a.rage?['raging']:[]),...(a.dodging?['dodging']:[]),...(a.concentration?['concentrating']:[]),...(a.dead?['dead']:a.stable?['stable']:[])])];
+}
+function renderCombatantStatus(){
+ const box=document.getElementById('combatant-status');box.replaceChildren();
+ const player=state.actors.find(a=>a.id==='adventurer'),target=state.actors.find(a=>a.id===selectedTarget);
+ const line=(tag,value,cls)=>{const el=document.createElement(tag);el.textContent=value;if(cls)el.className=cls;box.append(el);};
+ const describe=a=>{
+  line('h3',a.name||a.id);
+  const conditions=actorConditions(a);
+  if(conditions.length)for(const name of conditions)line('span',name,'condition-tag');else line('p','No active conditions');
+  for(const e of (state.activeEffects||[]).filter(e=>e.targetId===a.id||e.casterId===a.id)){
+   const other=state.actors.find(v=>v.id===(e.casterId===a.id?e.targetId:e.casterId));
+   line('p',String(e.effectKey||e.spellId||e.kind).replace(/^spell:|^class:/,'')+(other?' · '+(other.name||other.id):'')+(e.repeatSave?' · repeat save':''));
+  }
+ };
+ if(player){describe(player);line('p','HP '+player.hp+'/'+player.maxHp+(player.temporaryHp?' · '+player.temporaryHp+' temporary HP':''));
+  if(player.spells?.length||player.spellSlots?.some(n=>n>0)){const slots=(player.spellSlots||[]).flatMap((n,i)=>n>0?['L'+(i+1)+': '+n]:[]);line('p','Spell slots: '+(slots.join(' · ')||'none remaining'));}
+  if(player.pactSlots)line('p','Pact Magic: '+player.pactSlots.remaining+' × level '+player.pactSlots.level);
+  for(const [id,resource] of Object.entries(player.classResources||{}))line('p',id.replace(/[:_-]/g,' ')+' · '+resource.remaining+'/'+resource.max);
+  if(player.inventory!=null){const used=new Set((player.attacks||[]).flatMap(p=>[p.ammoKey,p.thrown?p.inventoryKey:null]).filter(Boolean));for(const key of used)line('p',key+': '+(player.inventory[key]??0)+' remaining');}
+  if(Object.keys(player.spentAmmunition||{}).length)line('p','Spent ammunition: '+Object.entries(player.spentAmmunition).map(([k,n])=>n+' '+k).join(', '));
+ }
+ if(target&&target.id!==player?.id)describe(target);
+}
 function render(){
  board.replaceChildren();const active=state.order[state.index];
  const aimed=chosenSpell(),caster=state.actors.find(a=>a.id==='adventurer');
@@ -565,18 +668,21 @@ function render(){
   const blocked=state.grid.blocked.some(v=>v.x===x&&v.y===y);
   const b=document.createElement('button');b.className='cell'+(blocked?' blocked':'')+(a?(a.team==='party'?' player':' enemy'):'')+(a&&a.id===active?' active':'');
   b.textContent=a?(a.team==='party'?'◆':'●'):'·';if(a){const token=document.createElement('span');token.className='token-symbol';token.textContent=b.textContent;b.textContent='';b.append(token);if(a.hp<=0||a.dead){b.classList.add('fallen');const cross=document.createElement('span');cross.className='death-cross';cross.textContent='✕';cross.setAttribute('aria-hidden','true');b.append(cross);}if(a.id==='adventurer'){const hp=document.createElement('span');hp.className='token-hp';hp.setAttribute('role','progressbar');hp.setAttribute('aria-label','Your hit points');hp.setAttribute('aria-valuenow',String(a.hp));hp.setAttribute('aria-valuemax',String(a.maxHp));const fill=document.createElement('span');fill.style.width=Math.max(0,Math.min(100,a.hp/a.maxHp*100))+'%';hp.append(fill);b.append(hp);}else if(a.hp>0&&a.hp<a.maxHp/2){const bloodied=document.createElement('span');bloodied.className='bloodied';bloodied.textContent='🩸';bloodied.title='Bloodied';b.append(bloodied);}}if(moving&&a?.id==='adventurer')b.textContent='·';
-  if(plannedRoute){const index=plannedRoute.path.findIndex(p=>p.x===x&&p.y===y);if(index>=0){b.classList.add('route-cell');b.dataset.step=String(index+1);}if(plannedRoute.x===x&&plannedRoute.y===y)b.classList.add('route-destination');}if(a&&a.id===selectedTarget)b.style.boxShadow='inset 0 0 0 3px #fff';
+  if(plannedRoute){const index=plannedRoute.path.findIndex(p=>p.x===x&&p.y===y);if(index>=0){b.classList.add('route-cell');b.dataset.step=String(index+1);}if(plannedRoute.x===x&&plannedRoute.y===y)b.classList.add('route-destination');if(plannedRoute.drag?.destination.x===x&&plannedRoute.drag.destination.y===y)b.classList.add('drag-destination');}if(a&&a.id===selectedTarget)b.style.boxShadow='inset 0 0 0 3px #fff';
   b.title=(a?(a.id==='adventurer'?a.id+' ('+a.hp+'/'+a.maxHp+' HP)':a.id+(a.hp<=0||a.dead?' — Fallen':a.hp<a.maxHp/2?' — Bloodied':'')):'Empty')+' — '+(x+1)+','+(y+1);
   if(active==='adventurer'&&spellTargets.includes(a?.id))b.classList.add('spell-target');
   if(previewOrigin&&R.areaContains(aimed.area,previewOrigin,{x,y},spellDirection()))b.classList.add('spell-area');
   if(previewOrigin?.x===x&&previewOrigin?.y===y)b.classList.add('spell-origin');
+  if(a){const conditions=actorConditions(a);if(conditions.length){const marker=document.createElement('span');marker.className='condition-count';marker.textContent=String(conditions.length);marker.title=conditions.join(', ');b.title+=' · '+conditions.join(', ');b.append(marker);}}
   b.setAttribute('aria-label',b.title);b.disabled=blocked;
-  b.addEventListener('click',()=>{if(spellAim){chooseSpellCell(x,y,a);return;}if(a&&a.hp>0&&!a.dead){selectedTarget=a.id;status.textContent='Selected: '+a.id;render();}else routeTo({x,y});});board.append(b);
+  b.addEventListener('click',()=>{if(spellAim){chooseSpellCell(x,y,a);return;}if(dragTargetId&&(!a||a.hp<=0||a.dead)){routeTo({x,y});return;}if(a&&a.hp>0&&!a.dead){selectedTarget=a.id;status.textContent='Selected: '+a.id;render();}else routeTo({x,y});});board.append(b);
  }
  updateCamera();
  const bonusDock=document.getElementById('bonus-actions');bonusDock.replaceChildren();
  const current=activeActor();
- const playerReady=current?.id==='adventurer'&&!moving&&!state.pendingDefense&&!state.pendingMovement&&!boundaryPending(state,current);
+ const outcome=encounterOutcome(state);
+ const outcomeBox=document.getElementById('encounter-outcome');outcomeBox.hidden=!outcome;outcomeBox.textContent=outcome==='victory'?'Victory — all opponents defeated':outcome==='defeat'?'Defeat — the party can no longer fight':outcome==='draw'?'Encounter ended — neither side can fight':'';
+ const playerReady=!outcome&&current?.id==='adventurer'&&!moving&&!state.pendingDefense&&!state.pendingMovement&&!boundaryPending(state,current);
  const playerCanAct=playerReady&&current.hp>0&&!current.dead&&!R.conditionEffects(current.conditions||[]).incapacitated;
  const addButton=(dock,label,handler)=>{const button=document.createElement('button');button.textContent=label;button.onclick=handler;dock.append(button);};
  const freeDock=document.getElementById('free-actions');freeDock.textContent='Movement: select a destination on the map';
@@ -597,6 +703,7 @@ function render(){
  }
  if(playerCanAct&&state.turn.unarmedBonusRemaining>0)for(const profile of current.attacks||[])if(profile.unarmed)addBonus('Bonus unarmed strike ('+state.turn.unarmedBonusRemaining+' left)',()=>playerAttack('bonus-unarmed-attack',profile));
  if(!bonusDock.children.length)bonusDock.textContent='No available bonus actions';
+ renderTacticalControls(current,playerCanAct,freeDock);renderCombatantStatus();
  const turn=state.turn;summary.replaceChildren();const acting=state.actors.find(a=>a.id===active);const picker=document.getElementById('attack-profile');const prior=picker.value;picker.replaceChildren();for(const attack of (acting?.attacks||[])){const option=document.createElement('option');option.value=attack.id;option.textContent=attack.id+' (+'+attack.bonus+')';picker.append(option);}if(acting?.attacks?.some(a=>a.id===prior))picker.value=prior;renderAttackControls(acting,playerCanAct);renderSpellControls(state.actors.find(a=>a.id==='adventurer'),playerCanAct);for(const [id,choice] of [['pass-reaction','pass'],['shield-reaction','shield'],['dodge-reaction','uncanny-dodge']]){document.getElementById(id).hidden=!(state.pendingDefense?state.pendingDefense.targetId==='adventurer'&&(choice==='pass'||state.pendingDefense.choices.includes(choice)):id==='pass-reaction'&&state.pendingMovement?.candidates?.[0]?.actorId==='adventurer');}
  document.getElementById('opportunity-reaction').hidden=!!state.pendingDefense||!(state.pendingMovement?.candidates?.[0]?.actorId==='adventurer'&&state.pendingMovement.candidates[0].attackIds.length);
  const saveRequired=playerReady&&turn.deathSaveRequired&&current.hp===0&&!current.dead&&!current.stable;
@@ -614,7 +721,7 @@ spellControl('spell-choice').closest('details').addEventListener('toggle',()=>{i
 spellControl('spell-choice').onchange=()=>{resetSpellAim();render();};
 spellControl('spell-slot').onchange=()=>{spellTargets=[];spellOrigin=null;render();};
 spellControl('spell-facing').onchange=()=>render();
-spellControl('spell-aim').onclick=()=>{spellAim=!spellAim;plannedRoute=null;render();};
+spellControl('spell-aim').onclick=()=>{spellAim=!spellAim;dragTargetId=null;plannedRoute=null;render();};
 spellControl('spell-cast').onclick=()=>{
  const actor=activeActor(),spell=chosenSpell(),slot=spell&&chosenSlot(actor,spell);
  if(actor?.id!=='adventurer'||!slot)return;
@@ -655,7 +762,7 @@ document.getElementById('opportunity-reaction').onclick=()=>{
  issue('opportunity-attack',{actorId:'adventurer',attackId:profile.id},attackDice(profile));
 };
 document.querySelector('#save').onclick=()=>{
- const blob=new Blob([JSON.stringify({format:'AdventurerCombatSandbox',version:1,state,events:history},null,2)],{type:'application/json'});
+ const blob=new Blob([JSON.stringify({format:'AdventurerCombatSandbox',version:1,state,outcome:encounterOutcome(state),events:history},null,2)],{type:'application/json'});
  const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='adventurer-encounter.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 };
 document.querySelector('#file').onchange=async e=>{
