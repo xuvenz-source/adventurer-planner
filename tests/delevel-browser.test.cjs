@@ -74,6 +74,21 @@ const path=require('node:path');
   assert.equal(orderAudit.druid[0].label,'Primal Order');
   assert.equal(orderAudit.druidSelected,'Warden');
   console.log('PASS: guided Level 1 Cleric Divine Order and Druid Primal Order choices');
+  const masteryAudit=await page.evaluate(()=>{
+   const p=document.querySelector('#planner').contentWindow.AdventurerPlanner;
+   p.wizardSelect('class','fighter');
+   const group=p.wizardMasteryRules().find(x=>x.id==='fighter');
+   p.wizardMasterySelect('fighter',0,group.eligible[0]);
+   const selected=p.wizardMasteryRules().find(x=>x.id==='fighter').picked[0];
+   p.wizardSelect('class','rogue');
+   const expertise=p.wizardExpertiseRules();
+   return {limit:group.limit,selected,expected:group.eligible[0],expertiseTotal:expertise.total};
+  });
+  assert.equal(masteryAudit.limit>0,true);
+  assert.equal(masteryAudit.selected,masteryAudit.expected);
+  assert.equal(masteryAudit.expertiseTotal>=2,true);
+  console.log('PASS: guided Fighter Weapon Mastery and Rogue Expertise availability');
+
 
   await page.locator('[data-create-step="9"]').click();
   assert.equal(await page.locator('[data-create-panel="9"]').isVisible(),true);
