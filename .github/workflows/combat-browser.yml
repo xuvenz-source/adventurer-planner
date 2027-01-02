@@ -24,7 +24,9 @@ jobs:
       - run: npm install --no-save --no-package-lock playwright@1.62.1
       - run: npx playwright install --with-deps chromium
       - run: node tests/combat-browser.test.cjs
-      - run: |
+        id: combat
+      - if: always() && steps.combat.outcome != 'skipped'
+        run: |
           python3 -m http.server 8765 --bind 127.0.0.1 >/tmp/adventurer-http.log 2>&1 &
           sleep 2
           node tests/delevel-browser.test.cjs
