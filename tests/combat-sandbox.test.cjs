@@ -347,7 +347,7 @@ assert.equal(tacticalVM.tacticalChoices(escape,escape.actors[1],escape.actors[0]
 escape=tacticalApply(escape,'escape-grapple',{targetId:'adventurer',skill:'athletics'},{d20:20,secondD20:20});assert.ok(!escape.actors[1].conditions.includes('grappled'));
 console.log('PASS: tactical controls, defender save choice, grapple ownership, drag preview, release, shove, stand and escape');
 
-const outcomeVM={};vm.runInNewContext(html.slice(html.indexOf('function encounterOutcome('),html.indexOf('function issue(')),outcomeVM);
+const outcomeVM={R:rules};vm.runInNewContext(html.slice(html.indexOf('function encounterOutcome('),html.indexOf('function issue(')),outcomeVM);
 const outcome=outcomeVM.encounterOutcome;
 assert.equal(outcome({actors:[{team:'party',hp:0,deathSaveEnabled:true},{team:'enemy',hp:10}]}),null,'unstable character still gets death saves');
 assert.equal(outcome({actors:[{team:'party',hp:0,deathSaveEnabled:true,stable:true},{team:'enemy',hp:10}]}),'defeat');
@@ -438,3 +438,38 @@ function npcSneak(withAlly){
 }
 assert.equal(npcSneak(true),true);assert.equal(npcSneak(false),false,'invalid Sneak Attack does not waste the NPC turn');
 console.log('PASS: NPC ammunition, cover, resource use and validated Sneak Attack');
+
+const restPC={...actor('adventurer','party',{x:1,y:1},20),maxHp:18,hp:5,abilityModifiers:{con:2},hitDice:[{sides:6,max:1,remaining:1},{sides:10,max:2,remaining:1}],spellSlots:[0,1],spellSlotMaximums:[2,1],pactSlots:{level:2,remaining:0},pactSlotMaximum:2,classResources:{focus:{max:3,remaining:0,shortRest:1,longRest:'all'}},inventory:{arrow:2}};
+const restEnemy={...actor('enemy','enemy',{x:2,y:1},10),hp:0};
+let restState=rules.createEncounter({actors:[restPC,restEnemy],grid:{width:8,height:8},rules:{criticalMode:'exploding',criticalScope:'all'}});
+restState={...restState,actors:restState.actors.map(a=>a.id==='adventurer'?{...a,spentAmmunition:{arrow:3}}:a)};
+const recover=(s,type,extra={},dice={})=>{const result=rules.recoveryCommand(s,{type,expectedRevision:s.revision,...extra},dice);assert.equal(result.ok,true,JSON.stringify(result));return result.state;};
+const restActor=s=>s.actors.find(a=>a.id==='adventurer');
+assert.deepEqual(rules.classHitDice({fighter:2,wizard:1,sorcerer:2,rogue:0}),[{sides:6,max:3,remaining:3},{sides:10,max:2,remaining:2}]);
+assert.equal(rules.encounterOutcome(restState),'victory');
+assert.equal(rules.recoveryCommand(restState,{type:'long-rest',expectedRevision:999}).reason,'stale-revision');
+const ammoState=recover(restState,'recover-ammunition');assert.equal(restActor(ammoState).inventory.arrow,3);
+assert.equal(rules.recoveryCommand(ammoState,{type:'recover-ammunition'}).ok,false);
+let rested=recover(ammoState,'begin-short-rest');
+assert.equal(rules.recoveryCommand(rested,{type:'spend-hit-die',actorId:'adventurer',sides:6},{roll:7}).ok,false);
+rested=recover(rested,'spend-hit-die',{actorId:'adventurer',sides:6},{roll:3});assert.equal(restActor(rested).hp,10);assert.equal(restActor(rested).hitDice[0].remaining,0);
+rested=recover(rested,'spend-hit-die',{actorId:'adventurer',sides:10},{roll:1});assert.equal(restActor(rested).hp,13);
+assert.equal(rules.recoveryCommand(rested,{type:'long-rest'}).ok,false);
+rested=recover(rested,'finish-short-rest');assert.equal(restActor(rested).classResources.focus.remaining,1);assert.equal(restActor(rested).pactSlots.remaining,2);assert.deepEqual(restActor(rested).spellSlots,[0,1]);assert.equal(rested.campaign.elapsedMinutes,61);
+assert.equal(restActor(restState).hp,5,'original state remains unchanged');
+const nextEnemy={...restEnemy,hp:restEnemy.maxHp};
+const next=rules.continueEncounter(rested,{actors:[nextEnemy],grid:{width:8,height:8}});
+assert.equal(next.campaign.encounterNumber,2);assert.equal(next.campaign.elapsedMinutes,62);assert.equal(restActor(next).hp,13);assert.equal(restActor(next).classResources.focus.remaining,1);assert.equal(restActor(next).inventory.arrow,3);assert.deepEqual(restActor(next).hitDice,restActor(rested).hitDice);assert.deepEqual(next.rules,rested.rules);assert.equal(next.recovery.ammoRecovered,false);assert.equal(rules.recoveryCommand(next,{type:'long-rest'}).ok,false);
+const longRest=recover(rested,'long-rest');assert.equal(restActor(longRest).hp,18);assert.deepEqual(restActor(longRest).spellSlots,[2,1]);assert.equal(restActor(longRest).classResources.focus.remaining,3);assert.ok(restActor(longRest).hitDice.every(p=>p.remaining===p.max));assert.equal(longRest.campaign.elapsedMinutes,541);assert.equal(rules.recoveryCommand(longRest,{type:'long-rest'}).ok,false);
+console.log('PASS: post-combat recovery, multiclass hit dice, ammunition, rest resources and encounter continuity');
+
+const casualty={...actor('ally','party',{x:1,y:2},15),hp:0,deathSaveEnabled:true};
+let casualtyState=rules.createEncounter({actors:[restPC,casualty,restEnemy],grid:{width:8,height:8}});
+assert.equal(rules.recoveryCommand(casualtyState,{type:'begin-short-rest'}).ok,false);
+assert.throws(()=>rules.continueEncounter(casualtyState,{actors:[nextEnemy],grid:{width:8,height:8}}),/death saves/);
+const deadBranch=recover(recover(casualtyState,'resolve-death-save',{actorId:'ally'},{d20:1}),'resolve-death-save',{actorId:'ally'},{d20:2});
+const deadNext=rules.continueEncounter(deadBranch,{actors:[nextEnemy],grid:{width:8,height:8}});assert.equal(deadNext.actors.some(a=>a.id==='ally'),false);assert.equal(deadNext.campaign.fallen[0].id,'ally');
+for(let i=0;i<3;i++)casualtyState=recover(casualtyState,'resolve-death-save',{actorId:'ally'},{d20:10});
+assert.equal(casualtyState.actors[1].stable,true);
+casualtyState=recover(casualtyState,'recover-stable',{actorId:'ally'},{d4:2});assert.equal(casualtyState.actors[1].hp,1);assert.equal(casualtyState.campaign.elapsedMinutes,120);
+console.log('PASS: recovery death saves, stable recovery and permanent fallen roster');
