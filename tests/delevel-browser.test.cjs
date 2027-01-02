@@ -69,6 +69,31 @@ const path=require('node:path');
    assert.equal(reduced.plannedAdvancement.targetLevel,12);
   }
   console.log('PASS: all 12 classes produce native-equivalent Level 1 derived stats from Level 12 plans');
+  // Multiclass plans must preserve only the first class at Level 1.
+  for(const [first,second] of [['fighter','wizard'],['cleric','rogue'],['warlock','paladin'],['druid','monk']]){
+   await page.evaluate(([first,second])=>{
+    const w=document.querySelector('#planner').contentWindow,p=w.AdventurerPlanner;
+    const base=p.getState();
+    w.localStorage.setItem('adventurer-planner-2024-v1',JSON.stringify({...base,plan:[first],spells:{},feats:{},purchases:[],gearSlots:{armor:'',main:'',offhand:''},hp:'',ac:''}));
+    w.location.reload();
+   },[first,second]);
+   await page.waitForFunction(first=>document.querySelector('#planner')?.contentWindow?.AdventurerPlanner?.getState()?.plan?.length===1&&document.querySelector('#planner').contentWindow.AdventurerPlanner.getState().plan[0]===first,first);
+   const native=await page.evaluate(()=>document.querySelector('#planner').contentWindow.AdventurerPlanner.exportCharacter());
+   await page.evaluate(([first,second])=>{
+    const w=document.querySelector('#planner').contentWindow,p=w.AdventurerPlanner;
+    w.localStorage.setItem('adventurer-planner-2024-v1',JSON.stringify({...p.getState(),plan:[first,second,second,first,second,first]}));
+    w.location.reload();
+   },[first,second]);
+   await page.waitForFunction(()=>document.querySelector('#planner')?.contentWindow?.AdventurerPlanner?.getState()?.plan?.length===6);
+   const reduced=await page.evaluate(()=>document.querySelector('#planner').contentWindow.AdventurerPlanner.exportAtLevel(1));
+   for(const field of ['abilities','skills','proficiencyBonus','combat','classLevels','resources','features','feats']){
+    assert.deepEqual(reduced.derived[field],native.derived[field],first+'/'+second+' multiclass leak in '+field);
+   }
+   assert.deepEqual(reduced.plan,[first]);
+   assert.equal(reduced.plannedAdvancement.plannerState.plan.length,6);
+  }
+  console.log('PASS: four multiclass progression patterns preserve native Level 1 mechanics');
+
   console.log('PASS: de-level snapshot isolates future feats, spells, purchases, equipment and overrides while retaining plan');
   assert.deepEqual(errors,[]);
  }finally{await browser.close();}
