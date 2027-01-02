@@ -211,6 +211,7 @@ function levelFixture(level,{name='Adventurer',species='Human',cls='wizard'}={})
   const enemy={...makeActor('enemy','enemy',{x:2,y:1},8),hp:0};
   state=R.createEncounter({actors:[player,enemy],grid:{width:8,height:8},rules:{criticalMode:'exploding',criticalScope:'player'}});state={...state,actors:state.actors.map(a=>a.id==='adventurer'?{...a,spentAmmunition:{arrow:4}}:a)};history=[];selectedTarget=null;render();
  });
+ await page.locator('[data-nav="resting"]').click();
  assert.equal(await page.locator('#recovery-panel').isVisible(),true);
  await page.getByRole('button',{name:'Recover ammunition',exact:true}).click();
  assert.equal(await page.evaluate(()=>state.actors[0].inventory.arrow),4);
