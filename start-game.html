@@ -155,6 +155,14 @@ function renderWizardClassChoices(){
  const api=document.getElementById('planner').contentWindow?.AdventurerPlanner;if(!api?.wizardClassChoices)return;
  document.getElementById('wizard-name').value=api.getState().name||'';
  const root=document.getElementById('wizard-class-choices');root.replaceChildren();
+ for(const order of api.wizardClassOrders()){
+  const label=document.createElement('label'),title=document.createElement('strong'),select=document.createElement('select');
+  title.textContent=order.label;select.add(new Option('Choose an order',''));
+  for(const option of order.options)select.add(new Option(option,option));
+  select.value=order.selected;
+  select.onchange=()=>{try{api.wizardClassOrder(order.id,select.value);notice.textContent='';renderWizardClassChoices();}catch(error){notice.textContent=error.message;}};
+  label.append(title,select);root.append(label);
+ }
  for(const choice of api.wizardClassChoices()){
   const label=document.createElement('label'),title=document.createElement('strong'),select=document.createElement('select');
   title.textContent=choice.label;select.add(new Option('Choose an option',''));
@@ -170,7 +178,7 @@ document.getElementById('wizard-next-class-choices').onclick=()=>{
  const api=document.getElementById('planner').contentWindow.AdventurerPlanner;
  try{api.wizardIdentity(document.getElementById('wizard-name').value);}catch(error){notice.textContent=error.message;return;}
  if(!api.getState().name.trim()){notice.textContent='Name your character before continuing.';return;}
- const missing=api.wizardClassChoices().filter(x=>!x.selected);
+ const missing=[...api.wizardClassOrders(),...api.wizardClassChoices()].filter(x=>!x.selected);
  if(missing.length){notice.textContent='Complete class feature choices: '+missing.map(x=>x.label).join(', ');return;}
  setCreationStep(10);
 };
