@@ -2,6 +2,9 @@ name: Combat sandbox browser QA
 on:
   push:
     paths:
+      - index.html
+      - start-game.html
+      - tests/delevel-browser.test.cjs
       - combat-sandbox.html
       - adventurer-rules.js
       - tests/combat-browser.test.cjs
@@ -21,3 +24,4 @@ jobs:
       - run: npm install --no-save --no-package-lock playwright@1.62.1
       - run: npx playwright install --with-deps chromium
       - run: node tests/combat-browser.test.cjs
+      - run: node tests/delevel-browser.test.cjs
