@@ -18,7 +18,7 @@ assert.match(html,/if\(state\.pendingMovement\)\{/);
 assert.match(html,/issue\('reaction-pass',\{actorId:choice\.actorId\}\)/);
 assert.match(html,/choice\.attackIds\.includes\(p\.id\)&&p\.kind==='melee'/);
 assert.match(html,/reactor\.reactionAvailable!==false/);
-assert.match(html,/issue\('opportunity-attack',\{actorId:reactor\.id,attackId:legal\[0\]\.id\},attackDice\(legal\[0\]\)\)/);
+assert.match(html,/issue\('opportunity-attack',\{actorId:reactor\.id,attackId:legal\[0\]\.id\},attackDice\(legal\[0\],R\.criticalModeFor\(state,reactor\)\)\)/);
 
 assert.match(html,/movementChoice\.actorId!=='adventurer'/);
 assert.match(html,/id="opportunity-reaction"/);
@@ -179,7 +179,7 @@ const npcSource=html.slice(html.indexOf('function ongoingEffects('),html.indexOf
 function decide(actor,turn,effects=[],otherActors=[],patch={}){
  const issued=[];const enemy={id:'enemy',team:'enemy',hp:10,maxHp:10,position:{x:2,y:1}};
  const context={R:rules,state:{actors:[actor,...otherActors,enemy],turn,activeEffects:effects,grid:{width:8,height:8,blocked:[],difficult:[]},...patch},activeActor:()=>actor,issue:(...args)=>issued.push(args),die:()=>10,status:{},npcRole:()=> 'support',npcTeamPlan:()=>({}),npcRoleScore:()=>1,npcPositionScore:()=>0};
- const diceSource=html.slice(html.indexOf('function attackDice(profile)'),html.indexOf("document.getElementById('attack').onclick"));
+ const diceSource=html.slice(html.indexOf('function attackDice(profile,'),html.indexOf("document.getElementById('attack').onclick"));
  vm.runInNewContext(diceSource+'\n'+npcSource+';npcDecision()',context);
  assert.equal(issued.length,1,'NPC must issue exactly one command');return issued[0];
 }
@@ -275,7 +275,7 @@ console.log('PASS: executable spell packets, cantrips, upcasting, Pact Magic, ar
 
 // Execute the actual UI packet builder with deterministic rolls against the kernel.
 const attackCode=html.slice(html.indexOf('function attackChoices('),html.indexOf('const attackControl='));
-const diceCode=html.slice(html.indexOf('function attackDice(profile)'),html.indexOf("document.getElementById('attack').onclick"));
+const diceCode=html.slice(html.indexOf('function attackDice(profile,'),html.indexOf("document.getElementById('attack').onclick"));
 let d20Calls=0;const attackVM={R:rules,die:s=>s===20&&d20Calls++<2?20:Math.min(s,4)};
 vm.runInNewContext(attackCode+'\n'+diceCode,attackVM);
 const comboProfile={id:'combo',kind:'melee',reach:5,bonus:8,damage:[{type:'piercing',count:1,sides:6,bonus:3}],mastery:'topple',ability:'str',abilityModifier:3,finesse:true,monkWeapon:true};
@@ -355,3 +355,80 @@ assert.equal(outcome({actors:[{team:'party',hp:10},{team:'enemy',hp:0}]}),'victo
 assert.equal(outcome({actors:[{team:'party',hp:0,dead:true},{team:'enemy',hp:0}]}),'draw');
 assert.equal(outcome({actors:[{team:'party',hp:10},{team:'enemy',hp:0}],pendingZoneTriggers:[{}]}),null,'resolve pending effect before outcome');
 console.log('PASS: encounter victory, defeat, draw and death-save continuation');
+
+// Campaign critical rules are persisted and resolved by the kernel, including
+// typed pools, chained maxima, rider dice and attacks with alternate roll modes.
+const explosiveProfile=[{type:'fire',count:1,sides:6,bonus:2},{type:'cold',count:1,sides:4,bonus:-3}];
+assert.deepEqual(rules.rollExplodingDamage(explosiveProfile,[6,2,4,1],[6,3,4,2],true),
+ {parts:[{type:'fire',amount:19},{type:'cold',amount:8}],explosionCount:4});
+assert.deepEqual(rules.rollExplodingDamage(explosiveProfile,[6,4],[2,3],false),
+ {parts:[{type:'fire',amount:10},{type:'cold',amount:4}],explosionCount:2});
+assert.throws(()=>rules.rollExplodingDamage([{type:'fire',count:1,sides:6}],[6],[],false));
+assert.throws(()=>rules.rollExplodingDamage([{type:'fire',count:1,sides:6}],[3],[2],false));
+assert.throws(()=>rules.rollExplodingDamage([{type:'fire',count:1,sides:6}],[6],[7],false));
+assert.throws(()=>rules.normalizeEncounterRules({criticalMode:'invalid'}));
+const blast={id:'blast',kind:'melee',reach:5,bonus:10,damage:explosiveProfile};
+function criticalFight(mode,scope='all',id='adventurer',team='party',targetConditions=[]){
+ return rules.createEncounter({actors:[{...actor(id,team,{x:1,y:1},20),attacks:[blast]},{...actor('victim',team==='party'?'enemy':'party',{x:2,y:1},10),hp:100,maxHp:100,conditions:targetConditions}],grid:{width:8,height:8},rules:{criticalMode:mode,criticalScope:scope}});
+}
+function criticalHit(s,d20=20,secondD20=20,explosions=[6,3,4,2]){
+ const res=rules.encounterCommand(s,{type:'attack',actorId:s.actors[0].id,attackId:'blast',targetId:'victim',expectedRevision:s.revision,criticalMode:'exploding-double'},{d20,secondD20,damage:[6,4],criticalDamage:[6,2,4,1],damageExplosions:explosions,concentrationD20:10});
+ assert.equal(res.ok,true,JSON.stringify(res));return res;
+}
+let explosive=criticalHit(criticalFight('exploding-double'));
+assert.equal(explosive.state.actors[1].hp,73);assert.equal(explosive.events.find(e=>e.type==='attack-resolved').explosionCount,4);
+assert.deepEqual(explosive.state.rules,{criticalMode:'exploding-double',criticalScope:'all'});
+assert.equal(criticalHit(criticalFight('exploding-single'),20,20,[2,3]).state.actors[1].hp,86);
+assert.equal(criticalHit(criticalFight('standard')).state.actors[1].hp,88,'normal critical ignores explosion rolls');
+assert.equal(criticalHit(criticalFight('exploding-double','player','companion')).state.actors[1].hp,88,'player scope excludes companions');
+assert.equal(criticalHit(criticalFight('exploding-double','party','foe','enemy')).state.actors[1].hp,88,'party scope excludes enemies');
+assert.equal(criticalHit(criticalFight('exploding-double','party','companion')).state.actors[1].hp,73,'party scope includes companions');
+assert.equal(criticalHit(criticalFight('exploding-double'),10,20).state.actors[1].hp,91,'unused second d20 does not explode');
+assert.equal(criticalHit(criticalFight('exploding-double','all','adventurer','party',['restrained']),10,20).state.actors[1].hp,73,'advantaged second d20 explodes');
+assert.equal(criticalHit(criticalFight('exploding-double','all','adventurer','party',['paralyzed']),10,11).state.actors[1].hp,73,'automatic critical explodes');
+let invalidExplosion=rules.encounterCommand(criticalFight('exploding-double'),{type:'attack',actorId:'adventurer',attackId:'blast',targetId:'victim',expectedRevision:0},{d20:20,secondD20:20,criticalDamage:[6,2,4,1],damageExplosions:[3]});
+assert.equal(invalidExplosion.ok,false);assert.equal(invalidExplosion.state.revision,0);
+// Sandbox generates matching damage pools for all critical riders.
+const source=comboFight(),comboExploding={...source,rules:{criticalMode:'exploding-double',criticalScope:'all'}};
+let sideRolls={6:[6,2,3,6,2,3,4,5,2],8:[8,2,3,4,2]};
+attackVM.die=s=>s===20?20:(sideRolls[s]?.shift()??Math.min(s-1,3));
+const explodingCombo=attackVM.attackPacket(comboExploding,comboExploding.actors[0],comboExploding.actors[0].attacks[0],comboExploding.actors[2],{sneak:true,smite:'free:1'});
+const explodingResult=rules.encounterCommand(comboExploding,{type:'attack',actorId:'adventurer',expectedRevision:0,...explodingCombo.command},explodingCombo.dice);
+assert.equal(explodingResult.ok,true,JSON.stringify(explodingResult));const explosionEvent=explodingResult.events.find(e=>e.type==='attack-resolved');
+assert.ok(explosionEvent.explosionCount>=2);assert.equal(explosionEvent.divineSmite,true);assert.equal(explosionEvent.sneakAttack,true);
+console.log('PASS: configurable critical variants, recurring explosions, typed damage, scope, atomic rejection and rider packets');
+
+const spellCritical={...spellFight(),rules:{criticalMode:'exploding-double',criticalScope:'all'}};
+const spellCrit=rules.encounterCommand(spellCritical,{type:'cast-spell',actorId:'adventurer',spellId:'bolt',targetId:'enemy-a',expectedRevision:0},{d20:20,secondD20:20,damage:[10],criticalDamage:[10,3],damageExplosions:[10,2],concentrationD20:10});
+assert.equal(spellCrit.ok,true,JSON.stringify(spellCrit));const spellCritEvent=spellCrit.events.find(e=>e.type==='spell-attack-resolved');assert.equal(spellCritEvent.explosionCount,2);assert.equal(spellCritEvent.damage[0].amount,25);
+let opportunity=rules.createEncounter({actors:[{...actor('adventurer','party',{x:1,y:1},10),attacks:[blast]},{...actor('victim','enemy',{x:2,y:1},20),hp:100,maxHp:100}],grid:{width:8,height:8},rules:{criticalMode:'exploding-double',criticalScope:'player'}});
+let moveOut=rules.encounterCommand(opportunity,{type:'move',actorId:'victim',destination:{x:3,y:1},expectedRevision:0});
+assert.equal(moveOut.ok,true);assert.ok(moveOut.state.pendingMovement);
+const oppCrit=rules.encounterCommand(moveOut.state,{type:'opportunity-attack',actorId:'adventurer',attackId:'blast',expectedRevision:moveOut.state.revision},{d20:20,secondD20:20,damage:[6,4],criticalDamage:[6,2,4,1],damageExplosions:[6,3,4,2],concentrationD20:10});
+assert.equal(oppCrit.ok,true,JSON.stringify(oppCrit));assert.equal(oppCrit.events.find(e=>e.type==='opportunity-attack-resolved').explosionCount,4);assert.equal(oppCrit.state.actors[1].hp,73);
+let defensive=criticalFight('exploding-double');defensive={...defensive,actors:defensive.actors.map(a=>a.id==='victim'?{...a,uncannyDodge:true}:a)};
+const opened=criticalHit(defensive);assert.ok(opened.state.pendingDefense);assert.equal(opened.state.actors[1].hp,100);
+const replay=rules.encounterCommand(opened.state,{type:'defense-reaction',actorId:'victim',choice:'uncanny-dodge',expectedRevision:opened.state.revision});assert.equal(replay.ok,true,JSON.stringify(replay));assert.equal(replay.state.actors[1].hp,87);
+assert.equal(replay.events.find(e=>e.type==='attack-resolved').explosionCount,4);
+console.log('PASS: exploding spell attacks, opportunity reactions and defense replay');
+
+const emptyBow={...cleric,spells:[],inventory:{arrow:0},attacks:[{id:'bow',kind:'ranged',range:80,normalRange:80,longRange:320,ammunition:true,ammoKey:'arrow',damage:[{count:1,sides:6}]}]};
+assert.equal(decide(emptyBow,{actionAvailable:true,movementRemaining:0})[0],'dodge','NPC cannot shoot unavailable ammunition');
+const ragingNPC={...cleric,classAbilities:[{id:'rage',kind:'rage',resourceId:'rage'}],classResources:{rage:{remaining:1}}};
+assert.equal(decide(ragingNPC,{actionAvailable:true,bonusActionAvailable:true,movementRemaining:0})[1].abilityId,'rage');
+const surgingNPC={...cleric,classAbilities:[{id:'surge',kind:'action-surge',resourceId:'surge'}],classResources:{surge:{remaining:1}}};
+assert.equal(decide(surgingNPC,{actionAvailable:false,movementRemaining:0})[1].abilityId,'surge');
+assert.equal(decide(cleric,{actionAvailable:false,surgeActionAvailable:true,movementRemaining:0})[0],'attack');
+const coveredNPC={...cleric,attacks:[{id:'bow',kind:'ranged',normalRange:80,longRange:320,damage:[{count:1,sides:6}]}]};
+assert.equal(decide(coveredNPC,{actionAvailable:true,movementRemaining:0},[],[],{actors:[coveredNPC,{id:'enemy',team:'enemy',hp:10,maxHp:10,position:{x:4,y:1}}],grid:{width:8,height:8,blocked:[{x:2,y:1}],difficult:[]}})[0],'dodge','NPC does not attack through total cover');
+function npcSneak(withAlly){
+ const profile={id:'rapier',kind:'melee',reach:5,bonus:10,finesse:true,damage:[{type:'piercing',count:1,sides:8}]};
+ const npc={...actor('rogue','party',{x:1,y:1},20),sneakAttackDice:2,attacks:[profile]};
+ const enemy={...actor('enemy','enemy',{x:2,y:1},10),hp:30,maxHp:30};
+ const state=rules.createEncounter({actors:[npc,enemy,...(withAlly?[actor('friend','party',{x:2,y:2},8)]:[])],grid:{width:8,height:8}});
+ const issued=[],context={R:rules,state,activeActor:()=>state.actors[0],issue:(...args)=>issued.push(args),die:s=>s===20?18:Math.min(s,4),status:{},npcRole:()=> 'skirmisher',npcTeamPlan:()=>({}),npcRoleScore:()=>1,npcPositionScore:()=>0};
+ vm.runInNewContext(attackCode+'\n'+diceCode+'\n'+npcSource+';npcDecision()',context);const [type,command,dice]=issued[0];assert.equal(type,'attack');
+ const result=rules.encounterCommand(state,{type,actorId:'rogue',expectedRevision:0,...command},dice);assert.equal(result.ok,true,JSON.stringify(result));return result.events.find(e=>e.type==='attack-resolved').sneakAttack;
+}
+assert.equal(npcSneak(true),true);assert.equal(npcSneak(false),false,'invalid Sneak Attack does not waste the NPC turn');
+console.log('PASS: NPC ammunition, cover, resource use and validated Sneak Attack');
