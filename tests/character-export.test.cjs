@@ -973,6 +973,100 @@ assert.equal(JSON.stringify(importOutput),original);
 console.log('PASS: actual V2 character export import, core statistics, explicit attack bindings, unsupported mechanics and snapshot immutability');
 }
 
+
+{
+state.background='Acolyte';
+const snapshot=JSON.parse(JSON.stringify(ctx.characterExportV2()));
+state.background='';
+const opts={id:'auto-hero',position:{x:2,y:2},initiative:20};
+const atk=(name,hand,kind,range,damage,notes,mastery=null,mode='Melee',extraAttack=false)=>({name,hand,kind,range,damage,notes,mastery,mode,extraAttack,attackBonus:6});
+snapshot.derived.attacks=[
+ atk('Dagger','Main','melee','5 ft.','1d4+4 piercing',['DEX','Proficient'],'Nick'),
+ atk('Dagger','Main','ranged','20/60 ft.','1d4+4 piercing',['DEX','Proficient'],'Nick','Thrown'),
+ atk('Scimitar','Off','melee','5 ft.','1d6+4 slashing',['DEX','Proficient'],'Nick'),
+ atk('Scimitar','Off','melee','5 ft.','1d6 slashing',['DEX','Proficient'],'Nick','Light extra attack',true),
+ atk('Unarmed Strike','Unarmed','melee','5 ft.','1 bludgeoning',['STR','Proficient'],null,'Damage'),
+ atk('Unknown Item','Main','melee','5 ft.','1d99+4 force',['DEX','Proficient'])
+];
+const imported=gameRules.importCharacter(snapshot,opts);
+assert.equal(imported.actor.attacks.length,4);
+assert.equal(imported.actor.attacks[0].weaponId,imported.actor.attacks[1].weaponId);
+assert.equal(imported.actor.attacks[1].rangedWeapon,false);
+assert.equal(imported.actor.attacks[1].thrown,true);
+assert.equal(imported.actor.attacks[2].light,true);
+assert.equal(imported.actor.attacks[3].damage[0].count,0);
+assert.equal(imported.actor.attacks[3].damage[0].bonus,1);
+assert.deepEqual(imported.coverage.alternativeAttackRows,[3]);
+assert.deepEqual(imported.coverage.inventoryLimitedAttacks,['planner-attack-1']);
+assert.equal(imported.coverage.unsupportedAttacks[0].name,'Unknown Item');
+const malformed=JSON.parse(JSON.stringify(snapshot));malformed.derived.attacks=[{...snapshot.derived.attacks[0],damage:'1d4+4 piercing plus magic'}];
+assert.equal(gameRules.importCharacter(malformed,opts).coverage.unsupportedAttacks.length,1);
+const heavy=JSON.parse(JSON.stringify(snapshot));heavy.derived.attacks=[atk('Greatsword','Main','melee','5 ft.','2d6 slashing',['STR','Proficient','Great Weapon Fighting · treat damage dice of 1 or 2 as 3'],'Graze')];heavy.derived.equipment.equipped={main:'Greatsword',offhand:'',armor:'Chain Mail'};
+const big=gameRules.importCharacter(heavy,opts);
+assert.equal(big.actor.heavyArmor,true);
+assert.equal(big.actor.freeHands,0);
+assert.equal(big.actor.attacks[0].greatWeaponFighting,true);
+assert.equal(big.actor.attacks[0].heavyDisadvantage,true);
+const victim={...reactFoe,team:'foes',position:{x:3,y:2},initiative:10,hp:30,maxHp:30,temporaryHp:0,concentration:null};
+const make=(actor)=>gameRules.createEncounter({actors:[{...actor,attacksPerAction:2},victim],grid:{width:20,height:20}});
+const g=make(big.actor);
+const gHit=gameRules.encounterCommand(g,{actorId:'auto-hero',type:'attack',targetId:'foe',attackId:'planner-attack-0'},{d20:18,secondD20:18,damage:[1,2]});
+assert.equal(gHit.events[0].mode,'disadvantage');
+assert.equal(gHit.state.actors[1].hp,24);
+const cross=JSON.parse(JSON.stringify(snapshot));cross.derived.attacks=[atk('Light Crossbow','Main','ranged','80/320 ft.','1d8+4 piercing',['DEX','Proficient'],'Slow','Ranged')];
+const loading=gameRules.importCharacter(cross,opts);
+const l=make(loading.actor);
+const shoot=s=>gameRules.encounterCommand(s,{actorId:'auto-hero',type:'attack',targetId:'foe',attackId:'planner-attack-0'},{d20:18,secondD20:18,damage:[4]});
+const first=shoot(l);assert.equal(first.ok,true);refused(shoot(first.state),'loading-limit',first.state);
+const realData=JSON.parse(html.match(/window\.PLANNER_DATA = (.+);\n/)[1]);
+const names=['Fire Bolt','Poison Spray','Inflict Wounds','Fireball','Lightning Bolt','Burning Hands','Cone of Cold','Cure Wounds','Healing Word'];
+const caster=JSON.parse(JSON.stringify(snapshot));caster.derived.attacks=[];
+caster.derived.identity.level=5;caster.derived.classLevels={rogue:1,wizard:4};caster.derived.proficiencyBonus=3;
+caster.derived.spellcasting.spellEntries=names.map(name=>{
+ const raw=realData.spells.find(s=>s.name===name);
+ const mechanics=JSON.parse(JSON.stringify(ctx.exportSpellMetadata(raw)));
+ return {name,source:'test',level:raw.level,availability:'eligible-selection',castingTime:raw.time,mechanics,casting:{spellAttackBonus:6,saveDC:14,abilityModifier:3},castingMethods:[{mode:raw.level===0?'cantrip':'spell-slot'}],modifiers:[]};
+});
+caster.derived.spellcasting.slotPools={standard:[{spellLevel:1,maximum:4},{spellLevel:3,maximum:2}]};
+const autoCaster=gameRules.importCharacter(caster,opts);
+assert.equal(autoCaster.actor.spells.length,9);
+assert.equal(autoCaster.coverage.unsupportedSpells.length,0);
+assert.equal(autoCaster.actor.spells[0].damage[0].count,2);
+assert.equal(autoCaster.actor.spells[3].area.size,20);
+assert.equal(autoCaster.actor.spells[3].componentsReady,false);
+assert.equal(autoCaster.actor.spells[8].action,'bonusAction');
+assert.equal(autoCaster.actor.spells[7].healing.bonus,3);
+assert.equal(autoCaster.actor.spells[7].healing.upcastDice,2);
+assert.equal(gameRules.importCharacter(caster,{...opts,materialComponentsReady:[3]}).actor.spells[3].componentsReady,true);
+const combat=make(autoCaster.actor);
+const cast=gameRules.encounterCommand(combat,{actorId:'auto-hero',type:'cast-spell',spellId:'planner-spell-0',targetId:'foe'},{d20:18,secondD20:18,damage:[5,5]});
+assert.equal(cast.ok,true);assert.equal(cast.state.actors[1].hp,20);
+refused(gameRules.encounterCommand(combat,{actorId:'auto-hero',type:'cast-spell',spellId:'planner-spell-3',origin:{x:3,y:2},slotLevel:3},{damage:Array(8).fill(3)}),'spell-components-unavailable',combat);
+caster.derived.spellcasting.spellEntries[0].modifiers=[{kind:'damage-bonus'}];
+assert.equal(gameRules.importCharacter(caster,opts).coverage.unsupportedSpells[0].name,'Fire Bolt');
+
+const catalogue=JSON.parse(html.match(/const MASTERY_WEAPONS=(\{[^\n]+\});/)[1]);
+const items=JSON.parse(html.match(/const ITEM_PREVIEW_METADATA=(\{[^\n]+\});/)[1]);
+const refStats=JSON.parse(html.match(/const EQUIPMENT_REFERENCE_STATS=(\{[^\n]+\});/)[1]);
+const weaponContext=vm.createContext({MASTERY_WEAPONS:catalogue,ITEM_PREVIEW_METADATA:items,EQUIPMENT_REFERENCE_STATS:refStats,state:{gearSlots:{}},equipmentTraining:()=>({martial:true,feats:new Set()}),masteryGroups:()=>[{picked:Object.keys(catalogue)}],subOf:()=>null,hasFeat:()=>false,sign:n=>n>=0?'+'+n:String(n)});
+vm.runInContext(html.slice(html.indexOf('function canonicalMasteryWeapon('),html.indexOf('function reviewAttackRows(')),weaponContext);
+const weaponDerived={counts:{fighter:1},m:{str:0,dex:4},score:{str:10,dex:18},prof:2};
+let verifiedWeapons=0;
+for(const name of Object.keys(catalogue)){
+ weaponContext.state.gearSlots={main:name,offhand:'',armor:''};
+ const realRows=JSON.parse(JSON.stringify(weaponContext.weaponRows(weaponDerived))).map(r=>({name:r.name,hand:r.hand,kind:r.kind,mode:r.mode,range:r.range,attackBonus:r.hit,damage:r.damage,mastery:r.mastery||null,extraAttack:!!r.extra,notes:r.info}));
+ const input=JSON.parse(JSON.stringify(snapshot));input.derived.attacks=realRows;
+ const current=gameRules.importCharacter(input,opts);
+ if(name==='Lance'){assert.equal(current.coverage.unsupportedAttacks[0].name,'Lance');continue;}
+ assert.equal(current.coverage.unsupportedAttacks.length,0,name+' '+JSON.stringify(current.coverage.unsupportedAttacks));
+ assert.ok(current.actor.attacks.some(a=>!a.unarmed),name);verifiedWeapons++;
+}
+assert.equal(verifiedWeapons,Object.keys(catalogue).length-1);
+console.log('PASS: '+verifiedWeapons+' weapon catalogue entries and staff aliases via actual planner row generator; mounted Lance explicitly deferred');
+
+console.log('PASS: automatic weapon bindings, Light alternatives, fixed damage, heavy/loading and Great Weapon Fighting; nine spell imports and component gates');
+}
+
 assert.equal(output.schemaVersion,2);
 assert.equal(output.derived.sourceInfo.derivedValuesAreSnapshots,true);
 assert.equal(output.derived.completeness.hasClass,true);
