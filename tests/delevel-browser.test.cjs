@@ -93,6 +93,34 @@ const path=require('node:path');
    assert.equal(reduced.plannedAdvancement.plannerState.plan.length,6);
   }
   console.log('PASS: four multiclass progression patterns preserve native Level 1 mechanics');
+  // Exporting at every planned level must preserve the full plan without
+  // accidentally activating choices from levels that have not been reached.
+  await page.evaluate(()=>{
+   const w=document.querySelector('#planner').contentWindow,p=w.AdventurerPlanner;
+   w.localStorage.setItem('adventurer-planner-2024-v1',JSON.stringify({...p.getState(),plan:['fighter','fighter','fighter','fighter','wizard','wizard'],feats:{},spells:{},purchases:[],gearSlots:{armor:'',main:'',offhand:''},ac:'',hp:''}));
+   w.location.reload();
+  });
+  await page.waitForFunction(()=>document.querySelector('#planner')?.contentWindow?.AdventurerPlanner?.getState()?.plan?.length===6);
+  const advancement=await page.evaluate(()=>{
+   const p=document.querySelector('#planner').contentWindow.AdventurerPlanner;
+   const before=p.getState(),exports=Array.from({length:6},(_,i)=>p.exportAtLevel(i+1)),after=p.getState();
+   return {before,exports,after};
+  });
+  assert.deepEqual(advancement.before,advancement.after,'repeated exports must not alter the planner');
+  for(let i=0;i<advancement.exports.length;i++){
+   const snapshot=advancement.exports[i],level=i+1;
+   assert.equal(snapshot.derived.identity.level,level);
+   assert.equal(snapshot.plan.length,level);
+   assert.equal(Object.values(snapshot.derived.classLevels).reduce((a,b)=>a+b,0),level);
+   if(level<6){
+    assert.equal(snapshot.plannedAdvancement.targetLevel,6);
+    assert.equal(snapshot.plannedAdvancement.activeLevel,level);
+    assert.equal(snapshot.plannedAdvancement.futureLevels.length,6-level);
+    assert.equal(snapshot.plannedAdvancement.plannerState.plan.length,6);
+   }
+  }
+  console.log('PASS: all six advancement snapshots retain correct levels and planned progression');
+
 
   console.log('PASS: de-level snapshot isolates future feats, spells and overrides, retains starting purchases and full plan');
   assert.deepEqual(errors,[]);
