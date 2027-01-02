@@ -28,7 +28,7 @@ body{max-width:none;width:100%;margin:0;padding:12px 16px 150px}
 #encounter-outcome{padding:9px;border:1px solid #bc9c69;border-radius:5px;background:#403a2c;color:#f6e2ba;font:600 14px system-ui;margin-bottom:8px}#encounter-outcome[hidden]{display:none}</style></head><body>
 <h1>Adventurer · Combat Sandbox</h1>
 <p>Internal rules-engine prototype. No campaign progression; the sandbox rolls dice locally. Click a reachable square to preview the route, then click it again to confirm movement; commands are validated by the shared rules engine.</p>
-<details class="system-settings"><summary aria-label="System settings" title="System settings">⚙ <span>Settings</span></summary><div class="settings-content"><button id="demo">Reset demonstration</button><button id="save">Export encounter JSON</button><label>Import Planner v2 character JSON <input id="file" type="file" accept=".json,application/json"></label></div></details>
+<details class="system-settings"><summary aria-label="System settings" title="System settings">⚙ <span>Settings</span></summary><div class="settings-content"><label>Critical hits (next encounter)<select id="critical-rule"><option value="standard">Standard (double dice)</option><option value="exploding-double">Exploding Dice (double dice + explosions)</option><option value="exploding-single">Exploding Dice (normal dice + explosions)</option></select></label><label>Exploding Dice applies to<select id="critical-scope"><option value="all">Everyone</option><option value="player">Adventurer only</option><option value="party">Adventurer and companions</option></select></label><small>Applied on reset or character import. Every maximum damage die rolls again on a critical hit.</small><button id="demo">Reset demonstration</button><button id="save">Export encounter JSON</button><label>Import Planner v2 character JSON <input id="file" type="file" accept=".json,application/json"></label></div></details>
 <div class="layout"><section><h2>Battlefield</h2><div class="battle-viewport" id="battle-viewport" aria-label="Battle map: mouse wheel to zoom, middle mouse drag to pan"><div class="board" id="board" aria-label="Tactical grid"></div></div>
 <div class="player-toolbar" aria-label="Player combat actions">
  <details class="action-group" open><summary>Action</summary><div class="controls compact-actions">
@@ -61,14 +61,14 @@ const activeActor=()=>state?.actors.find(a=>a.id===state.order[state.index]);
 const makeActor=(id,team,position,initiative)=>({id,team,position,initiative,dexterityModifier:1,maxHp:18,hp:18,ac:13,speed:30,attacks:[{id:'practice-sword',kind:'melee',reach:5,bonus:4,damage:[{type:'slashing',count:1,sides:6,bonus:2}]}],spells:[],conditions:[],spellSlots:[],classAbilities:[]});
 function reset(player){
  if(npcTimer!==null){clearTimeout(npcTimer);npcTimer=null;}plannedRoute=null;moving=false;spellAim=false;spellTargets=[];spellOrigin=null;dragTargetId=null;
- const weapon=(id,kind,bonus,count,sides,flat,type,range=80)=>({id,kind,...(kind==='melee'?{reach:5}:{normalRange:range,longRange:range*4}),bonus,damage:[{type,count,sides,bonus:flat}],weaponId:id,weaponAttack:true,opportunityEligible:kind==='melee'});
+ const weapon=(id,kind,bonus,count,sides,flat,type,range=80)=>({id,kind,...(kind==='melee'?{reach:5}:{normalRange:range,longRange:range*4}),bonus,damage:[{type,count,sides,bonus:flat}],weaponId:id,weaponAttack:true,finesse:id==='rapier',rangedWeapon:['shortbow','heavy-crossbow'].includes(id),opportunityEligible:kind==='melee'});
  const classActor=(id,role,position,initiative,cls,hp,ac,attacks,abilities=[],resources={},spells=[],slots=[])=>({
   ...makeActor(id,'party',position,initiative),name:id==='adventurer'?'Adventurer':id.replace('ally-',''),
   className:cls,level:4,proficiencyBonus:2,maxHp:hp,hp,ac,attacks,classAbilities:abilities,classResources:resources,spells,spellSlots:slots,
   deathSaveEnabled:true,constitutionSaveBonus:cls==='Fighter'?4:2
  });
- const fighterAbilities=[{id:'second-wind',kind:'second-wind',resourceId:'fighter:second-wind',fighterLevel:4}];
- const fighterResources={'fighter:second-wind':{max:2,remaining:2,shortRest:1,longRest:'all'}};
+ const fighterAbilities=[{id:'second-wind',kind:'second-wind',resourceId:'fighter:second-wind',fighterLevel:4},{id:'action-surge',kind:'action-surge',resourceId:'fighter:action-surge'}];
+ const fighterResources={'fighter:second-wind':{max:2,remaining:2,shortRest:1,longRest:'all'},'fighter:action-surge':{max:1,remaining:1,shortRest:'all',longRest:'all'}};
  const demo=classActor('adventurer','defender',{x:2,y:6},18,'Fighter',36,18,[weapon('longsword','melee',5,1,8,3,'slashing'),weapon('javelin','ranged',5,1,6,3,'piercing',30)],fighterAbilities,fighterResources);
  const a=player||demo;
  const clericSpells=[
@@ -104,7 +104,7 @@ function reset(player){
  npcRoles.clear();for(const ally of allies)npcRoles.set(ally.id,ally.id.replace('ally-',''));
  npcRoles.set('adventurer','defender');npcRoles.set('enemy-ogre-a','aggressor');npcRoles.set('enemy-ogre-b','aggressor');
  npcRoles.set('enemy-veteran','defender');npcRoles.set('enemy-boss-a','skirmisher');npcRoles.set('enemy-boss-b','skirmisher');
- state=R.createEncounter({actors,grid:{width:12,height:12,blocked:[{x:5,y:2},{x:5,y:3},{x:5,y:4},{x:6,y:8},{x:6,y:9}],difficult:[{x:5,y:6},{x:6,y:6}]}});
+ state=R.createEncounter({actors,rules:{criticalMode:document.getElementById('critical-rule').value,criticalScope:document.getElementById('critical-scope').value},grid:{width:12,height:12,blocked:[{x:5,y:2},{x:5,y:3},{x:5,y:4},{x:6,y:8},{x:6,y:9}],difficult:[{x:5,y:6},{x:6,y:6}]}});
  history=[{type:'encounter-started',round:state.round}];lastLoggedRound=state.round;selectedTarget=null;status.textContent='Encounter ready';render();scheduleNpc();
 }
 function encounterOutcome(s){
@@ -229,7 +229,7 @@ function npcDecision(){
    const expected=p=>(p.damage||[]).reduce((n,d)=>n+(d.count||0)*((d.sides||0)+1)/2+(d.bonus||0),0);
    legal.sort((a,b)=>expected(b)-expected(a));
    if(reactor?.hp>0&&!reactor.dead&&reactor.reactionAvailable!==false&&mover?.hp>0&&legal.length){
-    issue('opportunity-attack',{actorId:reactor.id,attackId:legal[0].id},attackDice(legal[0]));
+    issue('opportunity-attack',{actorId:reactor.id,attackId:legal[0].id},attackDice(legal[0],R.criticalModeFor(state,reactor)));
    }else issue('reaction-pass',{actorId:choice.actorId});
   }
   return;
@@ -247,13 +247,15 @@ function npcDecision(){
  const blocked=new Set(state.grid.blocked.map(p=>p.x+','+p.y));
  const occupied=new Set(state.actors.filter(a=>a.id!==actor.id&&a.hp>0).map(a=>a.position.x+','+a.position.y));
  const difficult=new Set(state.grid.difficult.map(p=>p.x+','+p.y));
- const profiles=actor.attacks||[];
+ const profiles=(actor.attacks||[]).filter(p=>actor.inventory==null||(!p.inventoryKey||actor.inventory[p.inventoryKey]>0)&&(!p.ammunition||actor.inventory[p.ammoKey]>0));
  const role=npcRole(actor.id);
  const plan=npcTeamPlan(actor,enemies,distance);
  if(!profiles.length&&!actor.spells?.length){if(state.turn.actionAvailable)issue('dodge');else finishTurn();return;}
  // Spend useful bonus actions before the ordinary attack. The engine validates
  // resource pools, spell slots, casting time, and the bonus-action limit.
  if(state.turn.bonusActionAvailable){
+  const rage=actor.classAbilities?.find(a=>a.kind==='rage'&&(actor.classResources?.[a.resourceId]?.remaining||0)>0);
+  if(rage&&!actor.rage&&!actor.heavyArmor&&profiles.some(p=>p.kind==='melee')&&enemies.some(e=>distance(actor.position,e.position)<=30)){issue('use-class-ability',{abilityId:rage.id});return;}
   const heal=actor.spells?.find(p=>p.id==='healing-word');
   const injured=state.actors.filter(a=>a.team===actor.team&&!a.dead&&a.hp<a.maxHp&&Math.max(Math.abs(a.position.x-actor.position.x),Math.abs(a.position.y-actor.position.y))*5<=60)
    .sort((a,b)=>a.hp/a.maxHp-b.hp/b.maxHp)[0];
@@ -282,12 +284,21 @@ function npcDecision(){
   const d=distance(actor.position,enemy.position);
   const inRange=profile.kind==='melee'?d>0&&d<=profile.reach:d>0&&d<=(profile.longRange||profile.normalRange||0);
   if(!inRange)continue;
-  attackOptions.push({enemy,profile,score:npcRoleScore(role,actor,enemy,profile,distance,plan)});
+  const cover=R.targetCover(state.grid,state.actors,actor,enemy);if(cover.kind==='total')continue;
+  attackOptions.push({enemy,profile,score:npcRoleScore(role,actor,enemy,profile,distance,plan)-(cover.acBonus||0)*2});
  }
  attackOptions.sort((a,b)=>b.score-a.score||a.enemy.hp-b.enemy.hp||a.enemy.id.localeCompare(b.enemy.id));
- if(attackOptions.length&&(state.turn.actionAvailable||(state.turn.attacksRemaining||0)>0)){
+ const surge=actor.classAbilities?.find(a=>a.kind==='action-surge'&&(actor.classResources?.[a.resourceId]?.remaining||0)>0);
+ if(attackOptions.length&&surge&&!state.turn.actionAvailable&&!state.turn.surgeActionAvailable&&!(state.turn.attacksRemaining||0)&&!state.turn.actionSurgeUsed){issue('use-class-ability',{abilityId:surge.id});return;}
+ if(attackOptions.length&&(state.turn.actionAvailable||state.turn.surgeActionAvailable||(state.turn.attacksRemaining||0)>0)){
   const {enemy,profile}=attackOptions[0];
-  const dice=attackDice(profile);
+  if(actor.sneakAttackDice&&(profile.finesse||profile.rangedWeapon)&&actor.sneakAttackTurn!==state.round+':'+state.index){
+   const packet=attackPacket(state,actor,profile,enemy,{sneak:true});
+   const preview=R.encounterCommand(state,{type:'attack',actorId:actor.id,expectedRevision:state.revision,...packet.command},packet.dice);
+   if(!preview.ok&&preview.reason==='sneak-attack-unavailable')delete packet.command.sneakAttack;
+   issue('attack',packet.command,packet.dice);return;
+  }
+  const dice=attackDice(profile,R.criticalModeFor(state,actor));
   issue('attack',{attackId:profile.id,targetId:enemy.id},dice);return;
  }
  // Search reachable cells by movement cost, including alternating diagonals.
@@ -295,7 +306,7 @@ function npcDecision(){
  const start={x:actor.position.x,y:actor.position.y,parity:(state.turn.diagonalSteps||0)%2,cost:0,first:null};
  const queue=[start],best=new Map([[start.x+','+start.y+','+start.parity,0]]);
  let choice=null;
- const goal=p=>npcPositionScore(role,p,actor,enemies,profiles,distance,plan);
+ const goal=p=>npcPositionScore(role,p,actor,enemies,profiles,distance,plan)+(enemies.some(e=>R.targetCover(state.grid,state.actors,{...actor,position:p},e).kind!=='total')?8:0);
  while(queue.length){
   queue.sort((a,b)=>a.cost-b.cost);
   const n=queue.shift(),id=n.x+','+n.y+','+n.parity;
@@ -379,6 +390,7 @@ function renderLog(){
    for(const part of e.damage)row(details,'Damage',part.amount+' '+part.type);
   }
   if(e.healing!==undefined)row(details,'Healing',e.healing+' HP');
+  if(e.criticalRule)row(details,'Exploding Dice',e.explosionCount+' extra '+(e.explosionCount===1?'die':'dice')+' · '+(e.criticalRule==='exploding-double'?'double base':'normal base'));
   if(e.sneakAttack)row(details,'Sneak Attack','Applied');if(e.divineSmite)row(details,'Divine Smite','Applied');
   for(const m of e.mastery||[])row(details,'Mastery',m.kind+(m.distance?' '+m.distance+' ft':'')+(m.save?' · '+(m.save.success?'Save succeeded':'Save failed'):''));
   if(e.type==='stunning-strike-resolved')row(details,'Stunning Strike',e.applied);
@@ -483,7 +495,7 @@ function spellCastPacket(s,actor,spell,slot,ids,origin,direction){
  const shared={};
  if(spell.healing)shared.healing=diceFor(scale(spell.healing));
  if(spell.damage&&spell.kind!=='attack')shared.damage=spell.damage.flatMap(p=>diceFor(scale({...p,sides:spell.injuredDieSides&&targets[0]?.hp<targets[0]?.maxHp?spell.injuredDieSides:p.sides})));
- const perTarget=()=>spell.kind==='attack'?attackDice({damage:spell.damage.map(scale)}):{save:{d20:die(20),secondD20:die(20)},concentrationD20:die(20)};
+ const perTarget=()=>spell.kind==='attack'?attackDice({damage:spell.damage.map(scale)},R.criticalModeFor(s,actor)):{save:{d20:die(20),secondD20:die(20)},concentrationD20:die(20)};
  const dice=spell.area||command.targetIds?{...shared,targets:Object.fromEntries(targets.map(a=>[a.id,perTarget()]))}:{...shared,...perTarget()};
  return {command,dice,targets};
 }
@@ -543,14 +555,14 @@ function attackChoices(s,actor,profile){
  return {sneak:!!actor.sneakAttackDice&&actor.sneakAttackTurn!==key&&!!(profile.finesse||profile.rangedWeapon&&profile.kind==='ranged'),reckless:!turn.attackRollMade&&abilities.some(a=>a.kind==='reckless-attack'),stunning:!!stun&&actor.stunningStrikeTurn!==key&&!!(profile.unarmed||profile.monkWeapon)&&resource(stun)>0,mastery:profile.mastery,smite,light:!turn.lightUsed&&profile.light&&(turn.lightWeapons||[]).some(id=>id!==profile.weaponId)&&(profile.mastery==='nick'||turn.bonusActionAvailable),cleave:!turn.cleaveUsed&&turn.cleaveOffer?.attackId===profile.id};
 }
 function attackPacket(s,actor,profile,target,options={}){
- const available=attackChoices(s,actor,profile),command={attackId:profile.id,targetId:target.id},dice=attackDice(profile);
+ const available=attackChoices(s,actor,profile),command={attackId:profile.id,targetId:target.id},mode=R.criticalModeFor(s,actor),dice=attackDice(profile,mode);
  const rider=(count,sides)=>{const normal=Array.from({length:count},()=>die(sides));return [normal,[...normal,...Array.from({length:count},()=>die(sides))]];};
  if(available.mastery){command.useMastery=options.useMastery!==false;if(available.mastery==='push')command.pushFeet=options.pushFeet??10;}
- if(options.sneak&&available.sneak){command.sneakAttack=true;[dice.sneakDamage,dice.sneakDamageCritical]=rider(actor.sneakAttackDice,6);}
+ if(options.sneak&&available.sneak){command.sneakAttack=true;[dice.sneakDamage,dice.sneakDamageCritical]=rider(actor.sneakAttackDice,6);if(mode!=='standard')dice.sneakExplosions=explosionRolls([{count:actor.sneakAttackDice,sides:6}],mode==='exploding-double'?dice.sneakDamageCritical:dice.sneakDamage,mode);}
  if(options.reckless&&available.reckless)command.reckless=true;
  if(options.stunning&&available.stunning)command.stunningStrike=true;
  const smite=available.smite.find(p=>p.source+':'+p.level===options.smite);
- if(smite){command.smite={source:smite.source,level:smite.level};[dice.smiteDamage,dice.smiteDamageCritical]=rider(1+smite.level+(['fiend','undead'].includes(target.creatureType)?1:0),8);}
+ if(smite){command.smite={source:smite.source,level:smite.level};const count=1+smite.level+(['fiend','undead'].includes(target.creatureType)?1:0);[dice.smiteDamage,dice.smiteDamageCritical]=rider(count,8);if(mode!=='standard')dice.smiteExplosions=explosionRolls([{count,sides:8}],mode==='exploding-double'?dice.smiteDamageCritical:dice.smiteDamage,mode);}
  return {command,dice};
 }
 const attackControl=id=>document.getElementById(id);
@@ -649,7 +661,7 @@ function renderCombatantStatus(){
    line('p',String(e.effectKey||e.spellId||e.kind).replace(/^spell:|^class:/,'')+(other?' · '+(other.name||other.id):'')+(e.repeatSave?' · repeat save':''));
   }
  };
- if(player){describe(player);line('p','HP '+player.hp+'/'+player.maxHp+(player.temporaryHp?' · '+player.temporaryHp+' temporary HP':''));
+ if(player){describe(player);line('p','Critical rule: '+(state.rules?.criticalMode??'standard')+' · '+(state.rules?.criticalScope??'all'));line('p','HP '+player.hp+'/'+player.maxHp+(player.temporaryHp?' · '+player.temporaryHp+' temporary HP':''));
   if(player.spells?.length||player.spellSlots?.some(n=>n>0)){const slots=(player.spellSlots||[]).flatMap((n,i)=>n>0?['L'+(i+1)+': '+n]:[]);line('p','Spell slots: '+(slots.join(' · ')||'none remaining'));}
   if(player.pactSlots)line('p','Pact Magic: '+player.pactSlots.remaining+' × level '+player.pactSlots.level);
   for(const [id,resource] of Object.entries(player.classResources||{}))line('p',id.replace(/[:_-]/g,' ')+' · '+resource.remaining+'/'+resource.max);
@@ -712,6 +724,7 @@ function render(){
  document.getElementById('attack').disabled=!playerCanAct||!(turn.actionAvailable||turn.surgeActionAvailable||(turn.attacksRemaining||0)>0);
  for(const id of ['dodge','dash','disengage','hide'])document.getElementById(id).disabled=!playerCanAct||!(turn.actionAvailable||turn.surgeActionAvailable);
  document.getElementById('round-heading').textContent='Round '+state.round;
+ document.getElementById('round-heading').title='Critical hits: '+(state.rules?.criticalMode??'standard')+' / '+(state.rules?.criticalScope??'all');
  document.getElementById('turn-resources').textContent=(acting?.id==='adventurer'?'Your turn · ':acting?.id+' acting · ')+'Action '+(turn.actionAvailable?'ready':'spent')+(turn.surgeActionAvailable?' · Surge ready':'')+((turn.attacksRemaining||0)>0?' · '+turn.attacksRemaining+' attacks left':'')+' · Bonus '+(turn.bonusActionAvailable?'ready':'spent')+' · '+turn.movementRemaining+' ft remaining';
  
  renderLog();
@@ -737,10 +750,19 @@ document.getElementById('death-save').onclick=()=>{const actor=activeActor();if(
 // The sandbox is a local demonstration. Random dice are generated here, not
 // in the deterministic rules engine; a future multiplayer host must own rolls.
 function die(sides){const n=new Uint32Array(1),limit=Math.floor(4294967296/sides)*sides;do{crypto.getRandomValues(n);}while(n[0]>=limit);return n[0]%sides+1;}
-function attackDice(profile){
+function attackDice(profile,mode='standard'){
  const d20=die(20),secondD20=die(20);
  const parts=profile.damage.map(p=>({normal:Array.from({length:p.count},()=>die(p.sides)),extra:Array.from({length:p.count},()=>die(p.sides))}));
- return {d20,secondD20,damage:parts.flatMap(p=>p.normal),criticalDamage:parts.flatMap(p=>[...p.normal,...p.extra]),concentrationD20:die(20),masterySave:{d20:die(20),secondD20:die(20)},stunningSave:{d20:die(20),secondD20:die(20)}};
+ const damage=parts.flatMap(p=>p.normal),criticalDamage=parts.flatMap(p=>[...p.normal,...p.extra]);
+ const damageExplosions=mode==='standard'?[]:explosionRolls(profile.damage,mode==='exploding-double'?criticalDamage:damage,mode);
+ return {d20,secondD20,damage,criticalDamage,damageExplosions,concentrationD20:die(20),masterySave:{d20:die(20),secondD20:die(20)},stunningSave:{d20:die(20),secondD20:die(20)}};
+}
+function explosionRolls(profile,base,mode){
+ const extra=[];let index=0;
+ for(const part of profile)for(let i=0;i<part.count*(mode==='exploding-double'?2:1);i++){
+  let value=base[index++];while(value===part.sides){if(extra.length>=1000)throw new RangeError('Explosion dice limit reached');value=die(part.sides);extra.push(value);}
+ }
+ return extra;
 }
 document.getElementById('attack').onclick=()=>playerAttack('attack');
 document.getElementById('light-attack').onclick=()=>playerAttack('light-attack');
@@ -759,7 +781,7 @@ document.getElementById('opportunity-reaction').onclick=()=>{
  if(!choice||choice.actorId!=='adventurer')return;
  const profile=state.actors.find(a=>a.id==='adventurer')?.attacks.find(a=>choice.attackIds.includes(a.id));
  if(!profile)return;
- issue('opportunity-attack',{actorId:'adventurer',attackId:profile.id},attackDice(profile));
+ issue('opportunity-attack',{actorId:'adventurer',attackId:profile.id},attackDice(profile,R.criticalModeFor(state,state.actors.find(a=>a.id==='adventurer'))));
 };
 document.querySelector('#save').onclick=()=>{
  const blob=new Blob([JSON.stringify({format:'AdventurerCombatSandbox',version:1,state,outcome:encounterOutcome(state),events:history},null,2)],{type:'application/json'});
