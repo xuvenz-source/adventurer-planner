@@ -23,6 +23,7 @@ body{max-width:none;width:100%;margin:0;padding:12px 16px 150px}
 .cell.fallen .token-symbol{opacity:.38;filter:grayscale(1)}
 .cell .death-cross{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#fff;font-family:Arial,sans-serif;font-size:clamp(22px,3vw,38px);font-weight:900;line-height:1;text-shadow:0 1px 3px #000,0 0 5px #000;pointer-events:none;z-index:3}
 .cell.spell-area{box-shadow:inset 0 0 0 2px #b69deb;background:#51456b}.cell.spell-target{outline:3px solid #edb6ff;outline-offset:-4px}.cell.spell-origin{outline:3px solid #f2d292;outline-offset:-4px}#spellbook-list{max-height:280px}#spellbook-list label{display:grid;gap:3px;margin:4px 0}#spellbook-list [hidden]{display:none}#spell-details,#spell-hint{font:12px/1.4 system-ui}#spell-aim[aria-pressed="true"]{border-color:#d8a5ff;background:#57446c}
+#attack-options{display:grid;gap:4px}#attack-options label{margin:3px 0;display:flex;align-items:center;gap:6px}#attack-options label[hidden]{display:none}#attack-options input[type=checkbox]{width:auto;height:auto}#attack-options select{max-width:150px}#light-attack[hidden],#cleave-attack[hidden]{display:none}
 </style></head><body>
 <h1>Adventurer · Combat Sandbox</h1>
 <p>Internal rules-engine prototype. No campaign progression; the sandbox rolls dice locally. Click a reachable square to preview the route, then click it again to confirm movement; commands are validated by the shared rules engine.</p>
@@ -30,13 +31,13 @@ body{max-width:none;width:100%;margin:0;padding:12px 16px 150px}
 <div class="layout"><section><h2>Battlefield</h2><div class="battle-viewport" id="battle-viewport" aria-label="Battle map: mouse wheel to zoom, middle mouse drag to pan"><div class="board" id="board" aria-label="Tactical grid"></div></div>
 <div class="player-toolbar" aria-label="Player combat actions">
  <details class="action-group" open><summary>Action</summary><div class="controls compact-actions">
- <details class="action-picker"><summary title="Choose equipped weapon or unarmed strike" aria-label="Weapon and unarmed attacks"><span class="parchment-icon" aria-hidden="true">⚔</span></summary><div class="picker-content"><label>Equipped attack <select id="attack-profile" aria-label="Attack profile"></select></label><small>Choose the attack used by the Attack button. Weapon swapping from inventory is not yet implemented.</small></div></details>
+ <details class="action-picker"><summary title="Choose equipped weapon or unarmed strike" aria-label="Weapon and unarmed attacks"><span class="parchment-icon" aria-hidden="true">⚔</span></summary><div class="picker-content"><label>Equipped attack <select id="attack-profile" aria-label="Attack profile"></select></label><div id="attack-options"><label id="mastery-option" hidden><input id="use-mastery" type="checkbox" checked> <span id="mastery-name"></span></label><label id="push-option" hidden>Push distance <select id="push-feet"><option value="0">0 ft</option><option value="5">5 ft</option><option value="10" selected>10 ft</option></select></label><label id="sneak-option" hidden><input id="sneak-attack" type="checkbox"> Sneak Attack</label><label id="reckless-option" hidden><input id="reckless-attack" type="checkbox"> Reckless Attack</label><label id="stunning-option" hidden><input id="stunning-strike" type="checkbox"> Stunning Strike</label><label id="smite-option" hidden>Divine Smite <select id="smite-source"><option value="">None</option></select></label></div><small id="attack-options-hint">Weapon swapping from inventory is not yet implemented.</small></div></details>
  <details class="action-picker"><summary title="Spellbook" aria-label="Spellbook"><span class="parchment-icon" aria-hidden="true">✧</span></summary><div class="picker-content"><div id="spellbook-list" class="spellbook-list"><label>Spell <select id="spell-choice"></select></label><label>Cast using <select id="spell-slot"></select></label><label id="spell-facing-label" hidden>Direction <select id="spell-facing"><option value="0,-1">North</option><option value="1,-1">North-east</option><option value="1,0">East</option><option value="1,1">South-east</option><option value="0,1">South</option><option value="-1,1">South-west</option><option value="-1,0">West</option><option value="-1,-1">North-west</option></select></label><div id="spell-details"></div></div><button id="spell-aim">Select on map</button><button id="spell-cast">Cast spell</button><small id="spell-hint"></small></div></details>
- <button id="attack" class="primary-attack">Attack</button>
+ <button id="attack" class="primary-attack">Attack</button><button id="light-attack" hidden>Light extra attack</button><button id="cleave-attack" hidden>Cleave attack</button>
  <button id="dodge" title="Dodge action">Dodge</button><button id="dash" title="Dash action">Dash</button><button id="disengage" title="Disengage action">Disengage</button><button id="hide" title="Hide action">Hide</button>
  </div></details>
  <details class="action-group"><summary>Bonus Action</summary><div class="controls" id="bonus-actions"><span class="action-placeholder">No bonus actions available yet</span></div></details>
- <details class="action-group"><summary>Free Action</summary><div class="controls"><span class="action-placeholder">Movement: select a destination on the map</span></div></details>
+ <details class="action-group"><summary>Free Action</summary><div class="controls" id="free-actions"><span class="action-placeholder">Movement: select a destination on the map</span></div></details>
  <div class="end-group"><button id="end">End turn</button><button id="death-save" hidden>Roll death save</button><span id="turn-resources"></span></div>
  <div class="reaction-controls" aria-label="Pending reaction"><button id="pass-reaction" hidden>Decline reaction</button><button id="opportunity-reaction" hidden>Opportunity attack</button><button id="shield-reaction" hidden>Shield reaction</button><button id="dodge-reaction" hidden>Uncanny Dodge</button></div>
  <span id="status" role="status" aria-live="polite"></span>
@@ -337,7 +338,7 @@ function renderLog(){
  const who=id=>state.actors.find(a=>a.id===id)?.name||String(id||'Combatant').replace(/-/g,' ');
  const add=(parent,tag,cls,value)=>{const node=document.createElement(tag);node.className=cls;node.textContent=value;parent.append(node);return node;};
  const row=(parent,label,value)=>{const r=add(parent,'div','roll-row','');add(r,'span','roll-label',label);add(r,'strong','roll-value',String(value));};
- const visible=history.filter(e=>['attack-resolved','opportunity-attack-resolved','spell-attack-resolved','spell-resolved','zone-created','ongoing-spell-damage','zone-damage','condition-repeat-save','death-save','round-started'].includes(e.type)).slice(-40);
+ const visible=history.filter(e=>['attack-resolved','opportunity-attack-resolved','spell-attack-resolved','spell-resolved','zone-created','ongoing-spell-damage','zone-damage','condition-repeat-save','stunning-strike-resolved','class-ability-resolved','rage-extended','death-save','round-started'].includes(e.type)).slice(-40);
  for(const e of visible){
   if(e.type==='round-started'){add(log,'div','round-divider','Round '+e.round);continue;}
   const card=add(log,'article','combat-card'+(e.hit===false?' miss':''),'');
@@ -346,7 +347,7 @@ function renderLog(){
   const attackProfile=source?.attacks?.find(p=>p.id===e.attackId);
   const spellProfile=source?.spells?.find(p=>p.id===e.spellId);
   const spell=['spell-resolved','spell-attack-resolved','zone-created','ongoing-spell-damage','zone-damage','condition-repeat-save'].includes(e.type);
-  const heading=e.type==='death-save'?'Death Save':spell?(e.spellName||(spellProfile&&spellLabel(spellProfile))||e.spellId||'Spell'):String(e.attackName||attackProfile?.name||attackProfile?.weaponId||e.attackId||'Attack').replace(/^planner-attack-/,'Attack #').replace(/-/g,' ');
+  const heading=e.type==='death-save'?'Death Save':e.type==='stunning-strike-resolved'?'Stunning Strike':e.type==='class-ability-resolved'?String(e.abilityId).replace(/-/g,' '):e.type==='rage-extended'?'Rage extended':spell?(e.spellName||(spellProfile&&spellLabel(spellProfile))||e.spellId||'Spell'):String(e.attackName||attackProfile?.name||attackProfile?.weaponId||e.attackId||'Attack').replace(/^planner-attack-/,'Attack #').replace(/-/g,' ');
   const header=add(card,'header','roll-header'+(spell?' spell-header':''),'');
   add(header,'strong','roll-title',heading);
   add(header,'span','roll-subtitle',actor);
@@ -362,6 +363,9 @@ function renderLog(){
    for(const part of e.damage)row(details,'Damage',part.amount+' '+part.type);
   }
   if(e.healing!==undefined)row(details,'Healing',e.healing+' HP');
+  if(e.sneakAttack)row(details,'Sneak Attack','Applied');if(e.divineSmite)row(details,'Divine Smite','Applied');
+  for(const m of e.mastery||[])row(details,'Mastery',m.kind+(m.distance?' '+m.distance+' ft':'')+(m.save?' · '+(m.save.success?'Save succeeded':'Save failed'):''));
+  if(e.type==='stunning-strike-resolved')row(details,'Stunning Strike',e.applied);
   if(e.castLevel!==undefined)row(details,'Cast',e.castLevel===0?'Cantrip':'Level '+e.castLevel+(e.slotSource==='pact'?' (Pact)':''));
   if(e.type==='zone-created')row(details,'Area','Persistent zone created');
   if(e.saveSuccess!==undefined)row(details,'Save',e.saveSuccess?'Success':'Failure');
@@ -501,6 +505,56 @@ function renderSpellControls(actor,playerCanAct){
  spellControl('spell-details').textContent=spell?[(spell.action==='bonusAction'?'Bonus action':'Action'),spell.range+' ft',spell.kind,spell.concentration?'Concentration':null,spell.area?spell.area.shape+' '+spell.area.size+' ft':null].filter(Boolean).join(' · '):'No executable spells available';
  spellControl('spell-hint').textContent=!spell?'':!spell.componentsReady?'Required material components are unavailable.':!slots.length?'No available slot for this spell.':!ready?'Casting action unavailable.':spell.area?(spell.area.origin==='caster'?'Area centred on you. Choose direction if needed.':spellOrigin?'Origin: '+(spellOrigin.x+1)+', '+(spellOrigin.y+1):'Select an area origin on the map.'):spell.target==='self'?'Targets yourself.':('Targets: '+(targets.map(id=>state.actors.find(a=>a.id===id)?.name||id).join(', ')||'none')+' ('+targets.length+'/'+(spell.maxTargets+spell.upcastTargets*((slot?.level??spell.level)-spell.level))+')');
 }
+// Optional attack riders are selected before the roll. The engine validates
+// eligibility, spends resources only when appropriate and selects critical dice.
+function attackChoices(s,actor,profile){
+ if(!actor||!profile)return {sneak:false,reckless:false,stunning:false,mastery:null,smite:[],light:false,cleave:false};
+ const turn=s.turn,key=s.round+':'+s.index,abilities=actor.classAbilities||[],resource=a=>actor.classResources?.[a?.resourceId]?.remaining||0;
+ const smiteAbility=abilities.find(a=>a.kind==='divine-smite'),stun=abilities.find(a=>a.kind==='stunning-strike');
+ const smite=[];
+ if(smiteAbility&&turn.bonusActionAvailable&&!actor.rage&&profile.kind==='melee'&&(profile.weaponAttack||profile.unarmed)&&!actor.conditions?.includes('silenced')){
+  if(resource(smiteAbility)>0)smite.push({source:'free',level:1,label:'Free use ('+resource(smiteAbility)+' left)'});
+  if(!turn.spellSlotSpent){
+   (actor.spellSlots||[]).forEach((n,i)=>{if(n>0)smite.push({source:'standard',level:i+1,label:'Spell slot '+(i+1)+' ('+n+' left)'});});
+   if(actor.pactSlots?.remaining>0)smite.push({source:'pact',level:actor.pactSlots.level,label:'Pact slot '+actor.pactSlots.level+' ('+actor.pactSlots.remaining+' left)'});
+  }
+ }
+ return {sneak:!!actor.sneakAttackDice&&actor.sneakAttackTurn!==key&&!!(profile.finesse||profile.rangedWeapon&&profile.kind==='ranged'),reckless:!turn.attackRollMade&&abilities.some(a=>a.kind==='reckless-attack'),stunning:!!stun&&actor.stunningStrikeTurn!==key&&!!(profile.unarmed||profile.monkWeapon)&&resource(stun)>0,mastery:profile.mastery,smite,light:!turn.lightUsed&&profile.light&&(turn.lightWeapons||[]).some(id=>id!==profile.weaponId)&&(profile.mastery==='nick'||turn.bonusActionAvailable),cleave:!turn.cleaveUsed&&turn.cleaveOffer?.attackId===profile.id};
+}
+function attackPacket(s,actor,profile,target,options={}){
+ const available=attackChoices(s,actor,profile),command={attackId:profile.id,targetId:target.id},dice=attackDice(profile);
+ const rider=(count,sides)=>{const normal=Array.from({length:count},()=>die(sides));return [normal,[...normal,...Array.from({length:count},()=>die(sides))]];};
+ if(available.mastery){command.useMastery=options.useMastery!==false;if(available.mastery==='push')command.pushFeet=options.pushFeet??10;}
+ if(options.sneak&&available.sneak){command.sneakAttack=true;[dice.sneakDamage,dice.sneakDamageCritical]=rider(actor.sneakAttackDice,6);}
+ if(options.reckless&&available.reckless)command.reckless=true;
+ if(options.stunning&&available.stunning)command.stunningStrike=true;
+ const smite=available.smite.find(p=>p.source+':'+p.level===options.smite);
+ if(smite){command.smite={source:smite.source,level:smite.level};[dice.smiteDamage,dice.smiteDamageCritical]=rider(1+smite.level+(['fiend','undead'].includes(target.creatureType)?1:0),8);}
+ return {command,dice};
+}
+const attackControl=id=>document.getElementById(id);
+function selectedAttack(actor){return actor?.attacks?.find(a=>a.id===attackControl('attack-profile').value);}
+function renderAttackControls(actor,ready){
+ const p=selectedAttack(actor),a=attackChoices(state,actor,p);
+ for(const [wrapper,input,enabled] of [['sneak-option','sneak-attack',a.sneak],['reckless-option','reckless-attack',a.reckless],['stunning-option','stunning-strike',a.stunning]]){
+  attackControl(wrapper).hidden=!enabled;attackControl(input).disabled=!ready||!enabled;if(!enabled||!ready)attackControl(input).checked=false;
+ }
+ attackControl('mastery-option').hidden=!a.mastery;attackControl('mastery-name').textContent=a.mastery?'Use '+a.mastery+' mastery':'';
+ attackControl('push-option').hidden=a.mastery!=='push'||!attackControl('use-mastery').checked;
+ const select=attackControl('smite-source'),prior=select.value;select.replaceChildren();const none=document.createElement('option');none.value='';none.textContent='None';select.append(none);
+ for(const smite of a.smite){const o=document.createElement('option');o.value=smite.source+':'+smite.level;o.textContent=smite.label;select.append(o);}if(ready&&a.smite.some(v=>v.source+':'+v.level===prior))select.value=prior;
+ attackControl('smite-option').hidden=!a.smite.length;select.disabled=!ready;
+ attackControl('light-attack').hidden=!a.light||!ready;attackControl('light-attack').disabled=!ready||!a.light||p.mastery==='nick'&&!attackControl('use-mastery').checked&&!state.turn.bonusActionAvailable;
+ attackControl('cleave-attack').hidden=!a.cleave||!ready;attackControl('cleave-attack').disabled=!ready||!a.cleave;
+}
+function playerAttack(type,profileOverride=null){
+ const actor=activeActor(),profile=profileOverride||selectedAttack(actor),target=state.actors.find(a=>a.id===selectedTarget);
+ if(actor?.id!=='adventurer'||!profile||!target||target.dead){status.textContent='Choose a target and an equipped attack';return;}
+ const same=profile.id===selectedAttack(actor)?.id,options={useMastery:!same||attackControl('use-mastery').checked,pushFeet:same?Number(attackControl('push-feet').value):10,sneak:same&&attackControl('sneak-attack').checked,reckless:same&&attackControl('reckless-attack').checked,stunning:same&&attackControl('stunning-strike').checked,smite:same?attackControl('smite-source').value:''};
+ if(type==='light-attack'&&options.smite&&!(profile.mastery==='nick'&&options.useMastery)){status.textContent='A Light bonus-action attack cannot also spend a bonus action on Divine Smite';return;}
+ const packet=attackPacket(state,actor,profile,target,options);
+ issue(type,packet.command,packet.dice);
+}
 function render(){
  board.replaceChildren();const active=state.order[state.index];
  const aimed=chosenSpell(),caster=state.actors.find(a=>a.id==='adventurer');
@@ -524,28 +578,34 @@ function render(){
  const current=activeActor();
  const playerReady=current?.id==='adventurer'&&!moving&&!state.pendingDefense&&!state.pendingMovement&&!boundaryPending(state,current);
  const playerCanAct=playerReady&&current.hp>0&&!current.dead&&!R.conditionEffects(current.conditions||[]).incapacitated;
+ const addButton=(dock,label,handler)=>{const button=document.createElement('button');button.textContent=label;button.onclick=handler;dock.append(button);};
+ const freeDock=document.getElementById('free-actions');freeDock.textContent='Movement: select a destination on the map';
+ const addBonus=(label,handler)=>addButton(bonusDock,label,handler);
+ if(playerCanAct){const surge=current.classAbilities?.find(a=>a.kind==='action-surge'&&current.classResources?.[a.resourceId]?.remaining>0);if(surge&&!state.turn.actionSurgeUsed)addButton(freeDock,'Action Surge',()=>issue('use-class-ability',{abilityId:surge.id}));}
  if(playerCanAct&&state.turn.bonusActionAvailable){
-  const addBonus=(label,handler)=>{const button=document.createElement('button');button.textContent=label;button.onclick=handler;bonusDock.append(button);};
   for(const ability of current.classAbilities||[]){
-   const available=ability.kind==='cunning-action'||ability.kind==='martial-arts'||(current.classResources?.[ability.resourceId]?.remaining||0)>0;
+   const uses=current.classResources?.[ability.resourceId]?.remaining||0;
+   const available=['cunning-action','martial-arts','patient-defense','step-of-wind'].includes(ability.kind)||uses>0;
    if(!available)continue;
    if(ability.kind==='second-wind')addBonus('Second Wind',()=>issue('use-class-ability',{abilityId:ability.id},{d10:die(10)}));
    if(ability.kind==='cunning-action')for(const action of ['dash','disengage'])addBonus('Cunning '+action,()=>issue('use-class-ability',{abilityId:ability.id,action}));
-   if(ability.kind==='patient-defense'||ability.kind==='step-of-wind')addBonus(ability.kind.replace(/-/g,' '),()=>issue('use-class-ability',{abilityId:ability.id,enhanced:false}));
+   if(ability.kind==='patient-defense'||ability.kind==='step-of-wind'){addBonus(ability.kind.replace(/-/g,' '),()=>issue('use-class-ability',{abilityId:ability.id,enhanced:false}));if(uses>0)addBonus(ability.kind.replace(/-/g,' ')+' (1 Focus)',()=>issue('use-class-ability',{abilityId:ability.id,enhanced:true}));}
+   if(ability.kind==='rage'&&!current.rage&&!current.heavyArmor)addBonus('Rage ('+uses+' left)',()=>issue('use-class-ability',{abilityId:ability.id}));
    if(ability.kind==='flurry-of-blows'||ability.kind==='martial-arts')addBonus(ability.kind.replace(/-/g,' '),()=>issue('use-class-ability',{abilityId:ability.id}));
   }
-  if(state.turn.unarmedBonusRemaining>0)for(const profile of current.attacks||[])if(profile.unarmed)addBonus('Bonus unarmed strike',()=>{if(selectedTarget)issue('bonus-unarmed-attack',{attackId:profile.id,targetId:selectedTarget},attackDice(profile));});
+  if(current.rage)addBonus('Extend Rage',()=>issue('extend-rage'));
  }
+ if(playerCanAct&&state.turn.unarmedBonusRemaining>0)for(const profile of current.attacks||[])if(profile.unarmed)addBonus('Bonus unarmed strike ('+state.turn.unarmedBonusRemaining+' left)',()=>playerAttack('bonus-unarmed-attack',profile));
  if(!bonusDock.children.length)bonusDock.textContent='No available bonus actions';
- const turn=state.turn;summary.replaceChildren();const acting=state.actors.find(a=>a.id===active);const picker=document.getElementById('attack-profile');const prior=picker.value;picker.replaceChildren();for(const attack of (acting?.attacks||[])){const option=document.createElement('option');option.value=attack.id;option.textContent=attack.id+' (+'+attack.bonus+')';picker.append(option);}if(acting?.attacks?.some(a=>a.id===prior))picker.value=prior;renderSpellControls(state.actors.find(a=>a.id==='adventurer'),playerCanAct);for(const [id,choice] of [['pass-reaction','pass'],['shield-reaction','shield'],['dodge-reaction','uncanny-dodge']]){document.getElementById(id).hidden=!(state.pendingDefense?state.pendingDefense.targetId==='adventurer'&&(choice==='pass'||state.pendingDefense.choices.includes(choice)):id==='pass-reaction'&&state.pendingMovement?.candidates?.[0]?.actorId==='adventurer');}
+ const turn=state.turn;summary.replaceChildren();const acting=state.actors.find(a=>a.id===active);const picker=document.getElementById('attack-profile');const prior=picker.value;picker.replaceChildren();for(const attack of (acting?.attacks||[])){const option=document.createElement('option');option.value=attack.id;option.textContent=attack.id+' (+'+attack.bonus+')';picker.append(option);}if(acting?.attacks?.some(a=>a.id===prior))picker.value=prior;renderAttackControls(acting,playerCanAct);renderSpellControls(state.actors.find(a=>a.id==='adventurer'),playerCanAct);for(const [id,choice] of [['pass-reaction','pass'],['shield-reaction','shield'],['dodge-reaction','uncanny-dodge']]){document.getElementById(id).hidden=!(state.pendingDefense?state.pendingDefense.targetId==='adventurer'&&(choice==='pass'||state.pendingDefense.choices.includes(choice)):id==='pass-reaction'&&state.pendingMovement?.candidates?.[0]?.actorId==='adventurer');}
  document.getElementById('opportunity-reaction').hidden=!!state.pendingDefense||!(state.pendingMovement?.candidates?.[0]?.actorId==='adventurer'&&state.pendingMovement.candidates[0].attackIds.length);
  const saveRequired=playerReady&&turn.deathSaveRequired&&current.hp===0&&!current.dead&&!current.stable;
  document.getElementById('death-save').hidden=!saveRequired;
  document.getElementById('end').disabled=!playerReady||saveRequired;
- document.getElementById('attack').disabled=!playerCanAct||!(turn.actionAvailable||(turn.attacksRemaining||0)>0);
- for(const id of ['dodge','dash','disengage','hide'])document.getElementById(id).disabled=!playerCanAct||!turn.actionAvailable;
+ document.getElementById('attack').disabled=!playerCanAct||!(turn.actionAvailable||turn.surgeActionAvailable||(turn.attacksRemaining||0)>0);
+ for(const id of ['dodge','dash','disengage','hide'])document.getElementById(id).disabled=!playerCanAct||!(turn.actionAvailable||turn.surgeActionAvailable);
  document.getElementById('round-heading').textContent='Round '+state.round;
- document.getElementById('turn-resources').textContent=(acting?.id==='adventurer'?'Your turn · ':acting?.id+' acting · ')+'Action '+(turn.actionAvailable?'ready':'spent')+' · Bonus '+(turn.bonusActionAvailable?'ready':'spent')+' · '+turn.movementRemaining+' ft remaining';
+ document.getElementById('turn-resources').textContent=(acting?.id==='adventurer'?'Your turn · ':acting?.id+' acting · ')+'Action '+(turn.actionAvailable?'ready':'spent')+(turn.surgeActionAvailable?' · Surge ready':'')+((turn.attacksRemaining||0)>0?' · '+turn.attacksRemaining+' attacks left':'')+' · Bonus '+(turn.bonusActionAvailable?'ready':'spent')+' · '+turn.movementRemaining+' ft remaining';
  
  renderLog();
 }
@@ -573,17 +633,13 @@ function die(sides){const n=new Uint32Array(1),limit=Math.floor(4294967296/sides
 function attackDice(profile){
  const d20=die(20),secondD20=die(20);
  const parts=profile.damage.map(p=>({normal:Array.from({length:p.count},()=>die(p.sides)),extra:Array.from({length:p.count},()=>die(p.sides))}));
- return {d20,secondD20,damage:parts.flatMap(p=>p.normal),criticalDamage:parts.flatMap(p=>[...p.normal,...p.extra]),concentrationD20:die(20),masterySave:die(20),stunningSave:die(20)};
+ return {d20,secondD20,damage:parts.flatMap(p=>p.normal),criticalDamage:parts.flatMap(p=>[...p.normal,...p.extra]),concentrationD20:die(20),masterySave:{d20:die(20),secondD20:die(20)},stunningSave:{d20:die(20),secondD20:die(20)}};
 }
-document.getElementById('attack').onclick=()=>{
- if(state.pendingDefense){status.textContent='Resolve the pending defense first';return;}
- const active=state.actors.find(a=>a.id===state.order[state.index]);
- const profile=active.attacks.find(a=>a.id===document.getElementById('attack-profile').value);
- if(!profile||!selectedTarget){status.textContent='Choose a target and an equipped attack';return;}
- // The rules engine selects the correct dice pool after assessing roll mode.
- const dice=attackDice(profile);
- issue('attack',{attackId:profile.id,targetId:selectedTarget},dice);
-};
+document.getElementById('attack').onclick=()=>playerAttack('attack');
+document.getElementById('light-attack').onclick=()=>playerAttack('light-attack');
+document.getElementById('cleave-attack').onclick=()=>playerAttack('cleave-attack');
+document.getElementById('attack-profile').onchange=()=>{for(const id of ['sneak-attack','reckless-attack','stunning-strike'])attackControl(id).checked=false;attackControl('use-mastery').checked=true;attackControl('smite-source').value='';renderAttackControls(activeActor(),activeActor()?.id==='adventurer'&&!state.pendingDefense&&!state.pendingMovement&&!boundaryPending(state,activeActor()));};
+document.getElementById('use-mastery').onchange=()=>renderAttackControls(activeActor(),activeActor()?.id==='adventurer'&&!state.pendingDefense&&!state.pendingMovement&&!boundaryPending(state,activeActor()));
 for(const [id,choice] of [['pass-reaction','pass'],['shield-reaction','shield'],['dodge-reaction','uncanny-dodge']])document.getElementById(id).onclick=()=>{
  if(state.pendingMovement&&!state.pendingDefense){if(choice==='pass'&&state.pendingMovement.candidates?.[0]?.actorId==='adventurer')issue('reaction-pass',{actorId:'adventurer'});return;}
  if(!state.pendingDefense)return;
