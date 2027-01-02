@@ -19,7 +19,7 @@ const path=require('node:path');
   assert.match(await page.locator('#creation-review').innerText(),/Level: 1/);
   assert.equal(await page.locator('#create-confirm').isVisible(),true);
   await page.locator('#create-back').click();
-  assert.equal(await page.locator('[data-create-panel="1"]').isVisible(),true);
+  assert.equal(await page.locator('[data-create-panel="5"]').isVisible(),true);
   console.log('PASS: character creation wizard introduction, review, and back navigation');
   await page.locator('[data-create-step="5"]').click();
   await page.locator('#create-review-button').click();
