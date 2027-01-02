@@ -200,6 +200,30 @@ const path=require('node:path');
  assert.equal(crit.explosionCount,2);assert.equal(crit.criticalRule,'exploding');assert.deepEqual(crit.explodingDice,[{type:'slashing',sides:12}]);
  assert.ok(await page.locator('#log').innerText().then(s=>s.includes('Exploding Dice')&&s.includes('2 extra dice')));
  console.log('PASS: live campaign critical-rule selection, normalized 2d6 → 1d12, chained explosions and journal');
+ // Post-combat recovery through the real controls, then carry state forward.
+ await page.evaluate(()=>{
+  if(npcTimer!==null)clearTimeout(npcTimer);npcTimer=null;die=s=>Math.min(s,4);resetSpellAim();dragTargetId=null;
+  const player={...makeActor('adventurer','party',{x:1,y:1},20),hp:3,maxHp:18,abilityModifiers:{con:2},hitDice:[{sides:10,max:2,remaining:2}],spellSlots:[0],spellSlotMaximums:[2],inventory:{arrow:2}};
+  const enemy={...makeActor('enemy','enemy',{x:2,y:1},8),hp:0};
+  state=R.createEncounter({actors:[player,enemy],grid:{width:8,height:8},rules:{criticalMode:'exploding',criticalScope:'player'}});state={...state,actors:state.actors.map(a=>a.id==='adventurer'?{...a,spentAmmunition:{arrow:4}}:a)};history=[];selectedTarget=null;render();
+ });
+ assert.equal(await page.locator('#recovery-panel').isVisible(),true);
+ await page.getByRole('button',{name:'Recover ammunition',exact:true}).click();
+ assert.equal(await page.evaluate(()=>state.actors[0].inventory.arrow),4);
+ assert.equal(await page.getByRole('button',{name:'Recover ammunition',exact:true}).isDisabled(),true);
+ await page.getByRole('button',{name:'Begin short rest',exact:true}).click();
+ await page.getByRole('button',{name:/Spend d10/}).click();
+ assert.equal(await page.evaluate(()=>state.actors[0].hp),9);
+ await page.getByRole('button',{name:'Finish short rest',exact:true}).click();
+ assert.equal(await page.evaluate(()=>state.campaign.elapsedMinutes),61);
+ await page.getByRole('button',{name:'Continue training encounter',exact:true}).click();
+ assert.equal(await page.evaluate(()=>state.campaign.encounterNumber),2);
+ assert.equal(await page.evaluate(()=>state.actors.find(a=>a.id==='adventurer').hp),9);
+ assert.deepEqual(await page.evaluate(()=>state.actors.find(a=>a.id==='adventurer').spellSlots),[0]);
+ assert.equal(await page.evaluate(()=>state.actors.find(a=>a.id==='adventurer').hitDice[0].remaining),1);
+ assert.deepEqual(await page.evaluate(()=>state.rules),{criticalMode:'exploding',criticalScope:'player'});
+ assert.equal(await page.locator('#recovery-panel').isVisible(),false);
+ console.log('PASS: live ammunition recovery, short rest and next encounter with preserved resources');
  assert.deepEqual(errors,[]);
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});
