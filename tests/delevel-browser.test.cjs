@@ -133,6 +133,23 @@ const path=require('node:path');
   await page.locator('[data-create-step="7"]').click();
   assert.equal(await page.locator('[data-create-panel="7"]').isVisible(),true);
   console.log('PASS: guided equipment, skills and class-feature stages render without page errors');
+  const shopAudit=await page.evaluate(()=>{
+   const p=document.querySelector('#planner').contentWindow.AdventurerPlanner;
+   const initial=p.wizardShopCatalog(),product=initial.items.find(x=>x.cp>0&&x.cp<=initial.remaining);
+   if(!product)return {available:false,budget:initial.budget};
+   const bought=p.wizardShopBuy(product.key,1);
+   let overBudgetRejected=false;
+   try{p.wizardShopBuy(product.key,99);}catch(e){overBudgetRejected=true;}
+   const removed=p.wizardShopRemove(product.key);
+   return {available:true,spent:bought.spent,remaining:bought.remaining,overBudgetRejected,removed:!removed.purchases.some(x=>x.item===product.key)};
+  });
+  assert.equal(shopAudit.available,true);
+  assert.equal(shopAudit.spent>0,true);
+  assert.equal(shopAudit.remaining>=0,true);
+  assert.equal(shopAudit.overBudgetRejected,true);
+  assert.equal(shopAudit.removed,true);
+  console.log('PASS: guided starting shop purchase, gold budget and removal');
+
 
   await page.locator('[data-create-step="10"]').click();
   assert.equal(await page.locator('[data-create-panel="10"]').isVisible(),true);
