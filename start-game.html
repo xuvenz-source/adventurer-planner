@@ -171,6 +171,30 @@ function renderWizardClassChoices(){
   select.onchange=()=>{try{api.wizardClassChoice(choice.key,select.value);notice.textContent='';renderWizardClassChoices();}catch(error){notice.textContent=error.message;}};
   label.append(title,select);root.append(label);
  }
+ for(const mastery of api.wizardMasteryRules()){
+  const section=document.createElement('section'),heading=document.createElement('h4');heading.textContent=mastery.label+' — Weapon Mastery';section.append(heading);
+  for(let i=0;i<mastery.limit;i++){
+   const select=document.createElement('select');select.setAttribute('aria-label',mastery.label+' mastery '+(i+1));
+   select.add(new Option('Choose weapon mastery '+(i+1),''));
+   for(const weapon of mastery.eligible)select.add(new Option(weapon,weapon));
+   select.value=mastery.picked[i]||'';
+   select.onchange=()=>{try{api.wizardMasterySelect(mastery.id,i,select.value);notice.textContent='';renderWizardClassChoices();}catch(error){notice.textContent=error.message;}};
+   section.append(select);
+  }
+  root.append(section);
+ }
+ const expertise=api.wizardExpertiseRules();
+ if(expertise.total){
+  const section=document.createElement('section'),heading=document.createElement('h4');
+  heading.textContent='Expertise — '+expertise.used+' / '+expertise.total;section.append(heading);
+  for(const skill of [...new Set([...expertise.selected,...expertise.eligible])]){
+   const label=document.createElement('label'),checkbox=document.createElement('input');
+   checkbox.type='checkbox';checkbox.checked=expertise.selected.includes(skill);
+   checkbox.onchange=()=>{try{api.wizardExpertiseSelect(skill,checkbox.checked);notice.textContent='';renderWizardClassChoices();}catch(error){notice.textContent=error.message;}};
+   label.append(checkbox,document.createTextNode(' '+expertise.skillNames[skill]));section.append(label);
+  }
+  root.append(section);
+ }
  if(!root.childElementCount){const p=document.createElement('p');p.textContent='No additional class feature choices are required at this level.';root.append(p);}
 }
 document.getElementById('wizard-name').onchange=e=>{try{document.getElementById('planner').contentWindow.AdventurerPlanner.wizardIdentity(e.target.value);notice.textContent='';}catch(error){notice.textContent=error.message;}};
@@ -180,6 +204,9 @@ document.getElementById('wizard-next-class-choices').onclick=()=>{
  if(!api.getState().name.trim()){notice.textContent='Name your character before continuing.';return;}
  const missing=[...api.wizardClassOrders(),...api.wizardClassChoices()].filter(x=>!x.selected);
  if(missing.length){notice.textContent='Complete class feature choices: '+missing.map(x=>x.label).join(', ');return;}
+ const masteryMissing=api.wizardMasteryRules().filter(x=>x.picked.length<x.limit);
+ if(masteryMissing.length){notice.textContent='Choose Weapon Masteries for: '+masteryMissing.map(x=>x.label).join(', ');return;}
+ if(api.wizardExpertiseRules().remaining>0){notice.textContent='Complete your Expertise choices before continuing.';return;}
  setCreationStep(10);
 };
 function renderWizardSpells(){
