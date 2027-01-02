@@ -1016,6 +1016,74 @@
   const next=createEncounter({actors:[...survivors,...enemies],grid,rules:previous.rules,campaign});
   return {...next,actors:next.actors.map(a=>{const old=survivors.find(x=>x.id===a.id);return old&&old.hp===0?{...a,stable:old.stable,deathSuccesses:old.deathSuccesses,deathFailures:old.deathFailures,unconsciousFromZero:old.unconsciousFromZero}:a;})};
  };
+
+ // Campaign checkpoints are portable JSON snapshots of resolved simulation state.
+ // Outstanding reactions are deliberately excluded: a checkpoint is never an
+ // incomplete transaction, and the UI keeps the last resolved checkpoint.
+ const campaignCheckpointReady=s=>!!s&&!s.pendingDefense&&!s.pendingMovement&&!s.pendingZoneTriggers?.length;
+ const CAMPAIGN_SAVE_LIMIT=2000000,CAMPAIGN_HISTORY_LIMIT=1000;
+ const plainObject=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
+ const validateCampaignCheckpoint=s=>{
+  const require=(ok,label)=>{if(!ok)throw new RangeError('Invalid campaign save: '+label);};
+  const num=(n,lo=0,hi=Number.MAX_SAFE_INTEGER)=>Number.isSafeInteger(n)&&n>=lo&&n<=hi;
+  const bool=n=>typeof n==='boolean';
+  require(plainObject(s)&&s.version===1&&campaignCheckpointReady(s),'state version or unresolved reaction');
+  require(num(s.revision)&&num(s.round,1)&&Array.isArray(s.actors)&&s.actors.length>0&&s.actors.length<=128,'encounter state');
+  require(plainObject(s.grid)&&num(s.grid.width,1,64)&&num(s.grid.height,1,64),'grid');
+  const pos=p=>plainObject(p)&&num(p.x,0,s.grid.width-1)&&num(p.y,0,s.grid.height-1);
+  for(const key of ['blocked','difficult','obscured','cover'])require(Array.isArray(s.grid[key])&&s.grid[key].every(pos),'grid '+key);
+  require(s.grid.cover.every(p=>['half','three-quarters'].includes(p.kind))&&num(s.grid.hearingRange),'grid features');
+  const ids=new Set(s.actors.map(a=>a?.id)),actor=id=>s.actors.find(a=>a.id===id);
+  require(ids.size===s.actors.length&&[...ids].every(id=>typeof id==='string'&&id.length>0&&id.length<=128),'actor IDs');
+  require(actor('adventurer')?.team==='party'&&s.actors.some(a=>a.team==='enemy'),'party and enemy roster');
+  require(Array.isArray(s.order)&&s.order.length===ids.size&&new Set(s.order).size===ids.size&&s.order.every(id=>ids.has(id))&&num(s.index,0,s.order.length-1),'initiative');
+  const cells=new Set();
+  for(const a of s.actors){
+   require(['party','enemy'].includes(a.team)&&typeof a.name==='string'&&pos(a.position)&&!s.grid.blocked.some(p=>sameCell(p,a.position)),'actor identity or position');
+   require(num(a.maxHp,1)&&num(a.hp,0,a.maxHp)&&num(a.temporaryHp)&&[a.dead,a.stable,a.deathSaveEnabled,a.reactionAvailable,a.dodging,a.unconsciousFromZero].every(bool),'actor health');
+   require(!a.dead||a.hp===0,'dead actor HP');require(!a.stable||a.hp===0&&!a.dead,'stable actor HP');
+   require(num(a.deathSuccesses,0,3)&&num(a.deathFailures,0,3),'death saves');
+   if(a.hp>0&&!a.dead){const key=a.position.x+','+a.position.y;require(!cells.has(key),'occupied cell');cells.add(key);}
+   require(Array.isArray(a.conditions)&&Array.isArray(a.spellConditionAdded)&&a.spellConditionAdded.every(c=>a.conditions.includes(c)),'conditions');
+   require(Array.isArray(a.attacks)&&Array.isArray(a.spells)&&Array.isArray(a.hitDice)&&Array.isArray(a.spellSlots)&&Array.isArray(a.spellSlotMaximums)&&num(a.pactSlotMaximum)&&plainObject(a.classResources)&&Array.isArray(a.classAbilities),'actor resources');
+   require(plainObject(a.spentAmmunition)&&Object.entries(a.spentAmmunition).every(([k,n])=>Object.values(AMMO_TYPES).includes(k)&&num(n)),'spent ammunition');
+   if(a.rage!=null)require(plainObject(a.rage)&&num(a.rage.damageBonus,1)&&num(a.rage.expiresRound,1),'rage');
+  }
+  // Reuse the authoritative actor/profile validation without rebuilding dynamic
+  // state; temporary unique cells also allow fallen tokens to share a cell.
+  createEncounter({actors:s.actors.map((a,i)=>({...a,position:{x:0,y:i},initiative:s.order.length-s.order.indexOf(a.id)})),grid:{width:1,height:s.actors.length},rules:s.rules,campaign:s.campaign});
+  require(plainObject(s.campaign)&&plainObject(s.recovery),'campaign recovery metadata');normalizeCampaign(s.campaign);
+  const rules=normalizeEncounterRules(s.rules);require(plainObject(s.rules)&&rules.criticalMode===s.rules.criticalMode&&rules.criticalScope===s.rules.criticalScope,'critical rules');
+  const rec=s.recovery;require(bool(rec.ammoRecovered)&&bool(rec.shortRestOpen)&&num(rec.shortRests)&&num(rec.longRests)&&Array.isArray(rec.participants)&&new Set(rec.participants).size===rec.participants.length&&rec.participants.every(id=>actor(id)?.team==='party')&&(rec.shortRestOpen?rec.participants.length>0:rec.participants.length===0),'rest state');
+  require(!rec.shortRestOpen||encounterOutcome(s)==='victory','rest outside victory');
+  const turn=s.turn;require(plainObject(turn)&&['actionAvailable','bonusActionAvailable','reactionAvailable','deathSaveRequired'].every(k=>bool(turn[k]))&&['movementRemaining','movementSpent'].every(k=>num(turn[k])),'turn economy');
+  for(const k of ['attacksRemaining','diagonalSteps','dashCount','unarmedBonusRemaining'])if(turn[k]!=null)require(num(turn[k]),'turn '+k);
+  for(const k of ['actionSurgeUsed','surgeActionAvailable','attackRollMade','cleaveUsed','disengaged','endEffectsResolved','lightUsed','spellSlotSpent','startEffectsResolved','zoneEndResolved'])if(turn[k]!=null)require(bool(turn[k]),'turn '+k);
+  if(turn.lightWeapons!=null)require(Array.isArray(turn.lightWeapons)&&turn.lightWeapons.every(v=>typeof v==='string'),'light weapons');
+  require(Array.isArray(s.activeEffects)&&s.activeEffects.length<=512,'effects');
+  const kinds=['ac-buff','condition','modifier','ongoing-damage','zone','mastery-sap','mastery-vex','stunning-strike-slow','next-attack-advantage','no-opportunity-attack'];
+  for(const e of s.activeEffects){
+   require(plainObject(e)&&kinds.includes(e.kind)&&ids.has(e.casterId)&&(e.kind==='zone'||ids.has(e.targetId))&&typeof e.spellId==='string','effect reference');
+   if(e.expiresRound!=null)require(num(e.expiresRound,1),'effect duration');
+   if(e.kind==='condition')require(CONDITIONS.includes(e.condition)&&e.condition!=='exhaustion','effect condition');
+   if(e.kind==='ac-buff')require(num(e.acBonus,1),'effect AC');
+   if(e.kind==='modifier')require(plainObject(e.modifiers)&&Object.values(e.modifiers).every(Number.isSafeInteger),'effect modifiers');
+   if(e.kind==='ongoing-damage'||e.kind==='zone')require(Array.isArray(e.damage)&&e.damage.length>0&&e.damage.every(d=>DAMAGE_TYPES.includes(d.type)&&num(d.count)&&num(d.sides,2)&&Number.isSafeInteger(d.bonus??0)),'effect damage');
+   if(e.kind==='zone'){require(pos(e.origin)&&typeof e.zoneId==='string'&&Array.isArray(e.triggers)&&Array.isArray(e.triggered),'zone');normalizeArea({...e.area,origin:e.area?.origin??'point'});}
+  }
+  return s;
+ };
+ const readCampaignSave=input=>{
+  const raw=typeof input==='string'?input:JSON.stringify(input);
+  if(typeof raw!=='string'||raw.length>CAMPAIGN_SAVE_LIMIT)throw new RangeError('Campaign save exceeds the size limit');
+  const data=JSON.parse(raw,(key,value)=>{if(['__proto__','constructor','prototype'].includes(key))throw new RangeError('Unsafe campaign save key');return value;});
+  if(data?.format!=='AdventurerCampaign'||data.version!==1)throw new RangeError('Unsupported campaign save format or version');
+  validateCampaignCheckpoint(data.state);
+  if(!Array.isArray(data.events)||data.events.length>CAMPAIGN_HISTORY_LIMIT||data.events.some(e=>!plainObject(e)||typeof e.type!=='string'))throw new RangeError('Invalid campaign journal');
+  if(!Array.isArray(data.npcRoles)||data.npcRoles.length>128||data.npcRoles.some(p=>!Array.isArray(p)||p.length!==2||typeof p[0]!=='string'||!['support','defender','skirmisher','aggressor'].includes(p[1]))||new Set(data.npcRoles.map(p=>p[0])).size!==data.npcRoles.length)throw new RangeError('Invalid campaign NPC roles');
+  return data;
+ };
+ const createCampaignSave=(state,events=[],npcRoles=[])=>readCampaignSave({format:'AdventurerCampaign',version:1,state,events:events.slice(-CAMPAIGN_HISTORY_LIMIT),npcRoles});
  // Defenses are selected by the defending actor, never by the attacking command.
  const defenseChoices=(state,attacker,target,event)=>{
   if(!event.hit||!target.reactionAvailable||target.hp<=0||target.dead||conditionEffects(target.conditions||[]).incapacitated)return [];
@@ -1672,5 +1740,5 @@
    return accept({...update(patches,nextTurn),activeEffects:result.activeEffects},[result.event,...result.extraEvents]);
   }catch(error){if(error instanceof TypeError||error instanceof RangeError)return reject('invalid-input');throw error;}
  };
- return Object.freeze({version:1,encounterOutcome,recoveryCommand,continueEncounter,classHitDice,perceptionView,importCharacter,recoverSpentAmmunition,modifier,proficiencyBonus,check,attack,savingThrow,skillCheck,applyDamage,heal,grantTemporaryHitPoints,spend,initiativeOrder,startTurn,spendTurn,gridDistance,advanceTurn,CONDITIONS,setCondition,concentrationCheckDC,startConcentration,endConcentration,concentrationSave,spendSpellSlot,restoreSpellSlots,restoreHitPoints,rollMode,chooseD20,conditionEffects,attackRollMode,movementCost,DAMAGE_TYPES,damageAfterDefenses,rollDamage,rollExplodingDamage,normalizeExplodingProfile,normalizeEncounterRules,criticalModeFor,traceCells,targetCover,attackRange,combatDamage,recoverCombatant,deathSave,stabilizeCombatant,isDodging,combatSavingThrow,opportunityCandidates,normalizeSpell,areaContains,selectAreaTargets,effectiveAC,effectiveSpeed,effectModifier,MASTERIES,recoverClassResources,forcedMove,zoneContains,createEncounter,encounterCommand});
+ return Object.freeze({version:1,createCampaignSave,readCampaignSave,campaignCheckpointReady,encounterOutcome,recoveryCommand,continueEncounter,classHitDice,perceptionView,importCharacter,recoverSpentAmmunition,modifier,proficiencyBonus,check,attack,savingThrow,skillCheck,applyDamage,heal,grantTemporaryHitPoints,spend,initiativeOrder,startTurn,spendTurn,gridDistance,advanceTurn,CONDITIONS,setCondition,concentrationCheckDC,startConcentration,endConcentration,concentrationSave,spendSpellSlot,restoreSpellSlots,restoreHitPoints,rollMode,chooseD20,conditionEffects,attackRollMode,movementCost,DAMAGE_TYPES,damageAfterDefenses,rollDamage,rollExplodingDamage,normalizeExplodingProfile,normalizeEncounterRules,criticalModeFor,traceCells,targetCover,attackRange,combatDamage,recoverCombatant,deathSave,stabilizeCombatant,isDodging,combatSavingThrow,opportunityCandidates,normalizeSpell,areaContains,selectAreaTargets,effectiveAC,effectiveSpeed,effectModifier,MASTERIES,recoverClassResources,forcedMove,zoneContains,createEncounter,encounterCommand});
 });
