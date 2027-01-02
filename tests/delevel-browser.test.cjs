@@ -99,6 +99,25 @@ const path=require('node:path');
   assert.equal(fightingStyle.present,true);
   assert.equal(fightingStyle.selected,fightingStyle.expected);
   console.log('PASS: guided Fighter Level 1 Fighting Style selection persists');
+  const warlockInvocations=await page.evaluate(()=>{
+   const p=document.querySelector('#planner').contentWindow.AdventurerPlanner;
+   p.wizardSelect('class','warlock');
+   const before=p.wizardInvocations();
+   const choice=before.options.find(o=>!o.requiresCantrip)||before.options[0];
+   if(!choice)return {limit:before.limit,available:false};
+   p.wizardInvocationSelect(choice.name,true);
+   const after=p.wizardInvocations();
+   const recorded=p.getState().invocationLevels;
+   p.wizardInvocationSelect(choice.name,false);
+   return {limit:before.limit,available:true,selected:after.selected.includes(choice.name),level:recorded[0],removed:!p.wizardInvocations().selected.includes(choice.name)};
+  });
+  assert.equal(warlockInvocations.limit>0,true);
+  assert.equal(warlockInvocations.available,true);
+  assert.equal(warlockInvocations.selected,true);
+  assert.equal(warlockInvocations.level,1);
+  assert.equal(warlockInvocations.removed,true);
+  console.log('PASS: guided Warlock Eldritch Invocation selection, acquisition level and removal');
+
 
 
 
