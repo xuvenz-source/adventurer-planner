@@ -224,6 +224,33 @@ const path=require('node:path');
  assert.deepEqual(await page.evaluate(()=>state.rules),{criticalMode:'exploding',criticalScope:'player'});
  assert.equal(await page.locator('#recovery-panel').isVisible(),false);
  console.log('PASS: live ammunition recovery, short rest and next encounter with preserved resources');
+ // A real browser reload must resume the exact resolved campaign checkpoint.
+ const savedState=await page.evaluate(()=>JSON.parse(JSON.stringify(state)));
+ assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem(CAMPAIGN_KEY)).current.state.campaign.encounterNumber),2);
+ await page.reload();
+ assert.deepEqual(await page.evaluate(()=>state),savedState);
+ assert.equal(await page.evaluate(()=>state.rules.criticalMode),'exploding');
+ await page.locator('summary[aria-label="System settings"]').click();
+ await page.locator('#campaign-storage summary').click();
+ const portable=await page.evaluate(()=>currentCampaignSave());
+ const downloadPromise=page.waitForEvent('download');await page.locator('#campaign-export').click();const download=await downloadPromise;assert.equal(download.suggestedFilename(),'adventurer-campaign.json');
+ await page.locator('#campaign-backup').click();
+ assert.equal(await page.evaluate(()=>state.campaign.encounterNumber),1);
+ assert.equal(await page.evaluate(()=>R.encounterOutcome(state)),'victory');
+ await page.locator('#campaign-file').setInputFiles({name:'campaign.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(portable))});
+ await page.waitForFunction(()=>state.campaign.encounterNumber===2);
+ assert.deepEqual(await page.evaluate(()=>state),savedState);
+ await page.locator('#campaign-file').setInputFiles({name:'broken.json',mimeType:'application/json',buffer:Buffer.from('{"format":"AdventurerCampaign","version":99}')});
+ await page.waitForFunction(()=>document.getElementById('campaign-save-status').textContent.includes('Import rejected'));
+ assert.deepEqual(await page.evaluate(()=>state),savedState);
+ // A stale tab must not silently replace a newer checkpoint.
+ await page.evaluate(()=>{const raw=JSON.parse(localStorage.getItem(CAMPAIGN_KEY));raw.current.events.push({type:'external-tab-marker'});localStorage.setItem(CAMPAIGN_KEY,JSON.stringify(raw));});
+ assert.equal(await page.evaluate(()=>saveCheckpoint()),false);
+ assert.ok(await page.locator('#campaign-save-status').innerText().then(s=>s.includes('Another tab')));
+ assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem(CAMPAIGN_KEY)).current.events.at(-1).type),'external-tab-marker');
+ await page.locator('#campaign-resume').click();
+ assert.equal(await page.evaluate(()=>history.at(-1).type),'external-tab-marker');
+ console.log('PASS: browser autosave, reload, prior checkpoint, portable download/import, invalid save and cross-tab conflict protection');
  assert.deepEqual(errors,[]);
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});
