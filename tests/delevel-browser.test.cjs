@@ -20,6 +20,14 @@ const path=require('node:path');
   await page.locator('#create-back').click();
   assert.equal(await page.locator('[data-create-panel="1"]').isVisible(),true);
   console.log('PASS: character creation wizard introduction, review, and back navigation');
+  await page.locator('#create-review-button').click();
+  await page.locator('[data-create-panel="2"]').waitFor({state:'visible'});
+  await page.locator('#create-confirm').click();
+  assert.equal(await page.locator('[data-create-panel="0"]').isVisible(),true);
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('adventurer.characters.v1')||'[]').length),1);
+  assert.equal(await page.locator('#play').isEnabled(),true);
+  console.log('PASS: character creation wizard confirmation persists a playable Level 1 character');
+
   const frame=page.frameLocator('#planner');
   await frame.locator('body').waitFor();
   await page.waitForFunction(()=>document.querySelector('#planner')?.contentWindow?.AdventurerPlanner?.exportAtLevel);
