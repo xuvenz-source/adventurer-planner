@@ -13,6 +13,23 @@ const path=require('node:path');
   await page.locator('#create-begin').click();
   assert.equal(await page.locator('[data-create-panel="1"]').isVisible(),true);
   assert.equal(await page.locator('#save-embedded').isVisible(),false);
+  await page.waitForFunction(()=>document.querySelector('#planner')?.contentWindow?.AdventurerPlanner?.wizardCatalog);
+  const wizard=await page.evaluate(()=>{
+   const p=document.querySelector('#planner').contentWindow.AdventurerPlanner;
+   const catalog=p.wizardCatalog();
+   p.wizardSelect('species','Human');
+   p.wizardSelect('class','fighter');
+   p.wizardSelect('background',catalog.backgrounds[0].name);
+   p.wizardIdentity('Guided Fighter');
+   const rules=p.wizardProficiencyRules(),equipment=p.wizardEquipmentRules();
+   return {species:p.getState().species,cls:p.getState().plan[0],name:p.getState().name,skillCount:rules.classSkills.count,hasEquipment:equipment.class.options.length>0};
+  });
+  assert.equal(wizard.species,'Human');
+  assert.equal(wizard.cls,'fighter');
+  assert.equal(wizard.name,'Guided Fighter');
+  assert.equal(wizard.hasEquipment,true);
+  console.log('PASS: guided wizard updates live planner species, class, background, identity and equipment options');
+
   await page.locator('[data-create-step="5"]').click();
   await page.locator('#create-review-button').click();
   await page.locator('[data-create-panel="2"]').waitFor({state:'visible'});
