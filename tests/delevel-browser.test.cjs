@@ -66,6 +66,34 @@ const path=require('node:path');
   assert.equal(await page.locator('[data-create-panel="7"]').isVisible(),true);
   console.log('PASS: guided equipment, skills and class-feature stages render without page errors');
 
+  await page.locator('[data-create-step="10"]').click();
+  assert.equal(await page.locator('[data-create-panel="10"]').isVisible(),true);
+  const spellAudit=await page.evaluate(()=>{
+   const p=document.querySelector('#planner').contentWindow.AdventurerPlanner;
+   const classes=['barbarian','bard','cleric','druid','fighter','monk','paladin','ranger','rogue','sorcerer','warlock','wizard'];
+   const results=[];
+   for(const cls of classes){
+    p.wizardSelect('class',cls);
+    const sources=p.wizardSpellCatalog();
+    results.push({cls,count:sources.length,sourceIds:sources.map(s=>s.id)});
+   }
+   p.wizardSelect('class','cleric');
+   const source=p.wizardSpellCatalog().find(s=>s.id==='cleric');
+   const cantrip=source?.spells.find(s=>s.level===0);
+   if(cantrip)p.wizardSpellToggle('cleric',cantrip.name);
+   const selected=p.wizardSpellCatalog().find(s=>s.id==='cleric')?.selected.includes(cantrip?.name);
+   if(cantrip)p.wizardSpellToggle('cleric',cantrip.name);
+   return {results,selected,cantrip:!!cantrip};
+  });
+  assert.equal(spellAudit.results.length,12);
+  assert.equal(spellAudit.results.find(x=>x.cls==='barbarian').count,0);
+  assert.equal(spellAudit.results.find(x=>x.cls==='fighter').count,0);
+  assert.equal(spellAudit.results.find(x=>x.cls==='cleric').count>0,true);
+  assert.equal(spellAudit.cantrip,true);
+  assert.equal(spellAudit.selected,true);
+  console.log('PASS: spell catalog checks across twelve classes and Cleric cantrip selection round trip');
+
+
 
   await page.locator('[data-create-step="5"]').click();
 
