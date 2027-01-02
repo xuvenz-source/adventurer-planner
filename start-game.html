@@ -154,7 +154,7 @@ function renderWizardShop(){
  if(!shop.budget&&!shop.purchases.length)return;
  const heading=document.createElement('h4');heading.textContent='Starting Gold Shop';root.append(heading);
  const balance=document.createElement('p');
- const gp=cp=>(cp/100).toFixed(2).replace(/\\.00$/,'')+' gp';
+ const gp=cp=>(cp/100).toFixed(2).replace(/\.00$/,'')+' gp';
  balance.textContent='Starting gold: '+gp(shop.budget)+' · Spent: '+gp(shop.spent)+' · Remaining: '+gp(shop.remaining);
  root.append(balance);
  const category=document.createElement('select'),item=document.createElement('select'),qty=document.createElement('input'),buy=document.createElement('button');
