@@ -891,10 +891,13 @@
   return {definition,sceneIndex,finished,ledger};
  };
  const normalizeCampaign=campaign=>{
-  const elapsedMinutes=integer(campaign?.elapsedMinutes??0,'campaign elapsed minutes'),lastLongRestEnd=campaign?.lastLongRestEnd==null?null:integer(campaign.lastLongRestEnd,'last long rest end');
-  if(lastLongRestEnd!==null&&lastLongRestEnd>elapsedMinutes)throw new RangeError('invalid campaign time');
+  const elapsedSeconds=integer(campaign?.elapsedSeconds??integer(campaign?.elapsedMinutes??0,'campaign elapsed minutes')*60,'campaign elapsed seconds'),elapsedMinutes=Math.floor(elapsedSeconds/60);
+  const lastLongRestEndSecond=campaign?.lastLongRestEndSecond===null?null:campaign?.lastLongRestEndSecond===undefined?(campaign?.lastLongRestEnd==null?null:integer(campaign.lastLongRestEnd,'last long rest end')*60):integer(campaign.lastLongRestEndSecond,'last long rest end seconds');
+  const lastLongRestEnd=lastLongRestEndSecond===null?null:Math.floor(lastLongRestEndSecond/60);
+  const combatSettled=campaign?.combatSettled??(campaign?.story?.finished===true);
+  if(typeof combatSettled!=='boolean'||lastLongRestEndSecond!==null&&lastLongRestEndSecond>elapsedSeconds||campaign?.elapsedSeconds!==undefined&&campaign?.elapsedMinutes!==undefined&&campaign.elapsedMinutes!==elapsedMinutes||campaign?.lastLongRestEndSecond!==undefined&&campaign?.lastLongRestEnd!==undefined&&campaign.lastLongRestEnd!==lastLongRestEnd)throw new RangeError('invalid campaign time');
   const fallen=campaign?.fallen??[];if(!Array.isArray(fallen)||fallen.some(a=>typeof a?.id!=='string'||typeof a.name!=='string'))throw new TypeError('invalid fallen roster');
-  return {encounterNumber:integer(campaign?.encounterNumber??1,'encounter number',1),elapsedMinutes,lastLongRestEnd,fallen:fallen.map(a=>({id:a.id,name:a.name})),...(campaign?.story?{story:normalizeStory(campaign.story)}:{})};
+  return {encounterNumber:integer(campaign?.encounterNumber??1,'encounter number',1),elapsedMinutes,elapsedSeconds,lastLongRestEnd,lastLongRestEndSecond,combatSettled,fallen:fallen.map(a=>({id:a.id,name:a.name})),...(campaign?.story?{story:normalizeStory(campaign.story)}:{})};
  };
  const createEncounter=({actors,grid,rules={},campaign={}})=>{
   const encounterRules=normalizeEncounterRules(rules),campaignState=normalizeCampaign(campaign);
@@ -993,17 +996,65 @@
   const hostileDown=enemies.every(a=>a.dead||a.hp<=0),partyOut=party.every(a=>a.dead||a.hp<=0&&(!a.deathSaveEnabled||a.stable));
   return hostileDown&&partyOut?'draw':hostileDown?'victory':partyOut?'defeat':null;
  };
+
+ // Six seconds per combat round; a victory accounts for its final partial round
+ // once. During combat the clock is derived from the round counter, not turns.
+ const campaignTime=state=>{
+  const c=state.campaign??{},base=c.elapsedSeconds??(c.elapsedMinutes??0)*60;
+  return (c.combatSettled??(c.story?.finished===true))?base:base+6*Math.max(0,state.round-1+(encounterOutcome(state)?1:0));
+ };
+ const addCampaignSeconds=(campaign,seconds)=>{
+  const elapsedSeconds=integer(campaign.elapsedSeconds+integer(seconds,'elapsed seconds'),'campaign elapsed seconds');
+  return {...campaign,elapsedSeconds,elapsedMinutes:Math.floor(elapsedSeconds/60)};
+ };
+ const longRestWaitSeconds=state=>{
+  const c=state.campaign??{},last=c.lastLongRestEndSecond??(c.lastLongRestEnd==null?null:c.lastLongRestEnd*60);
+  return last===null?0:Math.max(0,57600-(campaignTime(state)-last));
+ };
+ // Only supported, non-hostile party-to-party spell buffs can travel with the
+ // party. Zones, grapples, hiding, weapon riders and hostile effects are local.
+ const travellingSpellEffect=(state,e)=>{
+  const source=state.actors.find(a=>a.id===e.casterId),target=state.actors.find(a=>a.id===e.targetId);
+  const spell=source?.spells?.find(p=>p.id===e.spellId&&p.kind===e.kind);
+  if(!source||!target||source.team!=='party'||target.team!=='party'||source.dead||target.dead||!spell||!(spell.durationRounds>1)||!['ally','self','any'].includes(spell.target))return false;
+  if(e.concentration&&(!source.concentration||source.concentration.spellId!==e.spellId||source.hp<=0||conditionEffects(source.conditions||[]).incapacitated))return false;
+  if(e.kind==='ac-buff')return true;
+  if(e.kind==='modifier')return Object.values(e.modifiers||{}).every(n=>n>=0)&&Object.values(e.modifiers||{}).some(n=>n>0);
+  return e.kind==='condition'&&e.condition==='invisible'&&!e.hide&&!e.repeatSave;
+ };
+ const effectRemainingSeconds=(state,e)=>{
+  if(!Number.isSafeInteger(e.expiresRound)&&!Number.isSafeInteger(e.expiresAtSecond))return null;
+  const base=state.campaign?.elapsedSeconds??(state.campaign?.elapsedMinutes??0)*60;
+  const expiry=e.expiresAtSecond??(base+(e.expiresRound-1)*6);
+  return Math.max(0,expiry-campaignTime(state));
+ };
+ const clearUnlinkedConcentration=(actors,effects)=>actors.map(a=>a.concentration&&!effects.some(e=>e.casterId===a.id&&e.concentration&&e.spellId===a.concentration.spellId)?endConcentration(a):a);
+ const expireDowntimeEffects=(state,campaign,actors=state.actors,breakConcentration=false)=>{
+  const candidate={...state,campaign,actors};
+  const effects=(state.activeEffects||[]).filter(e=>!(breakConcentration&&e.concentration)&&travellingSpellEffect(candidate,e)&&e.expiresAtSecond>campaign.elapsedSeconds);
+  const expired=(state.activeEffects||[]).filter(e=>!effects.includes(e));
+  return {actors:reconcileSpellConditions(clearUnlinkedConcentration(actors,effects),effects),activeEffects:effects,expired};
+ };
+ const settleCombatClock=state=>{
+  const base=normalizeCampaign(state.campaign);
+  if(base.combatSettled)return {...state,campaign:base};
+  const elapsed=campaignTime(state),campaign={...addCampaignSeconds(base,elapsed-base.elapsedSeconds),combatSettled:true};
+  const effects=(state.activeEffects||[]).map(e=>({...e,expiresAtSecond:e.expiresAtSecond??(Number.isSafeInteger(e.expiresRound)?base.elapsedSeconds+(e.expiresRound-1)*6:null)}));
+  const prepared={...state,campaign,activeEffects:effects};
+  const result=expireDowntimeEffects(prepared,campaign);
+  return {...prepared,actors:result.actors,activeEffects:result.activeEffects};
+ };
  const recoveryCommand=(state,command,dice={})=>{
   const reject=reason=>({ok:false,reason,state,events:[]});
   try{
    if(command.expectedRevision!==undefined&&command.expectedRevision!==state.revision)return reject('stale-revision');
    if(state.campaign?.story?.finished)return reject('campaign-completed');
    if(encounterOutcome(state)!=='victory')return reject('recovery-requires-victory');
-   let campaign=normalizeCampaign(state.campaign),recovery={...state.recovery},actors=state.actors,events=[];
+   const settled=settleCombatClock(state);let campaign=settled.campaign,recovery={...state.recovery},actors=settled.actors,events=[];
    const party=actors.filter(a=>a.team==='party'),unstable=party.some(needsDeathSave);
    const target=party.find(a=>a.id===command.actorId);
    const update=a=>{actors=actors.map(x=>x.id===a.id?a:x);};
-   const time=minutes=>{campaign={...campaign,elapsedMinutes:campaign.elapsedMinutes+minutes};};
+   const time=minutes=>{campaign=addCampaignSeconds(campaign,minutes*60);};
    const recharge=(a,rest)=>{
     const result={...a,classResources:recoverClassResources(a.classResources,rest),pactSlots:a.pactSlots?{...a.pactSlots,remaining:a.pactSlotMaximum??a.pactSlots.remaining}:null};
     if(rest==='longRest')return {...recoverCombatant(result,result.maxHp),temporaryHp:0,spellSlots:restoreSpellSlots(a.spellSlots,a.spellSlotMaximums??a.spellSlots),hitDice:normalizeHitDice(a.hitDice??[]).map(p=>({...p,remaining:p.max})),concentration:null};
@@ -1011,7 +1062,7 @@
    };
    if(command.type==='resolve-death-save'){
     if(recovery.shortRestOpen||!target||!needsDeathSave(target))return reject('death-save-not-required');
-    const next=deathSave(target,dice.d20);update(next);events.push({type:'death-save',actorId:target.id,roll:dice.d20,hpAfter:next.hp,stable:next.stable,dead:next.dead,successes:next.deathSuccesses,failures:next.deathFailures});
+    const next=deathSave(target,dice.d20);update(next);campaign=addCampaignSeconds(campaign,6);events.push({type:'death-save',actorId:target.id,roll:dice.d20,hpAfter:next.hp,stable:next.stable,dead:next.dead,successes:next.deathSuccesses,failures:next.deathFailures});
    }else if(command.type==='recover-stable'){
     if(unstable||recovery.shortRestOpen||!target||target.dead||!target.stable||target.hp!==0)return reject('stable-recovery-unavailable');
     const hours=integer(dice.d4,'recovery hours',1);if(hours>4)return reject('invalid-input');time(hours*60);update(recoverCombatant(target,1));events.push({type:'stable-recovered',actorId:target.id,hours,healing:1});
@@ -1032,29 +1083,38 @@
    }else if(command.type==='finish-short-rest'){
     if(!recovery.shortRestOpen)return reject('short-rest-not-started');for(const a of party.filter(a=>recovery.participants.includes(a.id)&&!a.dead&&a.hp>0))update(recharge(a,'shortRest'));
     recovery={...recovery,shortRestOpen:false,participants:[],shortRests:recovery.shortRests+1};time(60);events.push({type:'short-rest-finished'});
+   }else if(command.type==='wait'){
+    if(unstable||recovery.shortRestOpen||party.some(a=>!a.dead&&a.hp===0))return reject('wait-unavailable');
+    const minutes=integer(command.minutes,'wait minutes',1);if(minutes>960)return reject('invalid-input');time(minutes);events.push({type:'campaign-waited',minutes});
    }else if(command.type==='long-rest'){
-    if(unstable||recovery.shortRestOpen||campaign.lastLongRestEnd!==null&&campaign.elapsedMinutes-campaign.lastLongRestEnd<960)return reject('long-rest-unavailable');
+    if(unstable||recovery.shortRestOpen||longRestWaitSeconds(settled)>0)return reject('long-rest-unavailable');
     if(!party.some(a=>!a.dead&&a.hp>0))return reject('no-rest-participants');
     for(const a of party.filter(a=>!a.dead&&a.hp>0)){const next=recharge(a,'longRest');update(next);events.push({type:'long-rest-recovered',actorId:a.id,healing:next.hp-a.hp});}
-    time(480);campaign.lastLongRestEnd=campaign.elapsedMinutes;recovery.longRests+=1;events.push({type:'long-rest-finished'});
+    time(480);campaign={...campaign,lastLongRestEnd:campaign.elapsedMinutes,lastLongRestEndSecond:campaign.elapsedSeconds};recovery.longRests+=1;events.push({type:'long-rest-finished'});
    }else return reject('unknown-recovery-command');
-   const revision=state.revision+1;return {ok:true,state:{...state,actors,recovery,campaign,revision},events:events.map(e=>({...e,revision,round:state.round}))};
+   const timed=expireDowntimeEffects(settled,campaign,actors,command.type==='long-rest');
+   for(const e of timed.expired)events.push({type:'spell-effect-ended',actorId:e.casterId,targetId:e.targetId,spellId:e.spellId,reason:'downtime-ended'});
+   const revision=state.revision+1;return {ok:true,state:{...settled,actors:timed.actors,activeEffects:timed.activeEffects,recovery,campaign,revision},events:events.map(e=>({...e,revision,round:state.round}))};
   }catch(error){if(error instanceof TypeError||error instanceof RangeError)return reject('invalid-input');throw error;}
  };
  // Build a fresh encounter from the existing surviving party. No reimport,
  // resurrection, resource refill or experience award occurs at this boundary.
- const carryEncounter=(previous,{actors:enemies,grid,placements={}})=>{
+ const carryEncounter=(previous,{actors:enemies,grid,placements={},travelMinutes=0})=>{
   if(encounterOutcome(previous)!=='victory'||previous.recovery?.shortRestOpen)throw new RangeError('encounter not ready to continue');
   const party=previous.actors.filter(a=>a.team==='party');
   if(party.some(needsDeathSave))throw new RangeError('resolve death saves first');
   if(!party.some(a=>a.id==='adventurer'&&!a.dead&&a.hp>0))throw new RangeError('Adventurer must be conscious to continue');
   if(!Array.isArray(enemies)||!enemies.length||enemies.some(a=>a.team!=='enemy'))throw new RangeError('new enemy roster required');
-  const campaign=normalizeCampaign(previous.campaign);
-  campaign.encounterNumber+=1;campaign.elapsedMinutes+=Math.max(1,Math.ceil(previous.round/10));
+  const settled=settleCombatClock(previous),travelTime=addCampaignSeconds(settled.campaign,integer(travelMinutes,'travel minutes')*60);
+  const timed=expireDowntimeEffects(settled,travelTime);
+  const campaign={...travelTime,encounterNumber:travelTime.encounterNumber+1,combatSettled:false};
   for(const a of party.filter(a=>a.dead))if(!campaign.fallen.some(f=>f.id===a.id))campaign.fallen.push({id:a.id,name:a.name??a.id});
-  const survivors=party.filter(a=>!a.dead).map(a=>({...a,position:placements[a.id]?.position??a.position,initiative:placements[a.id]?.initiative??(previous.order.length-previous.order.indexOf(a.id)),conditions:(a.conditions||[]).filter(c=>!a.spellConditionAdded?.includes(c)&&c!=='grappled'&&!(c==='prone'&&a.hp>0)),concentration:null}));
+  const survivors=timed.actors.filter(a=>a.team==='party'&&!a.dead).map(a=>({...a,position:placements[a.id]?.position??a.position,initiative:placements[a.id]?.initiative??(previous.order.length-previous.order.indexOf(a.id)),conditions:(a.conditions||[]).filter(c=>!a.spellConditionAdded?.includes(c)&&c!=='grappled'&&!(c==='prone'&&a.hp>0))}));
   const next=createEncounter({actors:[...survivors,...enemies],grid,rules:previous.rules,campaign});
-  return {...next,actors:next.actors.map(a=>{const old=survivors.find(x=>x.id===a.id);return old&&old.hp===0?{...a,stable:old.stable,deathSuccesses:old.deathSuccesses,deathFailures:old.deathFailures,unconsciousFromZero:old.unconsciousFromZero}:a;})};
+  const effects=timed.activeEffects.map(e=>({...e,createdRound:0,createdIndex:-1,expiresRound:1+Math.ceil((e.expiresAtSecond-campaign.elapsedSeconds)/6)}));
+  const actors=reconcileSpellConditions(next.actors.map(a=>{const old=survivors.find(x=>x.id===a.id);return old&&old.hp===0?{...a,stable:old.stable,deathSuccesses:old.deathSuccesses,deathFailures:old.deathFailures,unconsciousFromZero:old.unconsciousFromZero}:a;}),effects);
+  const state={...next,actors,activeEffects:effects};
+  return {...state,turn:combatTurn(actors.find(a=>a.id===next.order[next.index]),state)};
  };
 
 
@@ -1078,7 +1138,7 @@
  };
  const advanceStoryCampaign=(state,expectedRevision=state.revision)=>{
   if(expectedRevision!==state.revision)throw new RangeError('Stale campaign revision');
-  const campaign=normalizeCampaign(state.campaign),story=campaign.story;
+  const settled=settleCombatClock(state),campaign=settled.campaign,story=campaign.story;
   if(!story||story.finished)throw new RangeError('No unfinished story campaign');
   if(encounterOutcome(state)!=='victory'||state.recovery?.shortRestOpen)throw new RangeError('Encounter not ready to advance');
   const party=state.actors.filter(a=>a.team==='party');
@@ -1089,13 +1149,12 @@
   const event={type:'story-reward',...reward,round:state.round,revision:state.revision+1};
   if(finished){
    const fallen=[...campaign.fallen];for(const a of party.filter(a=>a.dead))if(!fallen.some(f=>f.id===a.id))fallen.push({id:a.id,name:a.name});
-   const next={...state,revision:state.revision+1,campaign:{...campaign,elapsedMinutes:campaign.elapsedMinutes+Math.max(1,Math.ceil(state.round/10)),fallen,story:nextStory}};
+   const next={...settled,revision:state.revision+1,campaign:{...campaign,fallen,story:nextStory}};
    return {state:next,events:[event,{type:'campaign-completed',round:state.round,revision:next.revision}]};
   }
   const nextScene=story.definition.scenes[nextStory.sceneIndex];
   storyPartyPlacement(party.filter(a=>!a.dead),nextScene);
-  const next=carryEncounter({...state,campaign:{...campaign,story:nextStory}}, {actors:nextScene.enemies,grid:nextScene.grid,placements:nextScene.placements});
-  next.campaign={...next.campaign,elapsedMinutes:next.campaign.elapsedMinutes+(nextScene.travelMinutes??0)};
+  const next=carryEncounter({...settled,campaign:{...campaign,story:nextStory}}, {actors:nextScene.enemies,grid:nextScene.grid,placements:nextScene.placements,travelMinutes:nextScene.travelMinutes??0});
   return {state:next,events:[event,{type:'story-scene-started',sceneId:nextScene.id,round:next.round,revision:next.revision}]};
  };
  // Campaign checkpoints are portable JSON snapshots of resolved simulation state.
@@ -1133,7 +1192,7 @@
   // Reuse the authoritative actor/profile validation without rebuilding dynamic
   // state; temporary unique cells also allow fallen tokens to share a cell.
   createEncounter({actors:s.actors.map((a,i)=>({...a,position:{x:0,y:i},initiative:s.order.length-s.order.indexOf(a.id)})),grid:{width:1,height:s.actors.length},rules:s.rules,campaign:s.campaign});
-  require(plainObject(s.campaign)&&plainObject(s.recovery),'campaign recovery metadata');normalizeCampaign(s.campaign);if(s.campaign.story)require(s.campaign.story.sceneIndex===s.campaign.encounterNumber-1&&(!s.campaign.story.finished||encounterOutcome(s)==='victory'),'story encounter progress');
+  require(plainObject(s.campaign)&&plainObject(s.recovery),'campaign recovery metadata');normalizeCampaign(s.campaign);if(s.campaign.combatSettled===true)require(!!encounterOutcome(s),'settled clock outside finished combat');if(s.campaign.story)require(s.campaign.story.sceneIndex===s.campaign.encounterNumber-1&&(!s.campaign.story.finished||encounterOutcome(s)==='victory'),'story encounter progress');
   const rules=normalizeEncounterRules(s.rules);require(plainObject(s.rules)&&rules.criticalMode===s.rules.criticalMode&&rules.criticalScope===s.rules.criticalScope,'critical rules');
   const rec=s.recovery;require(bool(rec.ammoRecovered)&&bool(rec.shortRestOpen)&&num(rec.shortRests)&&num(rec.longRests)&&Array.isArray(rec.participants)&&new Set(rec.participants).size===rec.participants.length&&rec.participants.every(id=>actor(id)?.team==='party')&&(rec.shortRestOpen?rec.participants.length>0:rec.participants.length===0),'rest state');
   require(!rec.shortRestOpen||encounterOutcome(s)==='victory','rest outside victory');
@@ -1145,7 +1204,7 @@
   const kinds=['ac-buff','condition','modifier','ongoing-damage','zone','mastery-sap','mastery-vex','stunning-strike-slow','next-attack-advantage','no-opportunity-attack'];
   for(const e of s.activeEffects){
    require(plainObject(e)&&kinds.includes(e.kind)&&ids.has(e.casterId)&&(e.kind==='zone'||ids.has(e.targetId))&&typeof e.spellId==='string','effect reference');
-   if(e.expiresRound!=null)require(num(e.expiresRound,1),'effect duration');
+   if(e.expiresRound!=null)require(num(e.expiresRound,1),'effect duration');if(e.expiresAtSecond!=null)require(num(e.expiresAtSecond),'effect deadline');
    if(e.kind==='condition')require(CONDITIONS.includes(e.condition)&&e.condition!=='exhaustion','effect condition');
    if(e.kind==='ac-buff')require(num(e.acBonus,1),'effect AC');
    if(e.kind==='modifier')require(plainObject(e.modifiers)&&Object.values(e.modifiers).every(Number.isSafeInteger),'effect modifiers');
@@ -1160,11 +1219,12 @@
   const data=JSON.parse(raw,(key,value)=>{if(['__proto__','constructor','prototype'].includes(key))throw new RangeError('Unsafe campaign save key');return value;});
   if(data?.format!=='AdventurerCampaign'||data.version!==1)throw new RangeError('Unsupported campaign save format or version');
   validateCampaignCheckpoint(data.state);
+  if(data.clockSeconds!==undefined&&data.clockSeconds!==campaignTime(data.state))throw new RangeError('Invalid campaign clock');
   if(!Array.isArray(data.events)||data.events.length>CAMPAIGN_HISTORY_LIMIT||data.events.some(e=>!plainObject(e)||typeof e.type!=='string'))throw new RangeError('Invalid campaign journal');
   if(!Array.isArray(data.npcRoles)||data.npcRoles.length>128||data.npcRoles.some(p=>!Array.isArray(p)||p.length!==2||typeof p[0]!=='string'||!['support','defender','skirmisher','aggressor'].includes(p[1]))||new Set(data.npcRoles.map(p=>p[0])).size!==data.npcRoles.length)throw new RangeError('Invalid campaign NPC roles');
   return data;
  };
- const createCampaignSave=(state,events=[],npcRoles=[])=>readCampaignSave({format:'AdventurerCampaign',version:1,state,events:events.slice(-CAMPAIGN_HISTORY_LIMIT),npcRoles});
+ const createCampaignSave=(state,events=[],npcRoles=[])=>readCampaignSave({format:'AdventurerCampaign',version:1,state,clockSeconds:campaignTime(state),events:events.slice(-CAMPAIGN_HISTORY_LIMIT),npcRoles});
  // Defenses are selected by the defending actor, never by the attacking command.
  const defenseChoices=(state,attacker,target,event)=>{
   if(!event.hit||!target.reactionAvailable||target.hp<=0||target.dead||conditionEffects(target.conditions||[]).incapacitated)return [];
@@ -1821,5 +1881,5 @@
    return accept({...update(patches,nextTurn),activeEffects:result.activeEffects},[result.event,...result.extraEvents]);
   }catch(error){if(error instanceof TypeError||error instanceof RangeError)return reject('invalid-input');throw error;}
  };
- return Object.freeze({version:1,readCampaignDefinition,startStoryCampaign,storyProgress,advanceStoryCampaign,createCampaignSave,readCampaignSave,campaignCheckpointReady,encounterOutcome,recoveryCommand,continueEncounter,classHitDice,perceptionView,importCharacter,recoverSpentAmmunition,modifier,proficiencyBonus,check,attack,savingThrow,skillCheck,applyDamage,heal,grantTemporaryHitPoints,spend,initiativeOrder,startTurn,spendTurn,gridDistance,advanceTurn,CONDITIONS,setCondition,concentrationCheckDC,startConcentration,endConcentration,concentrationSave,spendSpellSlot,restoreSpellSlots,restoreHitPoints,rollMode,chooseD20,conditionEffects,attackRollMode,movementCost,DAMAGE_TYPES,damageAfterDefenses,rollDamage,rollExplodingDamage,normalizeExplodingProfile,normalizeEncounterRules,criticalModeFor,traceCells,targetCover,attackRange,combatDamage,recoverCombatant,deathSave,stabilizeCombatant,isDodging,combatSavingThrow,opportunityCandidates,normalizeSpell,areaContains,selectAreaTargets,effectiveAC,effectiveSpeed,effectModifier,MASTERIES,recoverClassResources,forcedMove,zoneContains,createEncounter,encounterCommand});
+ return Object.freeze({version:1,campaignTime,longRestWaitSeconds,effectRemainingSeconds,readCampaignDefinition,startStoryCampaign,storyProgress,advanceStoryCampaign,createCampaignSave,readCampaignSave,campaignCheckpointReady,encounterOutcome,recoveryCommand,continueEncounter,classHitDice,perceptionView,importCharacter,recoverSpentAmmunition,modifier,proficiencyBonus,check,attack,savingThrow,skillCheck,applyDamage,heal,grantTemporaryHitPoints,spend,initiativeOrder,startTurn,spendTurn,gridDistance,advanceTurn,CONDITIONS,setCondition,concentrationCheckDC,startConcentration,endConcentration,concentrationSave,spendSpellSlot,restoreSpellSlots,restoreHitPoints,rollMode,chooseD20,conditionEffects,attackRollMode,movementCost,DAMAGE_TYPES,damageAfterDefenses,rollDamage,rollExplodingDamage,normalizeExplodingProfile,normalizeEncounterRules,criticalModeFor,traceCells,targetCover,attackRange,combatDamage,recoverCombatant,deathSave,stabilizeCombatant,isDodging,combatSavingThrow,opportunityCandidates,normalizeSpell,areaContains,selectAreaTargets,effectiveAC,effectiveSpeed,effectModifier,MASTERIES,recoverClassResources,forcedMove,zoneContains,createEncounter,encounterCommand});
 });
