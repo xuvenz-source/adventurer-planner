@@ -3976,15 +3976,32 @@ $('#reference-input').addEventListener('change',async e=>{const files=Array.from
 try{let raw=localStorage.getItem(STORAGE);if(raw)state=loadState(JSON.parse(raw));rememberEditorBaseline();if(editorBaseline&&!sameCharacterState(editorBaseline.state,state)){editorBaseline={id:state.buildId,state:JSON.parse(JSON.stringify(state))};}}catch(e){storageOK=false;}
 render();save();detectStorageBrowser();restoreCharacterFolder();
 // Expose read-only test snapshots; the planner itself uses local state and does not require a server.
-window.AdventurerPlanner={wizardCatalog:()=>({species:D.species.map(x=>({name:x.name,variants:x.variants||[],sizes:x.size||[]})),classes:D.classes.map(x=>({id:x.id,name:x.name})),backgrounds:D.backgrounds.map(x=>({name:x.name}))}),wizardSpellCatalog:()=>castingSources().map(source=>({id:source.id,name:source.name,cantrips:source.cantrips||0,prepared:source.prepared||0,selected:spellPicks(source.id),spells:D.spells.filter(sp=>isLegalSpell(sp,source)&&!fixedClassSpell(source.id,sp.name)).map(sp=>({name:sp.name,level:sp.level}))})),wizardSpellToggle:(sourceId,name)=>{
- const source=castingSources().find(x=>x.id===sourceId),sp=findSpell(name);
- if(!source||!sp||!isLegalSpell(sp,source)||fixedClassSpell(sourceId,name))throw Error('Spell not available for this source');
- if(source.caster==='wizard-prepared'||source.caster==='mastery'||source.caster==='signature'||source.caster==='savant'||source.caster==='lore-secrets'||source.caster==='pact-tome'||source.caster==='ritual-caster'||source.caster==='touched'||source.caster==='magic-initiate'||source.caster==='warrior-cantrips')throw Error('Use the advanced spellbook for this specialized spell source');
- const current=spellPicks(sourceId);
- if(current.includes(name))state.spells[sourceId]=current.filter(x=>x!==name);
- else {const counts=spellCounts(sourceId);if(sp.level===0&&counts.can>=source.cantrips)throw Error('Cantrip allowance reached');if(sp.level>0&&sourceId!=='wizard'&&counts.prep>=source.prepared)throw Error('Prepared spell allowance reached');state.spells[sourceId]=[...current,name];}
+window.AdventurerPlanner={wizardCatalog:()=>({species:D.species.map(x=>({name:x.name,variants:x.variants||[],sizes:x.size||[]})),classes:D.classes.map(x=>({id:x.id,name:x.name})),backgrounds:D.backgrounds.map(x=>({name:x.name}))}),wizardSpellCatalog:()=>[...castingSources(),...wizardPreparedSources(),...magicInitiateSources()].map(source=>({id:source.id,name:source.name,cantrips:source.cantrips||0,prepared:source.prepared||0,selected:spellPicks(source.id),caster:source.caster,fixedList:source.fixedList||'',list:source.list||'',ability:source.ability||'',spells:D.spells.filter(sp=>isLegalSpell(sp,source)&&!fixedClassSpell(source.id,sp.name)).map(sp=>({name:sp.name,level:sp.level}))})),wizardMagicInitiate:(id,kind,value)=>{
+ const source=magicInitiateSources().find(x=>x.id===id);
+ if(!source)throw Error('Magic Initiate source unavailable');
+ if(kind==='list'){
+  if(source.fixedList)throw Error('This Magic Initiate list is fixed by the background');
+  if(!['Cleric','Druid','Wizard'].includes(value))throw Error('Invalid Magic Initiate list');
+  if(magicInitiateSources().some(x=>x.id!==id&&x.list===value))throw Error('Each Magic Initiate source must use a different list');
+  if(source.list!==value)state.spells[id]=[];
+  state.magicInitiate[id]={...state.magicInitiate[id],list:value};
+ }else if(kind==='ability'){
+  if(!['int','wis','cha'].includes(value))throw Error('Invalid Magic Initiate spellcasting ability');
+  state.magicInitiate[id]={...state.magicInitiate[id],ability:value};
+ }else throw Error('Unknown Magic Initiate setting');
  updateUI();return JSON.parse(JSON.stringify(state));
- },wizardClassChoices:()=>classFeatureGroups().map(g=>({key:g.key,label:g.label,options:g.options,selected:state[g.key]||''})),wizardClassChoice:(key,value)=>{const g=classFeatureGroups().find(g=>g.key===key);if(!g||!g.options.includes(value))throw Error('Invalid class feature selection');state[key]=value;updateUI();return JSON.parse(JSON.stringify(state));},wizardIdentity:(name)=>{if(typeof name!=='string'||name.trim().length>80)throw Error('Character name must be 80 characters or fewer');state.name=name.trim();updateUI();return JSON.parse(JSON.stringify(state));},wizardEquipmentRules:()=>Object.fromEntries(['class','background'].map(group=>{
+},wizardSpellToggle:(sourceId,name)=>{
+ const source=[...castingSources(),...wizardPreparedSources(),...magicInitiateSources()].find(x=>x.id===sourceId),sp=findSpell(name);
+ if(!source||!sp||!isLegalSpell(sp,source)||fixedClassSpell(sourceId,name))throw Error('Spell not available for this source');
+ const current=spellPicks(sourceId);
+ if(current.includes(name)){state.spells[sourceId]=current.filter(x=>x!==name);updateUI();return JSON.parse(JSON.stringify(state));}
+ if(source.caster==='magic-initiate'&&!source.ability)throw Error('Choose a Magic Initiate spellcasting ability first');
+ const counts=spellCounts(sourceId);
+ if(sp.level===0&&counts.can>=source.cantrips)throw Error('Cantrip allowance reached');
+ if(sp.level>0&&sourceId!=='wizard'&&counts.prep>=source.prepared)throw Error('Prepared spell allowance reached');
+ if(source.caster==='wizard-prepared'&&sp.level===0)throw Error('Prepared Wizard spells must be level 1 or higher');
+ state.spells[sourceId]=[...current,name];updateUI();return JSON.parse(JSON.stringify(state));
+},wizardClassChoices:()=>classFeatureGroups().map(g=>({key:g.key,label:g.label,options:g.options,selected:state[g.key]||''})),wizardClassChoice:(key,value)=>{const g=classFeatureGroups().find(g=>g.key===key);if(!g||!g.options.includes(value))throw Error('Invalid class feature selection');state[key]=value;updateUI();return JSON.parse(JSON.stringify(state));},wizardIdentity:(name)=>{if(typeof name!=='string'||name.trim().length>80)throw Error('Character name must be 80 characters or fewer');state.name=name.trim();updateUI();return JSON.parse(JSON.stringify(state));},wizardEquipmentRules:()=>Object.fromEntries(['class','background'].map(group=>{
  const owner=group==='class'?cl(state.plan[0])?.name:state.background;
  const cfg=group==='class'?START_PACKAGES.classes[owner]?.defaultData:START_PACKAGES.backgrounds[owner];
  if(!cfg?.length)return [group,{owner:owner||'',options:[],selected:''}];
