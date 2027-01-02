@@ -331,6 +331,10 @@ function levelFixture(level,{name='Adventurer',species='Human',cls='wizard'}={})
  assert.equal(await page.locator('#level-up-file').isVisible(),true);
  await page.locator('#level-up-file').setInputFiles({name:'level5.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(levelFixture(5)))});
  assert.equal(await page.evaluate(()=>R.characterProgress(state).level),4,'import must not automatically advance');
+ assert.match(await page.locator('#level-up-confirm').locator('..').innerText(),/Level 4 → 5/);
+ assert.match(await page.locator('#level-up-confirm').locator('..').innerText(),/Ability scores and modifiers:/);
+ assert.match(await page.locator('#level-up-confirm').locator('..').innerText(),/Spell slot capacities/);
+
  await page.locator('#level-up-confirm').click();
  await page.waitForFunction(()=>R.characterProgress(state)?.level===5);
  assert.equal(await page.evaluate(()=>state.actors.find(a=>a.id==='adventurer').hp),7);
