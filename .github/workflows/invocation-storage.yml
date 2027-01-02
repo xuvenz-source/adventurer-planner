@@ -9,6 +9,9 @@ on:
       - 'tests/multiclass-spellcasting.test.cjs'
       - 'tests/defense-calculations.test.cjs'
       - 'tests/character-export.test.cjs'
+      - 'tests/combat-sandbox.test.cjs'
+      - 'combat-sandbox.html'
+      - 'adventurer-rules.js'
       - 'tests/qa-data.mjs'
       - 'tests/qa-feat-progression.mjs'
       - 'tests/browser-smoke.py'
@@ -22,6 +25,9 @@ on:
       - 'tests/multiclass-spellcasting.test.cjs'
       - 'tests/defense-calculations.test.cjs'
       - 'tests/character-export.test.cjs'
+      - 'tests/combat-sandbox.test.cjs'
+      - 'combat-sandbox.html'
+      - 'adventurer-rules.js'
       - 'tests/qa-data.mjs'
       - 'tests/qa-feat-progression.mjs'
       - '.github/workflows/invocation-storage.yml'
@@ -42,6 +48,7 @@ jobs:
           node tests/multiclass-spellcasting.test.cjs
           node tests/defense-calculations.test.cjs
           node tests/character-export.test.cjs
+          node tests/combat-sandbox.test.cjs
           node tests/qa-data.mjs
           node tests/qa-feat-progression.mjs
 
