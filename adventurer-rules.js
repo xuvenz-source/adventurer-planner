@@ -1165,7 +1165,7 @@
     patches.set(mover.id,{...after,position:{...pending.destination}});
     events.push({type:'moved',actorId:mover.id,from:{...mover.position},to:{...pending.destination},cost:pending.cost});
     if(drag.target){patches.set(drag.target.id,{...drag.target,position:{...drag.point}});events.push({type:'forced-moved',actorId:drag.target.id,from:{...drag.target.position},to:{...drag.point},distance:5,reason:'grapple-drag'});}
-    return accept({...update(patches,spent.turn),activeEffects,pendingMovement:null},events);
+    return accept({...update(patches,{...spent.turn,diagonalSteps:(spent.turn.diagonalSteps??0)+(pending.diagonal?1:0)}),activeEffects,pendingMovement:null},events);
    }
    const ongoingBySpell=new Map();for(const e of state.activeEffects||[]){if(e.kind!=='ongoing-damage'||e.targetId!==actor.id||(e.createdRound===state.round&&e.createdIndex===state.index))continue;const power=x=>x.damage.reduce((sum,p)=>sum+p.count*(p.sides+1)/2+p.bonus,0);if(!ongoingBySpell.has(e.spellId)||power(e)>power(ongoingBySpell.get(e.spellId)))ongoingBySpell.set(e.spellId,e);}
    const ongoing=[...ongoingBySpell.values()];
@@ -1236,19 +1236,22 @@
     if(state.actors.some(a=>a.id!==actor.id&&sameCell(a.position,destination)))return reject('occupied-cell');
     if(effectiveSpeed(state,actor)===0)return reject('speed-zero');
     const drag=dragStep(state,actor,destination,command.drag);if(!drag.ok)return reject(drag.reason);
-    const movement=movementCost(5,conditions);
+    const diagonal=actor.position.x!==destination.x&&actor.position.y!==destination.y;
+    const diagonalCount=turn.diagonalSteps??0;
+    const stepFeet=diagonal&&diagonalCount%2===1?10:5;
+    const movement=movementCost(stepFeet,conditions);
     if(!movement.allowed)return reject(movement.reason);
-    const cost=movement.cost+drag.extra+((state.grid.difficult||[]).some(p=>sameCell(p,destination))?5:0);
+    const cost=movement.cost+drag.extra+((state.grid.difficult||[]).some(p=>sameCell(p,destination))?stepFeet:0);
     const spent=spendTurn(turn,'movement',cost);
     if(!spent.ok)return reject(spent.reason);
     const candidates=opportunityCandidates(state,actor,destination,drag.target?.id);
     if(candidates.length){
-     const pendingMovement={moverId:actor.id,destination:{x:destination.x,y:destination.y},cost,candidates,...(drag.target?{drag:{targetId:drag.target.id,destination:{x:drag.point.x,y:drag.point.y}}}:{})};
+     const pendingMovement={moverId:actor.id,destination:{x:destination.x,y:destination.y},cost,diagonal,candidates,...(drag.target?{drag:{targetId:drag.target.id,destination:{x:drag.point.x,y:drag.point.y}}}:{})};
      return accept({...state,pendingMovement},{type:'reaction-window-opened',trigger:'leaving-reach',nextActorId:candidates[0].actorId});
     }
     const patches=new Map([[actor.id,{...actor,position:{x:destination.x,y:destination.y}}]]),events=[{type:'moved',from:{...actor.position},to:{...destination},cost}];
     if(drag.target){patches.set(drag.target.id,{...drag.target,position:{x:drag.point.x,y:drag.point.y}});events.push({type:'forced-moved',actorId:drag.target.id,from:{...drag.target.position},to:{...drag.point},distance:5,reason:'grapple-drag'});}
-    return accept(update(patches,spent.turn),events);
+    return accept(update(patches,{...spent.turn,diagonalSteps:diagonalCount+(diagonal?1:0)}),events);
    }
    if(command.type==='stand'){
     if(!conditions.includes('prone'))return reject('not-prone');
