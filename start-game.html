@@ -11,13 +11,14 @@ const KEY='adventurer.characters.v1',PICK='adventurer.selected-character.v1',not
 function read(){const value=JSON.parse(localStorage.getItem(KEY)||'[]');return Array.isArray(value)?value:[];}
 function write(value){localStorage.setItem(KEY,JSON.stringify(value));}
 function identity(sheet){return sheet?.derived?.identity;}
+function characterClass(sheet){const first=sheet?.derived?.progression?.[0];return String(first?.className||first?.classId||sheet?.derived?.identity?.class||sheet?.derived?.identity?.className||sheet?.plan?.[0]||"").trim();}
 function valid(sheet){const id=identity(sheet);if(!id||id.level!==1)throw Error('Only Level 1 Adventurer Planner v2 character exports can be saved here.');if(!sheet||typeof sheet!=='object'||Array.isArray(sheet)||!sheet.derived)throw Error('Invalid Planner character export.');return id;}
 function render(){const root=document.getElementById('characters');root.replaceChildren();let records=[];try{records=read();}catch{notice.textContent='Character storage could not be read.';}let selected=localStorage.getItem(PICK);if(!records.some(r=>r.id===selected)){selected=records[0]?.id||'';if(selected)localStorage.setItem(PICK,selected);}
 for(const record of records){const row=document.createElement('div');row.className='character';const label=document.createElement('label'),radio=document.createElement('input');radio.type='radio';radio.name='character';radio.checked=record.id===selected;radio.onchange=()=>{localStorage.setItem(PICK,record.id);render();};label.append(radio,document.createTextNode(' '+record.name+' · Level 1 '+record.className));const del=document.createElement('button');del.textContent='Delete';del.onclick=()=>{if(!confirm('Delete this locally saved character?'))return;write(read().filter(r=>r.id!==record.id));if(localStorage.getItem(PICK)===record.id)localStorage.removeItem(PICK);render();};row.append(label,del);root.append(row);}
 if(!records.length){const p=document.createElement('p');p.textContent='No locally saved characters yet.';root.append(p);}
 document.getElementById('play').disabled=!records.length;
 }
-function saveSheet(sheet){const id=valid(sheet),records=read(),name=String(id.name||sheet.name||'Adventurer').slice(0,80),className=String(id.class||id.className||'Hero').slice(0,60),uid=crypto.randomUUID();records.push({id:uid,name,className,sheet});write(records);localStorage.setItem(PICK,uid);notice.textContent=name+' saved locally.';render();}
+function saveSheet(sheet){const id=valid(sheet),records=read(),name=String(id.name||sheet.name||'Adventurer').slice(0,80),className=characterClass(sheet).slice(0,60)||'Hero',uid=crypto.randomUUID();records.push({id:uid,name,className,sheet});write(records);localStorage.setItem(PICK,uid);notice.textContent=name+' saved locally.';render();}
 let creationStep=0,creationSnapshot=null;
 function setCreationStep(step){
  if(step!==2)creationSnapshot=null;
@@ -28,9 +29,9 @@ function setCreationStep(step){
   else button.removeAttribute('aria-current');
  }
 }
-function creationMissingChoices(id){
+function creationMissingChoices(id,sheet){
  const missing=[];
- if(!String(id.class||id.className||'').trim())missing.push('Class');
+ if(!characterClass(sheet))missing.push('Class');
  if(!String(id.species||'').trim())missing.push('Species');
  if(!String(id.background||'').trim())missing.push('Background');
  return missing;
@@ -42,12 +43,12 @@ function reviewCreation(){
   creationSnapshot=planner.exportAtLevel(1);
   const id=valid(creationSnapshot);
   const d=creationSnapshot.derived;
-  const missing=creationMissingChoices(id);
+  const missing=creationMissingChoices(id,creationSnapshot);
   const buildWarnings=typeof planner.warnings==='function'?planner.warnings():[];
   document.getElementById('create-confirm').disabled=missing.length>0||d.consistency?.passed===false;
   document.getElementById('creation-review').textContent=[
    'Name: '+(id.name||'Adventurer'),'Level: '+id.level,
-   'Class: '+(id.class||id.className||'Not selected'),
+   'Class: '+(characterClass(creationSnapshot)||'Not selected'),
    'Species: '+(id.species||'Not selected'),
    'Background: '+(id.background||'Not selected'),
    'Hit Points: '+(d.combat?.maxHitPoints??'Unknown'),
@@ -56,7 +57,7 @@ function reviewCreation(){
    missing.length?'Required before saving: '+missing.join(', '):'Required identity choices complete',
    d.consistency?.passed===false?'Export consistency warnings: '+(d.consistency.failed||[]).join(', '):'Export consistency: no reported failures',
    buildWarnings.length?'Planner build warnings ('+buildWarnings.length+'):\\n'+buildWarnings.map(w=>'• '+w).join('\\n'):'Planner build warnings: none'
-  ].join('\\n');
+  ].join('\n');
   notice.textContent='';setCreationStep(2);
  }catch(error){notice.textContent='Cannot review character: '+error.message;}
 }
@@ -65,7 +66,7 @@ document.getElementById('create-review-button').onclick=reviewCreation;
 document.getElementById('create-back').onclick=()=>setCreationStep(1);
 document.getElementById('create-confirm').onclick=()=>{try{
  if(!creationSnapshot)throw Error('Review your character before saving.');
- const missing=creationMissingChoices(valid(creationSnapshot));
+ const missing=creationMissingChoices(valid(creationSnapshot),creationSnapshot);
  if(missing.length)throw Error('Complete required choices: '+missing.join(', '));
  if(creationSnapshot.derived.consistency?.passed===false)throw Error('Resolve export consistency failures before saving.');
  const planner=document.getElementById('planner').contentWindow?.AdventurerPlanner;
