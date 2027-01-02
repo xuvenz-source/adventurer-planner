@@ -21,6 +21,10 @@ const path=require('node:path');
   await page.locator('#create-back').click();
   assert.equal(await page.locator('[data-create-panel="5"]').isVisible(),true);
   console.log('PASS: character creation wizard introduction, review, and back navigation');
+  assert.match(await page.locator('#wizard-next-spells').innerText(),/Review Level 1 Character/);
+  assert.match(await page.locator('[data-create-panel="5"]').innerText(),/Optional advanced editor/);
+  console.log('PASS: guided wizard offers direct Review & Save and labels full Planner optional');
+
   await page.locator('[data-create-step="5"]').click();
   await page.locator('#create-review-button').click();
   await page.locator('[data-create-panel="2"]').waitFor({state:'visible'});
