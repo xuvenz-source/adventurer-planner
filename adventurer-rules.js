@@ -15,6 +15,12 @@
  const savingThrow=(roll,bonus,dc)=>check(roll,bonus,dc);
  const skillCheck=(roll,abilityModifier,proficiency,training=0,dc=0)=>{integer(training,'training');if(training>2)throw new RangeError('training must be 0, 1 or 2');return check(roll,abilityModifier+proficiency*training,dc);};
  const applyDamage=(state,damage)=>{integer(damage,'damage');integer(state.hp,'hp');integer(state.maxHp,'maxHp');integer(state.temporaryHp,'temporaryHp');if(state.hp>state.maxHp)throw new RangeError('hp exceeds maximum');const absorbed=Math.min(state.temporaryHp,damage);return {...state,temporaryHp:state.temporaryHp-absorbed,hp:Math.max(0,state.hp-(damage-absorbed)),damageAbsorbed:absorbed};};
+ // Temporary HP never stacks or heals; retain the larger existing pool.
+ const grantTemporaryHitPoints=(state,amount)=>{
+  integer(amount,'temporary hit points');
+  integer(state.temporaryHp,'existing temporary hit points');
+  return {...state,temporaryHp:Math.max(state.temporaryHp,amount)};
+ };
  const heal=(state,amount)=>{integer(amount,'healing');integer(state.hp,'hp');integer(state.maxHp,'maxHp');if(state.hp>state.maxHp)throw new RangeError('hp exceeds maximum');return {...state,hp:Math.min(state.maxHp,state.hp+amount)};};
  const spend=(resources,key,amount=1)=>{integer(amount,'amount',1);if(!Object.hasOwn(resources,key))return {ok:false,reason:'unknown-resource',resources};const current=integer(resources[key],'resource');if(current<amount)return {ok:false,reason:'insufficient-resource',resources};return {ok:true,resources:{...resources,[key]:current-amount}};};
  const initiativeOrder=entries=>{
@@ -1526,5 +1532,5 @@
    return accept({...update(patches,nextTurn),activeEffects:result.activeEffects},[result.event,...result.extraEvents]);
   }catch(error){if(error instanceof TypeError||error instanceof RangeError)return reject('invalid-input');throw error;}
  };
- return Object.freeze({version:1,perceptionView,importCharacter,recoverSpentAmmunition,modifier,proficiencyBonus,check,attack,savingThrow,skillCheck,applyDamage,heal,spend,initiativeOrder,startTurn,spendTurn,gridDistance,advanceTurn,CONDITIONS,setCondition,concentrationCheckDC,startConcentration,endConcentration,concentrationSave,spendSpellSlot,restoreSpellSlots,restoreHitPoints,rollMode,chooseD20,conditionEffects,attackRollMode,movementCost,DAMAGE_TYPES,damageAfterDefenses,rollDamage,traceCells,targetCover,attackRange,combatDamage,recoverCombatant,deathSave,stabilizeCombatant,isDodging,combatSavingThrow,opportunityCandidates,normalizeSpell,areaContains,selectAreaTargets,effectiveAC,effectiveSpeed,effectModifier,MASTERIES,recoverClassResources,forcedMove,zoneContains,createEncounter,encounterCommand});
+ return Object.freeze({version:1,perceptionView,importCharacter,recoverSpentAmmunition,modifier,proficiencyBonus,check,attack,savingThrow,skillCheck,applyDamage,heal,grantTemporaryHitPoints,spend,initiativeOrder,startTurn,spendTurn,gridDistance,advanceTurn,CONDITIONS,setCondition,concentrationCheckDC,startConcentration,endConcentration,concentrationSave,spendSpellSlot,restoreSpellSlots,restoreHitPoints,rollMode,chooseD20,conditionEffects,attackRollMode,movementCost,DAMAGE_TYPES,damageAfterDefenses,rollDamage,traceCells,targetCover,attackRange,combatDamage,recoverCombatant,deathSave,stabilizeCombatant,isDodging,combatSavingThrow,opportunityCandidates,normalizeSpell,areaContains,selectAreaTargets,effectiveAC,effectiveSpeed,effectModifier,MASTERIES,recoverClassResources,forcedMove,zoneContains,createEncounter,encounterCommand});
 });
