@@ -31,9 +31,9 @@ const path=require('node:path');
   assert.equal(data.one.derived.classLevels.fighter,1);
   assert.equal(data.one.derived.combat.maxHitPoints<90,true);
   assert.equal(data.one.derived.combat.armorClass<25,true);
-  assert.equal(data.one.derived.equipment.purchases.length,0);
-  assert.equal(data.one.derived.equipment.items.purchased.length,0);
-  assert.equal(data.one.derived.equipment.items.equipped.length,0);
+  assert.equal(data.one.derived.equipment.purchases.length,1);
+  assert.equal(data.one.derived.equipment.items.purchased.length,1);
+  assert.equal(data.one.derived.equipment.items.equipped.length,0,'invalid equipment assignments must not become active');
   assert.equal(data.one.derived.spellcasting.spellEntries.some(e=>e.name==='Fireball'),false);
   assert.equal(data.one.derived.feats.some(e=>e.name==='Tough'),false);
   assert.equal(data.one.plannedAdvancement.targetLevel,4);
@@ -94,7 +94,7 @@ const path=require('node:path');
   }
   console.log('PASS: four multiclass progression patterns preserve native Level 1 mechanics');
 
-  console.log('PASS: de-level snapshot isolates future feats, spells, purchases, equipment and overrides while retaining plan');
+  console.log('PASS: de-level snapshot isolates future feats, spells and overrides, retains starting purchases and full plan');
   assert.deepEqual(errors,[]);
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});
