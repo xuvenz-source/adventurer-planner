@@ -8,6 +8,7 @@ const path=require('node:path');
   const page=await browser.newPage();
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.goto('http://127.0.0.1:8765/start-game.html');
+  await page.locator('#create-begin').click();
   const frame=page.frameLocator('#planner');
   await frame.locator('body').waitFor();
   await page.waitForFunction(()=>document.querySelector('#planner')?.contentWindow?.AdventurerPlanner?.exportAtLevel);
