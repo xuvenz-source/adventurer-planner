@@ -331,8 +331,8 @@ function levelFixture(level,{name='Adventurer',species='Human',cls='wizard'}={})
  assert.equal(await page.evaluate(()=>R.characterProgress(state).totalXP),6500);
  assert.equal(await page.locator('#level-up-file').isVisible(),true);
  assert.equal(await page.locator('#level-up-class').isVisible(),true);
- assert.equal(await page.locator('#level-up-class option[value="wizard"]').isDisabled(),false);
- assert.equal(await page.locator('#level-up-class option[value="fighter"]').isDisabled(),true);
+ assert.equal(await page.locator('#level-up-class option[value="wizard"]').evaluate(el=>el.disabled),false);
+ assert.equal(await page.locator('#level-up-class option[value="fighter"]').evaluate(el=>el.disabled),true);
  const multi=levelFixture(5);multi.derived.classLevels={wizard:4,fighter:1};multi.derived.progression=[...levelFixture(4).derived.progression,{classId:'fighter',subclass:null}];
  const eligibility=await page.evaluate(snapshot=>{
   const original=state,actor=state.actors.find(a=>a.id==='adventurer');
@@ -352,7 +352,21 @@ function levelFixture(level,{name='Adventurer',species='Human',cls='wizard'}={})
  assert.deepEqual(eligibility.valid,{classId:'fighter',fromClassLevel:0,toClassLevel:1,multiclass:true});
  assert.match(eligibility.wrongSelection,/selected class/);
  assert.equal(eligibility.unchanged,true);
+ const milestones=await page.evaluate(()=>{
+  const actor=state.actors.find(a=>a.id==='adventurer');
+  const forClass=(id,level)=>R.classAdvancementDetails({...state,actors:[{...actor,progression:{...actor.progression,level,classLevels:{[id]:level},history:undefined}}]},id);
+  const classes=R.classAdvancementOptions(state).map(o=>o.classId);
+  return {subclasses:classes.map(id=>forClass(id,2).subclassMilestone),epic:classes.map(id=>forClass(id,18).featMilestone),fighter:forClass('fighter',5).featMilestone,rogue:forClass('rogue',9).featMilestone,ordinary:forClass('wizard',5).featMilestone,features:forClass('wizard',5).subclassMilestone,hp:forClass('barbarian',1).averageHitPoints};
+ });
+ assert.deepEqual(milestones.subclasses,Array(12).fill('choose'));
+ assert.deepEqual(milestones.epic,Array(12).fill('epic-boon'));
+ assert.equal(milestones.fighter,'feat-or-asi');
+ assert.equal(milestones.rogue,'feat-or-asi');
+ assert.equal(milestones.ordinary,null);
+ assert.equal(milestones.features,'features');
+ assert.equal(milestones.hp,8);
  await page.locator('#level-up-class').selectOption('wizard');
+ assert.match(await page.locator('#level-up-milestones').innerText(),/Wizard class level 5.*Hit Die: d6; fixed HP increase 5/);
  await page.locator('#level-up-file').setInputFiles({name:'wrong-level.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(levelFixture(6)))});
  await page.waitForFunction(()=>document.querySelector('#level-up-preview')?.textContent?.includes('Expected a Level 5 Planner export'));
  assert.equal(await page.locator('#level-up-confirm').isDisabled(),true);
@@ -368,6 +382,9 @@ function levelFixture(level,{name='Adventurer',species='Human',cls='wizard'}={})
  await page.waitForFunction(()=>document.querySelector('#level-up-preview')?.textContent?.includes('Level 4 → 5'));
  assert.match(await page.locator('#level-up-preview').innerText(),/Level 4 → 5/);
  assert.match(await page.locator('#level-up-preview').innerText(),/Class advancement: Wizard 4 → 5/);
+ assert.match(await page.locator('#level-up-preview').innerText(),/Subclass: Test Subclass/);
+ assert.match(await page.locator('#level-up-preview').innerText(),/Current HP: 7 → 7/);
+ assert.match(await page.locator('#level-up-preview').innerText(),/Hit Dice:/);
  assert.match(await page.locator('#level-up-preview').innerText(),/Ability scores and modifiers:/);
  assert.match(await page.locator('#level-up-preview').innerText(),/Spell slot capacities/);
  assert.match(await page.locator('#level-up-preview').innerText(),/New feats since current Planner build: Test Advancement Feat/);
