@@ -28,7 +28,7 @@ body{max-width:none;width:100%;margin:0;padding:12px 16px 150px}
 #encounter-outcome{padding:9px;border:1px solid #bc9c69;border-radius:5px;background:#403a2c;color:#f6e2ba;font:600 14px system-ui;margin-bottom:8px}#encounter-outcome[hidden]{display:none}</style></head><body>
 <h1>Adventurer · Combat Sandbox</h1>
 <p>Internal rules-engine prototype. No campaign progression; the sandbox rolls dice locally. Click a reachable square to preview the route, then click it again to confirm movement; commands are validated by the shared rules engine.</p>
-<details class="system-settings"><summary aria-label="System settings" title="System settings">⚙ <span>Settings</span></summary><div class="settings-content"><label>Critical hits (next encounter)<select id="critical-rule"><option value="standard">Standard (double dice)</option><option value="exploding-double">Exploding Dice (double dice + explosions)</option><option value="exploding-single">Exploding Dice (normal dice + explosions)</option></select></label><label>Exploding Dice applies to<select id="critical-scope"><option value="all">Everyone</option><option value="player">Adventurer only</option><option value="party">Adventurer and companions</option></select></label><small>Applied on reset or character import. Every maximum damage die rolls again on a critical hit.</small><button id="demo">Reset demonstration</button><button id="save">Export encounter JSON</button><label>Import Planner v2 character JSON <input id="file" type="file" accept=".json,application/json"></label></div></details>
+<details class="system-settings"><summary aria-label="System settings" title="System settings">⚙ <span>Settings</span></summary><div class="settings-content"><label>Critical hits (next encounter)<select id="critical-rule"><option value="standard">Standard (double dice)</option><option value="exploding">Exploding Die (one normalized die)</option></select></label><label>Exploding Dice applies to<select id="critical-scope"><option value="all">Everyone</option><option value="player">Adventurer only</option><option value="party">Adventurer and companions</option></select></label><small>Applied on reset or character import. Critical damage is normalized to one die per damage component (2d6 → 1d12). Each maximum rolls again.</small><button id="demo">Reset demonstration</button><button id="save">Export encounter JSON</button><label>Import Planner v2 character JSON <input id="file" type="file" accept=".json,application/json"></label></div></details>
 <div class="layout"><section><h2>Battlefield</h2><div class="battle-viewport" id="battle-viewport" aria-label="Battle map: mouse wheel to zoom, middle mouse drag to pan"><div class="board" id="board" aria-label="Tactical grid"></div></div>
 <div class="player-toolbar" aria-label="Player combat actions">
  <details class="action-group" open><summary>Action</summary><div class="controls compact-actions">
@@ -390,7 +390,7 @@ function renderLog(){
    for(const part of e.damage)row(details,'Damage',part.amount+' '+part.type);
   }
   if(e.healing!==undefined)row(details,'Healing',e.healing+' HP');
-  if(e.criticalRule)row(details,'Exploding Dice',e.explosionCount+' extra '+(e.explosionCount===1?'die':'dice')+' · '+(e.criticalRule==='exploding-double'?'double base':'normal base'));
+  if(e.criticalRule)row(details,'Exploding Dice',e.explosionCount+' extra '+(e.explosionCount===1?'die':'dice')+' · '+(e.explodingDice||[]).map(p=>'1d'+p.sides+' '+p.type).join(', '));
   if(e.sneakAttack)row(details,'Sneak Attack','Applied');if(e.divineSmite)row(details,'Divine Smite','Applied');
   for(const m of e.mastery||[])row(details,'Mastery',m.kind+(m.distance?' '+m.distance+' ft':'')+(m.save?' · '+(m.save.success?'Save succeeded':'Save failed'):''));
   if(e.type==='stunning-strike-resolved')row(details,'Stunning Strike',e.applied);
@@ -556,13 +556,13 @@ function attackChoices(s,actor,profile){
 }
 function attackPacket(s,actor,profile,target,options={}){
  const available=attackChoices(s,actor,profile),command={attackId:profile.id,targetId:target.id},mode=R.criticalModeFor(s,actor),dice=attackDice(profile,mode);
- const rider=(count,sides)=>{const normal=Array.from({length:count},()=>die(sides));return [normal,[...normal,...Array.from({length:count},()=>die(sides))]];};
+ const rider=(count,sides)=>damagePools([{count,sides}],mode);
  if(available.mastery){command.useMastery=options.useMastery!==false;if(available.mastery==='push')command.pushFeet=options.pushFeet??10;}
- if(options.sneak&&available.sneak){command.sneakAttack=true;[dice.sneakDamage,dice.sneakDamageCritical]=rider(actor.sneakAttackDice,6);if(mode!=='standard')dice.sneakExplosions=explosionRolls([{count:actor.sneakAttackDice,sides:6}],mode==='exploding-double'?dice.sneakDamageCritical:dice.sneakDamage,mode);}
+ if(options.sneak&&available.sneak){command.sneakAttack=true;const pool=rider(actor.sneakAttackDice,6);dice.sneakDamage=pool.normal;dice.sneakDamageCritical=pool.critical;dice.sneakNormalizedDamage=pool.normalized;dice.sneakExplosions=pool.explosions;}
  if(options.reckless&&available.reckless)command.reckless=true;
  if(options.stunning&&available.stunning)command.stunningStrike=true;
  const smite=available.smite.find(p=>p.source+':'+p.level===options.smite);
- if(smite){command.smite={source:smite.source,level:smite.level};const count=1+smite.level+(['fiend','undead'].includes(target.creatureType)?1:0);[dice.smiteDamage,dice.smiteDamageCritical]=rider(count,8);if(mode!=='standard')dice.smiteExplosions=explosionRolls([{count,sides:8}],mode==='exploding-double'?dice.smiteDamageCritical:dice.smiteDamage,mode);}
+ if(smite){command.smite={source:smite.source,level:smite.level};const count=1+smite.level+(['fiend','undead'].includes(target.creatureType)?1:0);const pool=rider(count,8);dice.smiteDamage=pool.normal;dice.smiteDamageCritical=pool.critical;dice.smiteNormalizedDamage=pool.normalized;dice.smiteExplosions=pool.explosions;}
  return {command,dice};
 }
 const attackControl=id=>document.getElementById(id);
@@ -752,17 +752,19 @@ document.getElementById('death-save').onclick=()=>{const actor=activeActor();if(
 function die(sides){const n=new Uint32Array(1),limit=Math.floor(4294967296/sides)*sides;do{crypto.getRandomValues(n);}while(n[0]>=limit);return n[0]%sides+1;}
 function attackDice(profile,mode='standard'){
  const d20=die(20),secondD20=die(20);
- const parts=profile.damage.map(p=>({normal:Array.from({length:p.count},()=>die(p.sides)),extra:Array.from({length:p.count},()=>die(p.sides))}));
- const damage=parts.flatMap(p=>p.normal),criticalDamage=parts.flatMap(p=>[...p.normal,...p.extra]);
- const damageExplosions=mode==='standard'?[]:explosionRolls(profile.damage,mode==='exploding-double'?criticalDamage:damage,mode);
- return {d20,secondD20,damage,criticalDamage,damageExplosions,concentrationD20:die(20),masterySave:{d20:die(20),secondD20:die(20)},stunningSave:{d20:die(20),secondD20:die(20)}};
+ const pool=damagePools(profile.damage,mode);
+ return {d20,secondD20,damage:pool.normal,criticalDamage:pool.critical,normalizedDamage:pool.normalized,damageExplosions:pool.explosions,concentrationD20:die(20),masterySave:{d20:die(20),secondD20:die(20)},stunningSave:{d20:die(20),secondD20:die(20)}};
 }
-function explosionRolls(profile,base,mode){
- const extra=[];let index=0;
- for(const part of profile)for(let i=0;i<part.count*(mode==='exploding-double'?2:1);i++){
-  let value=base[index++];while(value===part.sides){if(extra.length>=1000)throw new RangeError('Explosion dice limit reached');value=die(part.sides);extra.push(value);}
+function damagePools(profile,mode){
+ const normalParts=profile.map(p=>Array.from({length:p.count},()=>die(p.sides)));
+ const normal=normalParts.flat();
+ if(mode==='standard')return {normal,critical:profile.flatMap((p,i)=>[...normalParts[i],...Array.from({length:p.count},()=>die(p.sides))])};
+ const normalizedProfile=R.normalizeExplodingProfile(profile),normalized=normalizedProfile.flatMap(p=>p.count?[die(p.sides)]:[]),explosions=[];
+ let index=0;
+ for(const p of normalizedProfile)if(p.count){
+  let value=normalized[index++];while(value===p.sides){if(explosions.length>=1000)throw new RangeError('Explosion dice limit reached');value=die(p.sides);explosions.push(value);}
  }
- return extra;
+ return {normal,normalized,explosions};
 }
 document.getElementById('attack').onclick=()=>playerAttack('attack');
 document.getElementById('light-attack').onclick=()=>playerAttack('light-attack');
