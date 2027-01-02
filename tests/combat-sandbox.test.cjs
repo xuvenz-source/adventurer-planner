@@ -121,7 +121,7 @@ assert.match(html,/id="spellbook-list"/);
 assert.match(html,/class="picker-content"/);
 assert.match(html,/availableSpells=actor\?\.spells\|\|\[\]/);
 assert.match(html,/Weapon swapping from inventory is not yet implemented/);
-assert.match(html,/class="parchment-icon"/);
+assert.match(html,/class="sprite-icon"/);
 assert.match(html,/id="attack" class="primary-attack">Attack/);
 assert.match(html,/id="dodge" title="Dodge action">Dodge/);
 assert.match(html,/<details class="action-group" open><summary>Action<\/summary>/);
