@@ -13,6 +13,7 @@ const path=require('node:path');
   await page.locator('#create-begin').click();
   assert.equal(await page.locator('[data-create-panel="1"]').isVisible(),true);
   assert.equal(await page.locator('#save-embedded').isVisible(),false);
+  await page.locator('[data-create-step="5"]').click();
   await page.locator('#create-review-button').click();
   await page.locator('[data-create-panel="2"]').waitFor({state:'visible'});
   assert.match(await page.locator('#creation-review').innerText(),/Level: 1/);
