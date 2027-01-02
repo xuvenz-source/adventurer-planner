@@ -221,7 +221,7 @@ function renderStory(outcome){
    add('p','Eligible to advance to level '+(xp.level+1)+'.');
    if(xp.source==='planner'&&outcome==='victory'&&!state.recovery.shortRestOpen){
     const label=add('label','Import updated Planner character (next level) '),input=document.createElement('input');input.type='file';input.accept='.json,application/json';input.id='level-up-file';label.append(input);
-    const preview=add('p','Choose an updated Planner export to review advancement before applying it.');
+    const preview=add('p','Choose an updated Planner export to review advancement before applying it.');preview.id='level-up-preview';
     const confirm=add('button','Confirm Level Up');confirm.id='level-up-confirm';confirm.disabled=true;
     let pending=null;
     input.onchange=async()=>{
