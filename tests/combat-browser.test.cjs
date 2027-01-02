@@ -300,6 +300,7 @@ function levelFixture(level,{name='Adventurer',species='Human',cls='wizard'}={})
   state={...cast.state,actors:cast.state.actors.map(a=>a.team==='enemy'?{...a,hp:0,dead:true}:a)};history.push(...cast.events);render();
  });
  assert.equal(await page.evaluate(()=>R.campaignTime(state)),6);
+ await page.locator('[data-nav="resting"]').click();
  await page.getByRole('button',{name:'Wait 10 minutes',exact:true}).click();
  assert.equal(await page.evaluate(()=>R.campaignTime(state)),606);
  await page.getByRole('button',{name:'Continue training encounter',exact:true}).click();
