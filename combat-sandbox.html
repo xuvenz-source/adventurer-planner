@@ -28,7 +28,7 @@ function issue(type,extra={},dice={}){
  if(!state)return;
  const actorId=state.order[state.index];
  const result=R.encounterCommand(state,{type,actorId,expectedRevision:state.revision,...extra},dice);
- if(!result.ok){status.textContent='Rejected: '+result.reason;return;}
+ if(!result.ok){status.textContent='Rejected: '+result.reason;if(activeActor()?.team!=='party'&&type!=='end-turn'&&!state.pendingDefense){const fallback=R.encounterCommand(state,{type:'end-turn',actorId:activeActor().id,expectedRevision:state.revision});if(fallback.ok){state=fallback.state;history.push(...fallback.events);render();scheduleNpc();}}return;}
  state=result.state;history.push(...result.events);status.textContent='Accepted: '+type;render();scheduleNpc();
 }
 // NPC decisions are deliberately separate from the pure rules engine. The
