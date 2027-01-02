@@ -1,13 +1,13 @@
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const path=require('node:path');
-const {pathToFileURL}=require('node:url');
+
 (async()=>{
- const browser=await chromium.launch({headless:true,args:['--allow-file-access-from-files']});
+ const browser=await chromium.launch({headless:true});
  try{
   const page=await browser.newPage();
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
-  await page.goto(pathToFileURL(path.resolve(__dirname,'../start-game.html')).href);
+  await page.goto('http://127.0.0.1:8765/start-game.html');
   const frame=page.frameLocator('#planner');
   await frame.locator('body').waitFor();
   await page.waitForFunction(()=>document.querySelector('#planner')?.contentWindow?.AdventurerPlanner?.exportAtLevel);
