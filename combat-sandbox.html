@@ -205,7 +205,7 @@ function npcDecision(){
  // resource pools, spell slots, casting time, and the bonus-action limit.
  if(state.turn.bonusActionAvailable){
   const heal=actor.spells?.find(p=>p.id==='healing-word');
-  const injured=plan.allies.filter(a=>a.hp>0&&a.hp<a.maxHp&&Math.max(Math.abs(a.position.x-actor.position.x),Math.abs(a.position.y-actor.position.y))*5<=60)
+  const injured=state.actors.filter(a=>a.team===actor.team&&!a.dead&&a.hp<a.maxHp&&Math.max(Math.abs(a.position.x-actor.position.x),Math.abs(a.position.y-actor.position.y))*5<=60)
    .sort((a,b)=>a.hp/a.maxHp-b.hp/b.maxHp)[0];
   if(heal&&injured&&actor.spellSlots?.[0]>0&&injured.hp/injured.maxHp<.65){
    issue('cast-spell',{spellId:heal.id,targetId:injured.id}, {healing:Array.from({length:2},()=>die(4))});return;
