@@ -186,8 +186,9 @@ function levelFixture(level,{name='Adventurer',species='Human',cls='wizard'}={})
  console.log('PASS: live victory and stopped combat controls');
  // Campaign setup persists optional critical rules on reset; standard is default.
  await page.locator('summary[aria-label="System settings"]').click();
- await page.locator('#critical-rule').selectOption('exploding');
- await page.locator('#critical-scope').selectOption('player');
+ assert.equal(await page.locator('#critical-rule').count(),0);
+ assert.equal(await page.locator('#critical-scope').count(),0);
+ await page.evaluate(()=>localStorage.setItem('adventurer.rules.preferences.v1',JSON.stringify({criticalMode:'exploding',criticalScope:'player'})));
  await page.locator('#demo').click();
  assert.deepEqual(await page.evaluate(()=>state.rules),{criticalMode:'exploding',criticalScope:'player'});
  await page.locator('summary[aria-label="System settings"]').click();
