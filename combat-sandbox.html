@@ -239,11 +239,14 @@ function renderStory(outcome){
       const features=(d.features||[]).filter(x=>Number(x.level||x.characterLevel||x.classLevel)===next).map(x=>x.name||x.title).filter(Boolean);
       const spells=(d.spellcasting?.spellEntries||[]).filter(x=>Number(x.levelLearned||x.acquiredLevel)===next).map(x=>x.name).filter(Boolean);
       const resources=(d.resources||[]).map(x=>(x.name||x.id)+': '+(x.maximum??'variable')).slice(0,12);
+      const player=state.actors.find(a=>a.id==='adventurer');
+      const currentMaxHP=player?.maxHp??player?.maxHP;
+      const hpChange=Number.isFinite(currentMaxHP)&&Number.isFinite(d.combat?.maxHitPoints)?' ('+(d.combat.maxHitPoints-currentMaxHP>=0?'+':'')+(d.combat.maxHitPoints-currentMaxHP)+' from current)':'';
       preview.textContent=[
        'Level '+current.level+' → '+next+' · '+(d.identity.name||'Adventurer'),
        'Class progression: '+Object.entries(d.classLevels||{}).map(([name,level])=>name+' '+level).join(', '),
        'Proficiency bonus: +'+(d.proficiencyBonus??'?'),
-       'Maximum HP: '+(d.combat?.maxHitPoints??'?')+' · Armor Class: '+(d.combat?.armorClass??'?'),
+       'Maximum HP: '+(d.combat?.maxHitPoints??'?')+hpChange+' · Armor Class: '+(d.combat?.armorClass??'?'),
        'Features granted at this level: '+(features.join(', ')||'None identified in export'),
        'Spells acquired at this level: '+(spells.join(', ')||'None identified in export'),
        'Resource capacities: '+(resources.join('; ')||'None reported'),
