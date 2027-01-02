@@ -272,6 +272,7 @@ function levelFixture(level,{name='Adventurer',species='Human',cls='wizard'}={})
  // Isolate progression from combat rolls; the earlier suite covers actual combat.
  await page.evaluate(()=>{if(npcTimer!==null)clearTimeout(npcTimer);npcTimer=null;state={...state,actors:state.actors.map(a=>a.team==='enemy'?{...a,hp:0,dead:true}:a.id==='adventurer'?{...a,hp:17}:a)};render();});
  await page.locator('[data-nav="resting"]').click();
+ await page.locator('[data-nav="resting"]').click();
  await page.getByRole('button',{name:'Continue story',exact:true}).click();
  assert.equal(await page.evaluate(()=>state.campaign.encounterNumber),2);
  assert.equal(await page.evaluate(()=>R.storyProgress(state).xpByActor.adventurer),75);
