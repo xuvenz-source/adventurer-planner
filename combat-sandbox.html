@@ -190,7 +190,12 @@ function npcDecision(){
  }
  const actor=activeActor();
  if(!actor||actor.id==='adventurer')return;
- if(actor.hp<=0||actor.dead){if(state.turn.deathSaveRequired&&!actor.dead){issue('death-save',{}, {d20:die(20)});}else issue('end-turn');return;}
+ const finishTurn=()=>{
+  const repeating=(state.activeEffects||[]).filter(e=>e.targetId===actor.id&&e.kind==='condition'&&e.repeatSave);
+  if(!actor.dead&&!state.turn.endEffectsResolved&&repeating.length){issue('resolve-end-effects',{}, {effects:Object.fromEntries(repeating.map(e=>[e.casterId+':'+e.spellId,{d20:die(20),secondD20:die(20)}]))});return;}
+  issue('end-turn');
+ };
+ if(actor.hp<=0||actor.dead){if(state.turn.deathSaveRequired&&!actor.dead){issue('death-save',{}, {d20:die(20)});}else finishTurn();return;}
  const enemies=state.actors.filter(a=>a.team!==actor.team&&a.hp>0&&!a.dead);
  if(!enemies.length){status.textContent='Encounter finished';return;}
  const distance=(a,b)=>Math.max(Math.abs(a.x-b.x),Math.abs(a.y-b.y))*5;
@@ -200,21 +205,14 @@ function npcDecision(){
  const profiles=actor.attacks||[];
  const role=npcRole(actor.id);
  const plan=npcTeamPlan(actor,enemies,distance);
- if(!profiles.length&&!actor.spells?.length){if(state.turn.actionAvailable)issue('dodge');else issue('end-turn');return;}
- // Resolve mandatory end-of-turn effects and death saves instead of endlessly
- // retrying a rejected end-turn command.
- if(state.turn.endEffectsResolved===false&&(state.activeEffects||[]).some(e=>e.targetId===actor.id&&e.kind==='condition'&&e.repeatSave)){
-  issue('resolve-end-effects',{}, {effects:Object.fromEntries((state.activeEffects||[]).filter(e=>e.targetId===actor.id&&e.kind==='condition'&&e.repeatSave).map(e=>[e.casterId+':'+e.spellId,{d20:die(20)}]))});return;
- }
- if(state.turn.deathSaveRequired){issue('death-save',{}, {d20:die(20)});return;}
-
+ if(!profiles.length&&!actor.spells?.length){if(state.turn.actionAvailable)issue('dodge');else finishTurn();return;}
  // Spend useful bonus actions before the ordinary attack. The engine validates
  // resource pools, spell slots, casting time, and the bonus-action limit.
  if(state.turn.bonusActionAvailable){
   const heal=actor.spells?.find(p=>p.id==='healing-word');
   const injured=state.actors.filter(a=>a.team===actor.team&&!a.dead&&a.hp<a.maxHp&&Math.max(Math.abs(a.position.x-actor.position.x),Math.abs(a.position.y-actor.position.y))*5<=60)
    .sort((a,b)=>a.hp/a.maxHp-b.hp/b.maxHp)[0];
-  if(heal&&injured&&actor.spellSlots?.[0]>0&&injured.hp/injured.maxHp<.65){
+  if(heal&&injured&&!state.turn.spellSlotSpent&&actor.spellSlots?.[0]>0&&injured.hp/injured.maxHp<.65){
    issue('cast-spell',{spellId:heal.id,targetId:injured.id}, {healing:Array.from({length:2},()=>die(4))});return;
   }
   const second=actor.classAbilities?.find(a=>a.kind==='second-wind'&&(actor.classResources?.[a.resourceId]?.remaining||0)>0);
@@ -226,7 +224,7 @@ function npcDecision(){
  }
  // Clerics use their action for Cure Wounds when close to a badly wounded
  // companion, even if a melee attack is also available.
- if(state.turn.actionAvailable&&actor.spellSlots?.[0]>0){
+ if(state.turn.actionAvailable&&!state.turn.spellSlotSpent&&actor.spellSlots?.[0]>0){
   const cure=actor.spells?.find(p=>p.id==='cure-wounds');
   const ally=state.actors.filter(a=>a.team===actor.team&&!a.dead&&a.hp<a.maxHp&&distance(a.position,actor.position)<=5)
    .sort((a,b)=>a.hp/a.maxHp-b.hp/b.maxHp)[0];
@@ -271,7 +269,7 @@ function npcDecision(){
  }
  if(choice&&goal(choice)>goal(actor.position)+0.5){issue('move',{destination:choice.first});return;}
  if(state.turn.actionAvailable){issue('dodge');return;}
- issue('end-turn');
+ finishTurn();
 }
 function scheduleNpc(){
  if(npcTimer!==null){clearTimeout(npcTimer);npcTimer=null;}
