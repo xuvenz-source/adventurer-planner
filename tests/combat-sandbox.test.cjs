@@ -7,6 +7,12 @@ assert.match(html,/R\.importCharacter\(snapshot/);
 assert.match(html,/R\.createEncounter\(/);
 assert.match(html,/R\.encounterCommand\(/);
 assert.match(html,/function npcDecision\(\)/);
+for(const id of ['ally-support','ally-defender','ally-skirmisher','enemy-aggressor','enemy-skirmisher','enemy-defender','enemy-support'])assert.match(html,new RegExp("npc\\('"+id+"'"));
+assert.match(html,/grid:\{width:12,height:12/);
+assert.match(html,/actor\.id==='adventurer'\)return/);
+assert.match(html,/actor\?\.id!=='adventurer'/);
+assert.match(html,/defender\.id!=='adventurer'/);
+
 assert.match(html,/function npcRoleScore\(/);
 assert.match(html,/function npcPositionScore\(/);
 for(const role of ['aggressor','skirmisher','defender','support'])assert.match(html,new RegExp("role==='"+role+"'"));
