@@ -225,7 +225,7 @@ function npcDecision(){
   attackOptions.push({enemy,profile,score:npcRoleScore(role,actor,enemy,profile,distance,plan)});
  }
  attackOptions.sort((a,b)=>b.score-a.score||a.enemy.hp-b.enemy.hp||a.enemy.id.localeCompare(b.enemy.id));
- if(attackOptions.length&&state.turn.actionAvailable){
+ if(attackOptions.length&&(state.turn.actionAvailable||(state.turn.attacksRemaining||0)>0)){
   const {enemy,profile}=attackOptions[0],d20=die(20);
   const dice={d20,secondD20:die(20),damage:profile.damage.flatMap(p=>Array.from({length:p.count*(d20===20?2:1)},()=>die(p.sides))),concentrationD20:die(20),masterySave:die(20),stunningSave:die(20)};
   issue('attack',{attackId:profile.id,targetId:enemy.id},dice);return;
