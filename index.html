@@ -3976,7 +3976,26 @@ $('#reference-input').addEventListener('change',async e=>{const files=Array.from
 try{let raw=localStorage.getItem(STORAGE);if(raw)state=loadState(JSON.parse(raw));rememberEditorBaseline();if(editorBaseline&&!sameCharacterState(editorBaseline.state,state)){editorBaseline={id:state.buildId,state:JSON.parse(JSON.stringify(state))};}}catch(e){storageOK=false;}
 render();save();detectStorageBrowser();restoreCharacterFolder();
 // Expose read-only test snapshots; the planner itself uses local state and does not require a server.
-window.AdventurerPlanner={wizardCatalog:()=>({species:D.species.map(x=>({name:x.name,variants:x.variants||[],sizes:x.size||[]})),classes:D.classes.map(x=>({id:x.id,name:x.name})),backgrounds:D.backgrounds.map(x=>({name:x.name}))}),wizardProficiencyRules:()=>({classSkills:classSkillRule(),backgroundSkills:bgSkills(),selectedClassSkills:startingClassSkills(),languages:STANDARD_LANGUAGES,selectedLanguages:state.languageChoices.filter(x=>STANDARD_LANGUAGES.includes(x)),skillNames:Object.fromEntries(Object.keys(SKILLS).map(x=>[x,title(x)]))}),wizardProficiency:(kind,key,checked)=>{
+window.AdventurerPlanner={wizardCatalog:()=>({species:D.species.map(x=>({name:x.name,variants:x.variants||[],sizes:x.size||[]})),classes:D.classes.map(x=>({id:x.id,name:x.name})),backgrounds:D.backgrounds.map(x=>({name:x.name}))}),wizardEquipmentRules:()=>Object.fromEntries(['class','background'].map(group=>{
+ const owner=group==='class'?cl(state.plan[0])?.name:state.background;
+ const cfg=group==='class'?START_PACKAGES.classes[owner]?.defaultData:START_PACKAGES.backgrounds[owner];
+ if(!cfg?.length)return [group,{owner:owner||'',options:[],selected:''}];
+ const combinations=cfg.reduce((acc,row)=>acc.flatMap(prev=>Object.keys(row).filter(k=>['_','A','B','C','a','b','c'].includes(k)).map(k=>[...prev,k])),[[]]);
+ const options=combinations.map(keys=>{
+  const entries=keys.flatMap((key,i)=>cfg[i][key]||[]);
+  const items=packageEntries(entries);
+  const gp=entries.reduce((n,v)=>n+(v&&typeof v==='object'&&typeof v.value==='number'?v.value:0),0);
+  return {value:keys.join('|'),label:keys.join(' + ')+': '+([...items,...(gp?[money(gp)]:[])].join(', ')||'No starting equipment')};
+ });
+ const selected=cfg.map((row,i)=>state.packageChoices[group+':'+i]||Object.keys(row)[0]).join('|');
+ return [group,{owner,options,selected}];
+ })),wizardEquipmentSelect:(group,value)=>{
+ if(!['class','background'].includes(group))throw Error('Unknown equipment source');
+ const rules=window.AdventurerPlanner.wizardEquipmentRules()[group];
+ if(!rules.options.some(x=>x.value===value))throw Error('Invalid starting equipment choice');
+ value.split('|').forEach((key,i)=>{state.packageChoices[group+':'+i]=key;});
+ updateUI();return JSON.parse(JSON.stringify(state));
+ },wizardProficiencyRules:()=>({classSkills:classSkillRule(),backgroundSkills:bgSkills(),selectedClassSkills:startingClassSkills(),languages:STANDARD_LANGUAGES,selectedLanguages:state.languageChoices.filter(x=>STANDARD_LANGUAGES.includes(x)),skillNames:Object.fromEntries(Object.keys(SKILLS).map(x=>[x,title(x)]))}),wizardProficiency:(kind,key,checked)=>{
  if(kind==='skill'){const r=classSkillRule();if(!r.from.includes(key)||bgSkills().includes(key))throw Error('Skill is not available');if(checked){if(!state.classSkills.includes(key)&&startingClassSkills().length>=r.count)throw Error('Class skill choices are full');state.classSkills=uniq([...state.classSkills,key]);}else state.classSkills=state.classSkills.filter(x=>x!==key);}
  else if(kind==='language'){if(!STANDARD_LANGUAGES.includes(key))throw Error('Unknown standard language');if(checked){if(!state.languageChoices.includes(key)&&state.languageChoices.filter(x=>STANDARD_LANGUAGES.includes(x)).length>=2)throw Error('Select only two languages');state.languageChoices=uniq([...state.languageChoices,key]);}else state.languageChoices=state.languageChoices.filter(x=>x!==key);}
  else throw Error('Unknown proficiency selection');updateUI();return JSON.parse(JSON.stringify(state));
