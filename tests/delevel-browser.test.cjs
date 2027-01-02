@@ -17,6 +17,7 @@ const path=require('node:path');
   await page.locator('#create-review-button').click();
   await page.locator('[data-create-panel="2"]').waitFor({state:'visible'});
   assert.match(await page.locator('#creation-review').innerText(),/Level: 1/);
+  assert.match(await page.locator('#creation-review').innerText(),/Active class levels:/);
   assert.equal(await page.locator('#create-confirm').isVisible(),true);
   await page.locator('#create-back').click();
   assert.equal(await page.locator('[data-create-panel="5"]').isVisible(),true);
