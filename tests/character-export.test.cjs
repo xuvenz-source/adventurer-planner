@@ -615,6 +615,41 @@ assert.equal(oneSaved.state.activeEffects[0].casterId,'other');
 console.log('PASS: source-linked fear movement, visibility-dependent attack rolls, charm protection, beneficial spells, immunities and overlapping sources');
 }
 
+{
+const a={...reactHero,position:{x:2,y:2},team:'party',initiative:20,stealthBonus:6,perceptionBonus:2,attacks:[blade],classAbilities:[{id:'cunning',kind:'cunning-action'}],spells:[{id:'silent',level:0,action:'action',kind:'heal',target:'self',range:0,verbal:false,healing:{count:1,sides:4}},{id:'spoken',level:0,action:'action',kind:'heal',target:'self',range:0,verbal:true,healing:{count:1,sides:4}}],concentration:null};
+const b={...reactFoe,position:{x:3,y:2},team:'foes',initiative:10,perceptionBonus:2,passivePerception:12,attacks:[blade],concentration:null};
+const make=(hero=a,foe=b,grid={obscured:[{x:2,y:2}]})=>gameRules.createEncounter({actors:[hero,foe],grid:{width:10,height:10,...grid}});
+const initial=make(), hide=(s,d20=12,secondD20)=>cmd(s,'hide',{}, {d20,secondD20});
+const plain=make(a,b,{});refused(hide(plain),'not-concealed',plain);
+const low=hide(initial,8);assert.equal(low.ok,true);assert.equal(low.events[0].success,false);assert.equal(low.state.turn.actionAvailable,false);assert.equal(low.state.activeEffects.length,0);
+const success=hide(initial);assert.equal(success.ok,true);assert.ok(success.state.actors[0].conditions.includes('invisible'));assert.equal(success.state.activeEffects[0].dc,18);
+assert.equal(success.state.turn.actionAvailable,false);assert.equal(success.state.actors[0].passivePerception,12);assert.equal(initial.activeEffects.length,0);
+const armor=hide(make({...a,stealthDisadvantage:true}),18,8);assert.equal(armor.events[0].mode,'disadvantage');assert.equal(armor.events[0].success,false);
+const passive=hide(make(a,{...b,passivePerception:18}));assert.equal(passive.ok,true);assert.equal(passive.state.actors[0].conditions.includes('invisible'),false);assert.ok(passive.events.some(e=>e.reason==='passive-perception'));
+const bonus=cmd(initial,'use-class-ability',{abilityId:'cunning',action:'hide'},{d20:12});assert.equal(bonus.ok,true);assert.equal(bonus.state.turn.actionAvailable,true);assert.equal(bonus.state.turn.bonusActionAvailable,false);
+const attacked=cmd(bonus.state,'attack',{targetId:'foe',attackId:'blade'},{d20:1,secondD20:1});assert.equal(attacked.ok,true);assert.equal(attacked.events[0].mode,'advantage');assert.equal(attacked.state.actors[0].conditions.includes('invisible'),false);
+const quiet=cmd(bonus.state,'cast-spell',{spellId:'silent',targetId:'hero'},{healing:[1]});assert.equal(quiet.ok,true);assert.ok(quiet.state.actors[0].conditions.includes('invisible'));
+const loud=cmd(bonus.state,'cast-spell',{spellId:'spoken',targetId:'hero'},{healing:[1]});assert.equal(loud.ok,true);assert.equal(loud.state.actors[0].conditions.includes('invisible'),false);
+const exposed=cmd(success.state,'move',{destination:{x:1,y:2}});assert.equal(exposed.ok,true);assert.equal(exposed.state.actors[0].conditions.includes('invisible'),false);assert.ok(exposed.events.some(e=>e.reason==='exposed'));
+const foeTurn=cmd(success.state,'end-turn').state;
+const view=gameRules.perceptionView(foeTurn,'foe');assert.equal(view.actors.some(a=>a.actorId==='hero'),false);assert.equal(JSON.stringify(view).includes('dc'),false);
+const ownView=gameRules.perceptionView(foeTurn,'hero');assert.equal(ownView.actors.find(a=>a.actorId==='hero').hidden,true);
+assert.throws(()=>gameRules.perceptionView(foeTurn,'unknown'),/unknown viewer/);
+const foeCmd=(s,type,fields={},dice={})=>gameRules.encounterCommand(s,{actorId:'foe',type,...fields},dice);
+refused(foeCmd(foeTurn,'attack',{targetId:'hero',attackId:'blade'},{d20:18}), 'target-hidden',foeTurn);
+const missSearch=foeCmd(foeTurn,'search',{}, {d20:15});assert.equal(missSearch.ok,true);assert.equal(missSearch.events[0].foundIds.length,0);assert.ok(missSearch.state.actors[0].conditions.includes('invisible'));
+const found=foeCmd(JSON.parse(JSON.stringify(foeTurn)),'search',{}, {d20:16});assert.equal(found.ok,true);assert.equal(found.events[0].foundIds[0],'hero');assert.equal(found.state.actors[0].conditions.includes('invisible'),false);assert.equal(found.state.turn.actionAvailable,false);assert.equal(gameRules.perceptionView(found.state,'foe').actors.some(a=>a.actorId==='hero'),true);
+const deaf=cmd(hide(make(a,{...b,conditions:['deafened']})).state,'end-turn').state;assert.equal(foeCmd(deaf,'search',{}, {d20:20}).events[0].foundIds.length,0);
+const noHearing=cmd(hide(make(a,b,{obscured:[{x:2,y:2}],hearingRange:0})).state,'end-turn').state;assert.equal(foeCmd(noHearing,'search',{}, {d20:20}).events[0].foundIds.length,0);
+const wall=make(a,{...b,position:{x:4,y:2}},{blocked:[{x:3,y:2}]});assert.equal(hide(wall).ok,true);
+const partial=make(a,{...b,position:{x:4,y:2}},{cover:[{x:3,y:2,kind:'three-quarters'}]});refused(hide(partial),'not-concealed',partial);
+const magical=cmd(hide(make({...a,conditions:['invisible']})).state,'end-turn').state;
+const discoveredMagic=foeCmd(magical,'search',{}, {d20:20});assert.equal(discoveredMagic.ok,true);assert.equal(discoveredMagic.state.activeEffects.some(e=>e.hide),false);assert.ok(discoveredMagic.state.actors[0].conditions.includes('invisible'));
+const noise=cmd(success.state,'make-noise');assert.equal(noise.ok,true);assert.equal(noise.state.actors[0].conditions.includes('invisible'),false);
+console.log('PASS: Hide and Cunning Action, retained Stealth DC, passive and active Perception, concealed targeting, noise, verbal spells and independent invisibility');
+}
+
+
 
 
 {
@@ -835,7 +870,7 @@ assert.equal(cunning.state.turn.movementRemaining,base.speed*2);
 assert.equal(cunning.state.turn.actionAvailable,true);
 assert.equal(cunning.state.turn.bonusActionAvailable,false);
 assert.equal(use(initial,'cunning',{action:'disengage'}).state.turn.disengaged,true);
-refused(use(initial,'cunning',{action:'hide'}),'unsupported-cunning-action',initial);
+refused(use(initial,'cunning',{action:'hide'}),'not-concealed',initial);
 const patient=use(initial,'patient',{enhanced:true});
 assert.equal(patient.state.actors[0].classResources.focus.remaining,2);
 assert.equal(patient.state.actors[0].dodging,true);
@@ -1073,6 +1108,7 @@ state.background='';
 const original=JSON.stringify(importOutput);
 const opts={id:'imported-hero',position:{x:1,y:1},initiative:16,attackProfiles:[{rowIndex:0,profile:{id:'dagger',kind:'melee',reach:5,bonus:6,damage:[{type:'piercing',count:1,sides:4,bonus:4}],mastery:'nick',abilityModifier:4,ability:'dex',light:true,finesse:true}}]};
 const imported=gameRules.importCharacter(importOutput,opts);
+assert.equal(imported.actor.stealthBonus,8);assert.equal(imported.actor.perceptionBonus,0);
 const defenseImport=JSON.parse(JSON.stringify(importOutput));
 defenseImport.derived.features.push({classId:'rogue',name:'Uncanny Dodge'});
 defenseImport.derived.spellcasting.spellEntries=[{name:'Shield',level:1,availability:'eligible-selection',castingMethods:[{mode:'spell-slot'}]}];
