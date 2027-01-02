@@ -27,6 +27,7 @@ const path=require('node:path');
   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('adventurer.characters.v1')||'[]').length),1);
   assert.equal(await page.locator('#play').isEnabled(),true);
   console.log('PASS: character creation wizard confirmation persists a playable Level 1 character');
+  await page.locator('#create-begin').click();
 
   const frame=page.frameLocator('#planner');
   await frame.locator('body').waitFor();
