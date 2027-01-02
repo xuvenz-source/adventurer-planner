@@ -892,6 +892,36 @@ console.log('PASS: shove, target size and saving throw choice, source-owned grap
 }
 
 {
+const a={...reactHero,team:'party',position:{x:2,y:2},initiative:20,hp:30,maxHp:30,speed:30,size:'medium',concentration:null,freeHands:1,abilityModifiers:{str:3},proficiencyBonus:2};
+const b={...reactFoe,team:'foes',position:{x:3,y:2},initiative:10,hp:30,maxHp:30,size:'medium',concentration:null};
+const make=(first=a,second=b,others=[],grid={})=>gameRules.createEncounter({actors:[first,second,...others],grid:{width:10,height:10,...grid}});
+const grapple=s=>cmd(s,'grapple',{targetId:'foe'},{d20:1,targetAbility:'dex'}).state;
+const move=(s,point={x:2,y:2},targetId='foe')=>cmd(s,'move',{destination:{x:1,y:2},drag:{targetId,destination:point}});
+const original=grapple(make()), before=JSON.stringify(original);
+const moved=move(original);assert.equal(moved.ok,true);assert.equal(moved.state.actors[0].position.x,1);assert.equal(moved.state.actors[1].position.x,2);
+assert.equal(moved.state.turn.movementRemaining,20);assert.equal(moved.state.actors[1].conditions.includes('grappled'),true);
+assert.equal(moved.events.find(e=>e.type==='forced-moved').actorId,'foe');assert.equal(JSON.stringify(original),before);
+const unlinked=make();refused(move(unlinked),'unknown-grapple',unlinked);
+refused(move(original,{x:3,y:3}),'invalid-drag-distance',original);
+refused(move(original,{x:1,y:2}),'invalid-drag-distance',original);
+refused(move(original,{x:-1,y:2}),'invalid-drag-destination',original);
+const tiny=move(grapple(make(a,{...b,size:'tiny'})));assert.equal(tiny.state.turn.movementRemaining,25);
+const large=move(grapple(make({...a,size:'huge'},b)));assert.equal(large.state.turn.movementRemaining,25);
+const difficult=move(grapple(make(a,b,[],{difficult:[{x:1,y:2}]})));assert.equal(difficult.state.turn.movementRemaining,15);
+const crawling=move(grapple(make({...a,conditions:['prone']})));assert.equal(crawling.state.turn.movementRemaining,15);
+const blocked=grapple(make(a,b,[],{blocked:[{x:2,y:3}]}));refused(move(blocked,{x:2,y:3}),'blocked-drag-cell',blocked);
+const ally={...b,id:'ally',team:'party',position:{x:2,y:3},initiative:5};
+const occupied=grapple(make(a,b,[ally]));refused(move(occupied,{x:2,y:3}),'occupied-drag-cell',occupied);
+const guard={...b,id:'guard',position:{x:3,y:1},initiative:5};
+const staged=move(grapple(make(a,b,[guard])));assert.equal(staged.ok,true);assert.equal(staged.state.pendingMovement.candidates[0].actorId,'guard');assert.equal(staged.state.actors[1].position.x,3);
+const resumed=gameRules.encounterCommand(JSON.parse(JSON.stringify(staged.state)),{actorId:'guard',type:'reaction-pass'});assert.equal(resumed.ok,true);assert.equal(resumed.state.pendingMovement,null);assert.equal(resumed.state.actors[1].position.x,2);assert.equal(resumed.state.turn.movementRemaining,20);
+const fatal=gameRules.encounterCommand(staged.state,{actorId:'guard',type:'opportunity-attack',attackId:'blade'},{d20:20,damage:[8,8]});assert.equal(fatal.ok,true);assert.equal(fatal.state.actors[1].position.x,2);
+const weak=move(grapple(make({...a,hp:1},b,[guard])));const stopped=gameRules.encounterCommand(weak.state,{actorId:'guard',type:'opportunity-attack',attackId:'blade'},{d20:18,damage:[4]});assert.equal(stopped.ok,true);assert.equal(stopped.state.pendingMovement,null);assert.equal(stopped.state.actors[1].position.x,3);assert.equal(stopped.state.actors[1].conditions.includes('grappled'),false);
+console.log('PASS: grapple drag movement costs, size exemptions, grid collisions, reaction resumption and interrupted movement');
+}
+
+
+{
 const monk={...reactHero,position:{x:2,y:2},initiative:20,team:'party',attacksPerAction:2,attacks:[{...blade,monkWeapon:true}],classResources:{focus:{max:3,remaining:3,shortRest:'all',longRest:'all'}},classAbilities:[{id:'stun',kind:'stunning-strike',resourceId:'focus',dc:14}],concentration:null};
 const foe={...reactFoe,team:'foes',position:{x:3,y:2},initiative:10,hp:50,maxHp:50,temporaryHp:0,concentration:null};
 const make=(overrides={})=>gameRules.createEncounter({actors:[monk,{...foe,...overrides}],grid:{width:10,height:10}});
@@ -1087,7 +1117,7 @@ const l=make(loading.actor);
 const shoot=s=>gameRules.encounterCommand(s,{actorId:'auto-hero',type:'attack',targetId:'foe',attackId:'planner-attack-0'},{d20:18,secondD20:18,damage:[4]});
 const first=shoot(l);assert.equal(first.ok,true);assert.equal(first.state.actors[0].inventory.bolt,19);refused(shoot(first.state),'loading-limit',first.state);
 const realData=JSON.parse(html.match(/window\.PLANNER_DATA = (.+);\n/)[1]);
-const names=['Fire Bolt','Poison Spray','Inflict Wounds','Fireball','Lightning Bolt','Burning Hands','Cone of Cold','Cure Wounds','Healing Word','Acid Splash','Thunderclap','Sacred Flame','Ray of Frost','Guiding Bolt','Ray of Sickness','Shatter','Blight','Shocking Grasp','Shield of Faith','Longstrider','Hold Person','Hold Monster'];
+const names=['Fire Bolt','Poison Spray','Inflict Wounds','Fireball','Lightning Bolt','Burning Hands','Cone of Cold','Cure Wounds','Healing Word','Acid Splash','Thunderclap','Sacred Flame','Ray of Frost','Guiding Bolt','Ray of Sickness','Shatter','Blight','Shocking Grasp','Shield of Faith','Longstrider','Hold Person','Hold Monster','Toll the Dead','Mass Healing Word'];
 const caster=JSON.parse(JSON.stringify(snapshot));caster.derived.attacks=[];
 caster.derived.identity.level=5;caster.derived.classLevels={rogue:1,wizard:4};caster.derived.proficiencyBonus=3;
 caster.derived.spellcasting.spellEntries=names.map(name=>{
@@ -1097,7 +1127,7 @@ caster.derived.spellcasting.spellEntries=names.map(name=>{
 });
 caster.derived.spellcasting.slotPools={standard:[{spellLevel:1,maximum:4},{spellLevel:2,maximum:3},{spellLevel:3,maximum:2},{spellLevel:4,maximum:1}]};
 const autoCaster=gameRules.importCharacter(caster,opts);
-assert.equal(autoCaster.actor.spells.length,22,JSON.stringify(autoCaster.coverage.unsupportedSpells));
+assert.equal(autoCaster.actor.spells.length,24,JSON.stringify(autoCaster.coverage.unsupportedSpells));
 assert.equal(autoCaster.coverage.unsupportedSpells.length,0);
 assert.equal(autoCaster.actor.spells[0].damage[0].count,2);
 assert.equal(autoCaster.actor.spells[3].area.size,20);
@@ -1216,6 +1246,24 @@ const withdrawal=gameRules.encounterCommand(grasp.state,{actorId:'auto-hero',typ
 assert.equal(withdrawal.ok,true);assert.equal(withdrawal.state.pendingMovement,undefined);
 console.log('PASS: imported concentration buffs, Longstrider movement, Hold Person repeat saves and Shocking Grasp opportunity suppression');
 
+const monsterState=gameRules.createEncounter({actors:[{...readyBuffs,spellSlots:[4,3,2,1,1,0,0,0,0]},{...buffTarget,creatureType:'beast'}],grid:{width:10,height:10}});
+const monster=buff(monsterState,21,'foe',{}, {save:{d20:1}});assert.equal(monster.ok,true);assert.ok(monster.state.actors[1].conditions.includes('paralyzed'));
+assert.equal(monster.state.actors[0].spellSlots[4],0);
+const fullToll=buff(buffState,22,'foe',{}, {save:{d20:1},damage:[8,8]});assert.equal(fullToll.ok,true);assert.equal(fullToll.state.actors[1].hp,14);
+assert.equal(buff(buffState,22,'foe',{}, {save:{d20:1},damage:[9,8]}).ok,false);
+const injuredState=gameRules.createEncounter({actors:[readyBuffs,{...buffTarget,hp:29}],grid:{width:10,height:10}});
+const injuredToll=buff(injuredState,22,'foe',{}, {save:{d20:1},damage:[12,12]});assert.equal(injuredToll.ok,true);assert.equal(injuredToll.state.actors[1].hp,5);
+const savedToll=buff(injuredState,22,'foe',{}, {save:{d20:20}});assert.equal(savedToll.ok,true);assert.equal(savedToll.state.actors[1].hp,29);
+const healingState=gameRules.createEncounter({actors:[{...readyBuffs,hp:1},...Array.from({length:6},(_,i)=>({...buffTarget,id:'ally'+i,team:'party',hp:1,position:{x:3,y:i},initiative:10-i}))],grid:{width:10,height:10}});
+const healMany=(ids,slotLevel,healing)=>gameRules.encounterCommand(healingState,{actorId:'auto-hero',type:'cast-spell',spellId:'planner-spell-23',targetIds:ids,slotLevel},{healing});
+const ids=Array.from({length:6},(_,i)=>'ally'+i);const healed=healMany(ids,3,[4,4]);assert.equal(healed.ok,true);assert.ok(healed.state.actors.slice(1).every(a=>a.hp===12));assert.equal(healed.state.turn.bonusActionAvailable,false);assert.equal(healed.state.turn.actionAvailable,true);
+assert.equal(healed.state.actors[0].spellSlots[2],1);
+const upHealed=healMany(ids,4,[4,4,4]);assert.equal(upHealed.ok,true);assert.ok(upHealed.state.actors.slice(1).every(a=>a.hp===16));
+refused(healMany([...ids,'auto-hero'],3,[4,4]),'invalid-spell-targets',healingState);
+refused(healMany(['ally0','ally0'],3,[4,4]),'invalid-spell-targets',healingState);
+console.log('PASS: Hold Monster non-humanoid targeting, Toll the Dead health-dependent die, Mass Healing Word six-target limit and upcasting');
+
+
 caster.derived.spellcasting.spellEntries[0].modifiers=[{kind:'damage-bonus'}];
 assert.equal(gameRules.importCharacter(caster,opts).coverage.unsupportedSpells[0].name,'Fire Bolt');
 
@@ -1238,7 +1286,7 @@ for(const name of Object.keys(catalogue)){
 assert.equal(verifiedWeapons,Object.keys(catalogue).length-1);
 console.log('PASS: '+verifiedWeapons+' weapon catalogue entries and staff aliases via actual planner row generator; mounted Lance explicitly deferred');
 
-console.log('PASS: automatic weapon bindings, Light alternatives, fixed damage, heavy/loading and Great Weapon Fighting; 22 spell imports and component gates');
+console.log('PASS: automatic weapon bindings, Light alternatives, fixed damage, heavy/loading and Great Weapon Fighting; 24 spell imports and component gates');
 }
 
 assert.equal(output.schemaVersion,2);
