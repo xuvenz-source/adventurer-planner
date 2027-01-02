@@ -1,6 +1,16 @@
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
-const rules=require('../adventurer-rules.js');
+const rawRules=require('../adventurer-rules.js');let checkpointRegressionCount=0;
+// Every resolved real campaign command exercised by this suite must be saveable.
+const rules={...rawRules,encounterCommand(...args){
+ const result=rawRules.encounterCommand(...args);
+ if(result.ok&&rawRules.campaignCheckpointReady(result.state)&&result.state.actors.some(a=>a.id==='adventurer'&&a.team==='party')&&result.state.actors.some(a=>a.team==='enemy')){
+  const saved=rawRules.createCampaignSave(result.state,result.events);
+  assert.deepEqual(saved.state,JSON.parse(JSON.stringify(result.state)),'checkpoint preserves '+args[1].type);
+  checkpointRegressionCount++;
+ }
+ return result;
+}};
 const html=fs.readFileSync(require('node:path').join(__dirname,'../combat-sandbox.html'),'utf8');
 assert.match(html,/src="\.\/adventurer-rules\.js"/);
 assert.match(html,/R\.importCharacter\(snapshot/);
@@ -73,7 +83,7 @@ assert.match(html,/plannedRoute=\{x:destination\.x/);
 assert.match(html,/Click the destination again to move/);
 assert.match(html,/className='moving-token'/);
 assert.match(html,/place\(step,true\)/);
-assert.match(html,/moving=false;render\(\);scheduleNpc\(\)/);
+assert.match(html,/moving=false;render\(\);saveCheckpoint\(\);scheduleNpc\(\)/);
 assert.match(html,/else routeTo\(\{x,y\}\)/);
 assert.match(html,/n\.diagonal%2===1\?10:5/);
 assert.match(html,/state\.pendingDefense\|\|state\.pendingMovement/);
@@ -244,7 +254,7 @@ boundaryState=applyBoundary(boundaryState,boundaryContext.mandatoryTurnCommand(b
 assert.equal(boundaryState.actors[0].hp,10);assert.equal(boundaryState.turn.startEffectsResolved,true);
 assert.equal(boundaryContext.mandatoryTurnCommand(boundaryState,boundaryState.actors[0]),null);
 boundaryState=rules.createEncounter({actors:[actorA,actorB],grid:{width:8,height:8}});
-const endZone={...zone,casterId:'enemy',spellId:'hazard',target:'enemy',origin:{x:1,y:1},area:{shape:'sphere',radius:10},triggers:['end'],damage:[{type:'fire',count:1,sides:4,bonus:0}],expiresRound:5,triggered:[]};
+const endZone={...zone,casterId:'enemy',spellId:'hazard',target:'enemy',origin:{x:1,y:1},area:{shape:'sphere',origin:'point',size:10,includeOrigin:true},triggers:['end'],damage:[{type:'fire',count:1,sides:4,bonus:0}],expiresRound:5,triggered:[]};
 boundaryState={...boundaryState,activeEffects:[endZone],pendingZoneTriggers:[{zoneId:'hazard',targetId:'adventurer',trigger:'end',key:'1:0',position:{x:1,y:1}}],turn:{...boundaryState.turn,zoneEndResolved:true}};
 boundaryState=applyBoundary(boundaryState,boundaryContext.mandatoryTurnCommand(boundaryState,boundaryState.actors[0]));
 assert.equal(boundaryState.actors[0].hp,14);assert.equal(boundaryState.pendingZoneTriggers.length,0);
@@ -473,3 +483,29 @@ for(let i=0;i<3;i++)casualtyState=recover(casualtyState,'resolve-death-save',{ac
 assert.equal(casualtyState.actors[1].stable,true);
 casualtyState=recover(casualtyState,'recover-stable',{actorId:'ally'},{d4:2});assert.equal(casualtyState.actors[1].hp,1);assert.equal(casualtyState.campaign.elapsedMinutes,120);
 console.log('PASS: recovery death saves, stable recovery and permanent fallen roster');
+
+const checkpoint=rules.createCampaignSave(rested,[{type:'short-rest-finished'}],[['adventurer','defender']]);
+const restored=rules.readCampaignSave(JSON.stringify(checkpoint));assert.deepEqual(restored.state,rested);assert.deepEqual(restored.events,[{type:'short-rest-finished'}]);assert.deepEqual(restored.npcRoles,[['adventurer','defender']]);
+assert.notEqual(restored.state,rested);assert.deepEqual(rules.continueEncounter(restored.state,{actors:[nextEnemy],grid:{width:8,height:8}}),next);
+const restOpen=recover(ammoState,'begin-short-rest');const openSave=rules.createCampaignSave(restOpen);assert.equal(openSave.state.recovery.shortRestOpen,true);assert.deepEqual(recover(openSave.state,'finish-short-rest'),recover(restOpen,'finish-short-rest'));
+const battle=spellFight(),used=castFixture(battle,'bolt','cantrip:0',['enemy-a']);const usedSave=rules.createCampaignSave(used.state,used.events);assert.deepEqual(usedSave.state,JSON.parse(JSON.stringify(used.state)));assert.equal(usedSave.state.turn.actionAvailable,false);
+const grappleSave=rules.createCampaignSave(tacticalApply(grappleFight(),'grapple',grapplePacket.command,grapplePacket.dice));assert.ok(grappleSave.state.activeEffects.some(e=>e.grapple));
+for(const bad of [
+ {...checkpoint,version:2},
+ {...checkpoint,state:{...rested,index:99}},
+ {...checkpoint,state:{...rested,pendingDefense:{}}},
+ {...checkpoint,state:{...rested,grid:{...rested.grid,width:500}}},
+ {...checkpoint,state:{...rested,actors:rested.actors.map(a=>a.id==='adventurer'?{...a,hp:999}:a)}},
+ {...checkpoint,state:{...rested,actors:rested.actors.map(a=>a.id==='adventurer'?{...a,spellSlots:[99,1]}:a)}},
+ {...checkpoint,state:{...rested,activeEffects:[{kind:'condition',condition:'prone',casterId:'missing',targetId:'adventurer'}]}},
+ {...checkpoint,npcRoles:[['adventurer','invalid']]},
+])assert.throws(()=>rules.readCampaignSave(bad));
+assert.throws(()=>rules.readCampaignSave('{"format":"AdventurerCampaign","version":1,"__proto__":{}}'));
+assert.throws(()=>rules.createCampaignSave({...rested,pendingMovement:{}}));
+assert.throws(()=>rules.createCampaignSave({...rested,pendingZoneTriggers:[{}]}));
+assert.equal(rules.campaignCheckpointReady(rested),true);
+const manyEvents=Array.from({length:1200},(_,i)=>({type:'test',i}));
+assert.equal(rules.createCampaignSave(rested,manyEvents).events[0].i,200);
+console.log('PASS: portable checkpoint round trip, open rests, action economy, grapples, bounded history and malformed save rejection');
+
+assert.ok(checkpointRegressionCount>20);console.log('PASS: '+checkpointRegressionCount+' resolved campaign transitions round-trip as checkpoints');
