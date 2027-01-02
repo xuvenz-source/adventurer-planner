@@ -337,12 +337,13 @@
    if(p.ability!=null&&(!ABILITIES.includes(p.ability)||!['none','half'].includes(p.onSuccess)))throw new RangeError('invalid zone save');
    resolution={...resolution,triggers:[...new Set(p.triggers)],durationRounds:integer(p.durationRounds,'duration rounds',1),ability:p.ability??null,dc:p.ability==null?null:integer(p.dc,'spell DC',1),onSuccess:p.ability==null?null:p.onSuccess};
   }
+  if(p.injuredDieSides!=null&&(p.kind!=='save'||level!==0||area||maxTargets!==1||upcastTargets!==0||resolution.damage.length!==1||p.injuredDieSides!==12||resolution.damage[0].sides!==8||resolution.damage[0].type!=='necrotic'))throw new RangeError('unsupported conditional die');
   if(p.hitRider!=null&&(p.kind!=='attack'||!['ray-of-frost','guiding-bolt','ray-of-sickness','shocking-grasp'].includes(p.hitRider)))throw new RangeError('unsupported hit rider');
   if((p.creatureSaveDisadvantage!=null||p.creatureAutoFail!=null||p.ignoreSaveCover)&&p.kind!=='save')throw new RangeError('unsupported special saving throw');
   if(p.creatureSaveDisadvantage!=null&&p.creatureSaveDisadvantage!=='construct'||p.creatureAutoFail!=null&&p.creatureAutoFail!=='plant')throw new RangeError('unsupported special creature type');
   if(p.requiredCreatureType!=null&&p.requiredCreatureType!=='humanoid')throw new RangeError('unsupported creature restriction');
   if(p.effectKey!=null&&(typeof p.effectKey!=='string'||!p.effectKey))throw new RangeError('invalid effect key');
-  return {id:p.id,effectKey:p.effectKey??p.id,requiredCreatureType:p.requiredCreatureType??null,level,action:p.action,kind:p.kind,target:p.target,range,hitRider:p.hitRider??null,ignoreSaveCover:p.ignoreSaveCover===true,creatureSaveDisadvantage:p.creatureSaveDisadvantage??null,creatureAutoFail:p.creatureAutoFail??null,requiresSight:p.requiresSight===true,componentsReady:p.componentsReady!==false,concentration:p.concentration===true,area,maxTargets,upcastTargets,...resolution};
+  return {id:p.id,effectKey:p.effectKey??p.id,requiredCreatureType:p.requiredCreatureType??null,level,action:p.action,kind:p.kind,target:p.target,range,injuredDieSides:p.injuredDieSides??null,hitRider:p.hitRider??null,ignoreSaveCover:p.ignoreSaveCover===true,creatureSaveDisadvantage:p.creatureSaveDisadvantage??null,creatureAutoFail:p.creatureAutoFail??null,requiresSight:p.requiresSight===true,componentsReady:p.componentsReady!==false,concentration:p.concentration===true,area,maxTargets,upcastTargets,...resolution};
  };
  const effectiveAC=(state,a)=>{
   const bonuses=new Map();
@@ -466,7 +467,7 @@
    let parts=[];
    const evasion=hasEvasion(target,spell.ability,spell.onSuccess);
    if(!save?.success||spell.onSuccess==='half'&&!evasion){
-    parts=rollDamage(spell.damage.map(p=>scaledDice(p,extra)),dice.damage);
+    parts=rollDamage(spell.damage.map(p=>scaledDice(spell.injuredDieSides&&target.hp<target.maxHp?{...p,sides:spell.injuredDieSides}:p,extra)),dice.damage);
     if(save?.success||evasion){
      const grouped=new Map();for(const p of parts)grouped.set(p.type,(grouped.get(p.type)||0)+p.amount);
      parts=[...grouped].map(([type,amount])=>({type,amount:Math.floor(amount/2)}));
@@ -577,6 +578,8 @@
  };
  // Limited executable spell catalogue; numerical scaling comes from verified export metadata.
  const IMPORT_SPELLS=Object.freeze({
+  'Toll the Dead':{level:0,kind:'save',ability:'wis',type:'necrotic',range:60,onSuccess:'none',requiresSight:true,injuredDieSides:12},
+  'Mass Healing Word':{level:3,kind:'heal',range:60,action:'bonusAction',requiresSight:true,maxTargets:6},
   'Fire Bolt':{level:0,kind:'attack',attackKind:'ranged',type:'fire',range:120},
   'Shocking Grasp':{level:0,kind:'attack',attackKind:'melee',type:'lightning',range:5,hitRider:'shocking-grasp'},
   'Shield of Faith':{level:1,kind:'ac-buff',range:60,action:'bonusAction',concentration:true,durationRounds:100,acBonus:2,durationUnit:'minute',durationAmount:10},
@@ -624,12 +627,14 @@
   let count=dice.count,upcastDice=0;
   if(p.level===0){if(scaling?.kind!=='character-level'||scaling.appliesTo||scaling.diceSides!==dice.sides||!Array.isArray(scaling.steps))return null;const step=scaling.steps.filter(x=>x.level<=characterLevel).sort((a,b)=>b.level-a.level)[0];if(!step||!Number.isSafeInteger(step.count))return null;count=step.count;}
   else {if(scaling?.kind!=='spell-slot-level'||scaling.baseSlotLevel!==p.level||scaling.diceSides!==dice.sides||!Number.isSafeInteger(scaling.additionalDicePerLevel)||scaling.additionalDicePerLevel<0||scaling.appliesTo&&scaling.appliesTo!=='healing')return null;upcastDice=scaling.additionalDicePerLevel;}
-  const common={...basic,level:p.level,kind:p.kind,action:p.action??'action',target:'any',range:p.range,requiresSight:p.requiresSight===true,hitRider:p.hitRider??null,ignoreSaveCover:p.ignoreSaveCover===true,creatureSaveDisadvantage:p.creatureSaveDisadvantage??null,creatureAutoFail:p.creatureAutoFail??null,componentsReady:!components.material||(options.materialComponentsReady||[]).includes(index),...(p.area?{area:{...p.area}}:{})};
+  const common={...basic,level:p.level,kind:p.kind,action:p.action??'action',target:'any',range:p.range,requiresSight:p.requiresSight===true,maxTargets:p.maxTargets??1,injuredDieSides:p.injuredDieSides??null,hitRider:p.hitRider??null,ignoreSaveCover:p.ignoreSaveCover===true,creatureSaveDisadvantage:p.creatureSaveDisadvantage??null,creatureAutoFail:p.creatureAutoFail??null,componentsReady:!components.material||(options.materialComponentsReady||[]).includes(index),...(p.area?{area:{...p.area}}:{})};
   if(p.kind==='heal'){if(m.healing.bonus?.kind!=='spellcasting-ability-modifier'||!Number.isSafeInteger(entry.casting?.abilityModifier))return null;return {...common,healing:{count,sides:dice.sides,bonus:entry.casting.abilityModifier,upcastDice}};}
-  if(m.damage.types?.length!==1||m.damage.types[0]!==p.type||m.damage.scope||m.damage.components||m.damage.conditionalDice||m.damage.explodingDice)return null;
+  if(m.damage.types?.length!==1||m.damage.types[0]!==p.type||m.damage.scope||m.damage.components||m.damage.explodingDice)return null;
+  if(p.injuredDieSides){const conditional=m.damage.conditionalDice;if(!Array.isArray(conditional)||conditional.length!==1||conditional[0].condition!=='target-missing-hit-points'||conditional[0].dice?.count!==1||conditional[0].dice?.sides!==p.injuredDieSides||dice.sides!==8)return null;}
+  else if(m.damage.conditionalDice)return null;
   const damage=[{type:p.type,count,sides:dice.sides,bonus:m.damage.bonus??0,upcastDice}];
   if(p.kind==='attack'){if(m.attackType?.length!==1||m.attackType[0]!== (p.attackKind==='ranged'?'R':'M')||!Number.isSafeInteger(entry.casting?.spellAttackBonus))return null;return {...common,attackKind:p.attackKind,attackBonus:entry.casting.spellAttackBonus,damage};}
-  const fullAbility=({dex:'dexterity',con:'constitution'})[p.ability];
+  const fullAbility=({dex:'dexterity',con:'constitution',wis:'wisdom'})[p.ability];
   if(m.savingThrow?.abilities?.length!==1||m.savingThrow.abilities[0]!==fullAbility||m.savingThrow.onSuccess!==p.onSuccess||!Number.isSafeInteger(entry.casting?.saveDC))return null;
   return {...common,ability:p.ability,dc:entry.casting.saveDC,onSuccess:p.onSuccess,damage};
  };
@@ -902,6 +907,23 @@
    return attackIds.length?[{actorId:a.id,attackIds}]:[];
   });
  };
+ // A dragged creature moves involuntarily; only the grappler can provoke.
+ const dragStep=(state,mover,destination,drag)=>{
+  const links=(state.activeEffects||[]).filter(e=>e.grapple&&e.casterId===mover.id);
+  const target=drag==null?null:state.actors.find(a=>a.id===drag.targetId),point=drag?.destination;
+  if(drag!=null){
+   if(!target||target.dead||!links.some(e=>e.targetId===target.id)||gridDistance(mover.position,target.position)!==5)return {ok:false,reason:'unknown-grapple'};
+   if(conditionEffects(mover.conditions||[]).incapacitated)return {ok:false,reason:'incapacitated'};
+   if(!point||!Number.isSafeInteger(point.x)||!Number.isSafeInteger(point.y)||point.x<0||point.y<0||point.x>=state.grid.width||point.y>=state.grid.height)return {ok:false,reason:'invalid-drag-destination'};
+   if(gridDistance(target.position,point)!==5||gridDistance(destination,point)!==5)return {ok:false,reason:'invalid-drag-distance'};
+   if((state.grid.blocked||[]).some(p=>sameCell(p,point)))return {ok:false,reason:'blocked-drag-cell'};
+   if(target.position.x!==point.x&&target.position.y!==point.y&&(state.grid.blocked||[]).some(p=>sameCell(p,{x:target.position.x,y:point.y})||sameCell(p,{x:point.x,y:target.position.y})))return {ok:false,reason:'blocked-drag-corner'};
+   if(state.actors.some(a=>a.id!==mover.id&&a.id!==target.id&&sameCell(a.position,point)))return {ok:false,reason:'occupied-drag-cell'};
+  }
+  if(links.some(e=>e.targetId!==target?.id&&gridDistance(destination,state.actors.find(a=>a.id===e.targetId).position)>5))return {ok:false,reason:'release-grapple-or-drag-required'};
+  const extra=target&&target.size!=='tiny'&&SIZE_ORDER.indexOf(mover.size)-SIZE_ORDER.indexOf(target.size)<2?5:0;
+  return {ok:true,target,extra,point};
+ };
  const encounterCommand=(state,command,dice={})=>runEncounterCommand(state,command,dice,null);
  const runEncounterCommand=(state,command,dice={},continuation=null)=>{
   const reject=reason=>({ok:false,reason,state,events:[]});
@@ -1032,10 +1054,17 @@
      events.push({type:'reaction-window-advanced',nextActorId:remaining[0].actorId});
      return accept({...update(patches),activeEffects,pendingMovement:{...pending,candidates:remaining}},events);
     }
+    const current=cleanupEffects({...update(patches),activeEffects}).state;
+    const drag=dragStep(current,after,pending.destination,pending.drag);
+    if(!drag.ok||current.actors.some(a=>a.id!==mover.id&&sameCell(a.position,pending.destination))){
+     events.push({type:'movement-interrupted',actorId:mover.id,reason:drag.ok?'occupied-cell':drag.reason});
+     return accept({...update(patches),activeEffects,pendingMovement:null},events);
+    }
     const spent=spendTurn(turn,'movement',pending.cost);
     if(!spent.ok)return reject(spent.reason);
     patches.set(mover.id,{...after,position:{...pending.destination}});
     events.push({type:'moved',actorId:mover.id,from:{...mover.position},to:{...pending.destination},cost:pending.cost});
+    if(drag.target){patches.set(drag.target.id,{...drag.target,position:{...drag.point}});events.push({type:'forced-moved',actorId:drag.target.id,from:{...drag.target.position},to:{...drag.point},distance:5,reason:'grapple-drag'});}
     return accept({...update(patches,spent.turn),activeEffects,pendingMovement:null},events);
    }
    const ongoingBySpell=new Map();for(const e of state.activeEffects||[]){if(e.kind!=='ongoing-damage'||e.targetId!==actor.id||(e.createdRound===state.round&&e.createdIndex===state.index))continue;const power=x=>x.damage.reduce((sum,p)=>sum+p.count*(p.sides+1)/2+p.bonus,0);if(!ongoingBySpell.has(e.spellId)||power(e)>power(ongoingBySpell.get(e.spellId)))ongoingBySpell.set(e.spellId,e);}
@@ -1106,18 +1135,20 @@
     if(actor.position.x!==destination.x&&actor.position.y!==destination.y&& (state.grid.blocked||[]).some(p=>sameCell(p,{x:actor.position.x,y:destination.y})||sameCell(p,{x:destination.x,y:actor.position.y})))return reject('blocked-corner');
     if(state.actors.some(a=>a.id!==actor.id&&sameCell(a.position,destination)))return reject('occupied-cell');
     if(effectiveSpeed(state,actor)===0)return reject('speed-zero');
-    if((state.activeEffects||[]).some(e=>e.grapple&&e.casterId===actor.id&&gridDistance(destination,state.actors.find(a=>a.id===e.targetId).position)>5))return reject('release-grapple-or-drag-required');
+    const drag=dragStep(state,actor,destination,command.drag);if(!drag.ok)return reject(drag.reason);
     const movement=movementCost(5,conditions);
     if(!movement.allowed)return reject(movement.reason);
-    const cost=movement.cost+((state.grid.difficult||[]).some(p=>sameCell(p,destination))?5:0);
+    const cost=movement.cost+drag.extra+((state.grid.difficult||[]).some(p=>sameCell(p,destination))?5:0);
     const spent=spendTurn(turn,'movement',cost);
     if(!spent.ok)return reject(spent.reason);
     const candidates=opportunityCandidates(state,actor,destination);
     if(candidates.length){
-     const pendingMovement={moverId:actor.id,destination:{x:destination.x,y:destination.y},cost,candidates};
+     const pendingMovement={moverId:actor.id,destination:{x:destination.x,y:destination.y},cost,candidates,...(drag.target?{drag:{targetId:drag.target.id,destination:{x:drag.point.x,y:drag.point.y}}}:{})};
      return accept({...state,pendingMovement},{type:'reaction-window-opened',trigger:'leaving-reach',nextActorId:candidates[0].actorId});
     }
-    return accept(update(new Map([[actor.id,{...actor,position:{x:destination.x,y:destination.y}}]]),spent.turn),{type:'moved',from:{...actor.position},to:{...destination},cost});
+    const patches=new Map([[actor.id,{...actor,position:{x:destination.x,y:destination.y}}]]),events=[{type:'moved',from:{...actor.position},to:{...destination},cost}];
+    if(drag.target){patches.set(drag.target.id,{...drag.target,position:{x:drag.point.x,y:drag.point.y}});events.push({type:'forced-moved',actorId:drag.target.id,from:{...drag.target.position},to:{...drag.point},distance:5,reason:'grapple-drag'});}
+    return accept(update(patches,spent.turn),events);
    }
    if(command.type==='stand'){
     if(!conditions.includes('prone'))return reject('not-prone');
