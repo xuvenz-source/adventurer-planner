@@ -50,10 +50,9 @@ const path=require('node:path');
 
   await page.locator('[data-create-step="5"]').click();
   await page.locator('#create-review-button').click();
-  await page.locator('[data-create-panel="2"]').waitFor({state:'visible'});
-  assert.equal(await page.locator('#create-confirm').isDisabled(),true);
-  assert.match(await page.locator('#creation-review').innerText(),/Required before saving:/);
-  await page.locator('#create-back').click();
+  assert.equal(await page.locator('[data-create-panel="2"]').isVisible(),false);
+  assert.match(await page.locator('#notice').innerText(),/Cannot review character:/);
+  assert.equal(await page.locator('[data-create-panel="5"]').isVisible(),true);
   console.log('PASS: incomplete Level 1 character cannot be confirmed');
   await page.waitForFunction(()=>document.querySelector('#planner')?.contentWindow?.AdventurerPlanner?.wizardCatalog);
   const wizard=await page.evaluate(()=>{
