@@ -340,6 +340,7 @@ function levelFixture(level,{name='Adventurer',species='Human',cls='wizard'}={})
  assert.match(await page.locator('#level-up-preview').innerText(),/Level 4 → 5/);
  assert.match(await page.locator('#level-up-preview').innerText(),/Ability scores and modifiers:/);
  assert.match(await page.locator('#level-up-preview').innerText(),/Spell slot capacities/);
+ assert.match(await page.locator('#level-up-preview').innerText(),/Previous Planner export unavailable/);
 
  await page.locator('#level-up-confirm').click();
  await page.waitForFunction(()=>R.characterProgress(state)?.level===5);
@@ -347,6 +348,7 @@ function levelFixture(level,{name='Adventurer',species='Human',cls='wizard'}={})
  assert.deepEqual(await page.evaluate(()=>state.actors.find(a=>a.id==='adventurer').spellSlots),[1,0,2,0,0,0,0,0,0]);
  assert.deepEqual(await page.evaluate(()=>state.actors.find(a=>a.id==='adventurer').inventory),{dagger:0});
  await page.reload();
+ assert.equal(await page.evaluate(()=>plannerSnapshot?.derived?.identity?.level),5,'confirmed Planner snapshot survives reload');
  assert.equal(await page.evaluate(()=>R.characterProgress(state).level),5);
  assert.equal(await page.evaluate(()=>R.storyProgress(state).rewardClaimed),true);
  const progressionUI=await page.evaluate(()=>({outcome:encounterOutcome(state),story:R.storyProgress(state),restingHidden:document.getElementById('nav-resting').hidden,recoveryHidden:document.getElementById('recovery-panel').hidden,recoveryButtons:[...document.querySelectorAll('#recovery-panel button')].map(b=>b.textContent),actors:state.actors.map(a=>({id:a.id,team:a.team,hp:a.hp,dead:a.dead}))}));
