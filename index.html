@@ -3338,13 +3338,15 @@ function characterExportAtLevel(level){
  if(level===state.plan.length)return characterExportV2();
  const original=state;
  try{
-  // Fail closed on untracked equipment and manual overrides. Purchases and
-  // equipment assignments currently have no acquisition-level provenance.
-  // Keep them only in plannedAdvancement.plannerState until ownership is verified.
+  // Planner purchases use starting gold, so purchased items and valid equipped
+  // starting gear belong to Level 1. Campaign loot is not stored here.
+  // Manual combat overrides remain inactive when de-leveling.
   state={...original,plan:original.plan.slice(0,level),
-   purchases:[],gearSlots:{armor:'',main:'',offhand:''},
+   purchases:original.purchases,
+   gearSlots:{...original.gearSlots},
    ac:'',hp:'',mageArmor:false,barkskin:false,
    weightAdjustment:0};
+  reconcileOwnedGear();
 
   const snapshot=characterExportV2();
   // Selected spells from inactive class sources and future spell levels must
@@ -3367,7 +3369,7 @@ function characterExportAtLevel(level){
   const activeFeatKeys=new Set(featSlots().map(slot=>slot.key));
   snapshot.feats=Object.fromEntries(Object.entries(snapshot.feats||{}).filter(([key])=>activeFeatKeys.has(key)));
   snapshot.plannedAdvancement={
-   inactiveEquipment:{purchases:original.purchases||[],equipped:original.gearSlots||{}},
+   startingEquipment:{purchases:original.purchases||[],equipped:original.gearSlots||{}},
    targetLevel:original.plan.length,
    activeLevel:level,
    futureLevels:original.plan.slice(level).map((classId,i)=>({characterLevel:level+i+1,classId})),
