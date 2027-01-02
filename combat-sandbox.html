@@ -66,7 +66,7 @@ function reset(player,previous=null,autosave=true,definition=null){
  const weapon=(id,kind,bonus,count,sides,flat,type,range=80)=>({id,kind,...(kind==='melee'?{reach:5}:{normalRange:range,longRange:range*4}),bonus,damage:[{type,count,sides,bonus:flat}],weaponId:id,weaponAttack:true,finesse:id==='rapier',rangedWeapon:['shortbow','heavy-crossbow'].includes(id),opportunityEligible:kind==='melee'});
  const classActor=(id,role,position,initiative,cls,hp,ac,attacks,abilities=[],resources={},spells=[],slots=[])=>({
   ...makeActor(id,'party',position,initiative),name:id==='adventurer'?'Adventurer':id.replace('ally-',''),
-  className:cls,level:4,proficiencyBonus:2,maxHp:hp,hp,ac,attacks,classAbilities:abilities,classResources:resources,spells,spellSlots:slots,
+  className:cls,level:4,proficiencyBonus:2,progression:{level:4,classLevels:{[cls.toLowerCase()]:4},source:'demo'},maxHp:hp,hp,ac,attacks,classAbilities:abilities,classResources:resources,spells,spellSlots:slots,
   deathSaveEnabled:true,constitutionSaveBonus:cls==='Fighter'?4:2,abilityModifiers:{con:id==='ally-defender'?3:2},hitDice:[{sides:cls==='Fighter'?10:8,max:4,remaining:4}]
  });
  const fighterAbilities=[{id:'second-wind',kind:'second-wind',resourceId:'fighter:second-wind',fighterLevel:4},{id:'action-surge',kind:'action-surge',resourceId:'fighter:action-surge'}];
@@ -121,11 +121,25 @@ function applyStoryRoles(){
 }
 function renderStory(outcome){
  const panel=document.getElementById('story-panel'),progress=R.storyProgress(state);panel.replaceChildren();panel.hidden=!progress;if(!progress)return;
- const add=(tag,value)=>{const el=document.createElement(tag);el.textContent=value;panel.append(el);};
+ const add=(tag,value)=>{const el=document.createElement(tag);el.textContent=value;panel.append(el);return el;};
  add('h2',progress.title+' · '+(progress.finished?'Campaign complete':progress.scene.title));
  add('p',progress.finished||outcome==='victory'?progress.scene.victory:progress.scene.intro);
  add('p','Encounter '+(progress.index+1)+' of '+progress.total+' · '+formatCampaignDuration(R.campaignTime(state))+' elapsed · Earned XP '+(progress.xpByActor.adventurer||0)+' · Party gold '+progress.goldPieces+' GP');
- if(outcome==='victory'&&!progress.finished)add('p','Reward on completion: '+progress.scene.reward.xpPerCharacter+' XP per surviving character · '+progress.scene.reward.goldPieces+' GP');
+ if(outcome==='victory'&&!progress.finished&&!progress.rewardClaimed){
+  add('p','Available reward: '+progress.scene.reward.xpPerCharacter+' XP per surviving character · '+progress.scene.reward.goldPieces+' GP');
+  const b=add('button','Claim encounter reward');b.type='button';b.disabled=state.recovery.shortRestOpen||state.actors.some(a=>a.team==='party'&&a.hp===0&&a.deathSaveEnabled&&!a.stable&&!a.dead)||!state.actors.some(a=>a.id==='adventurer'&&a.hp>0&&!a.dead);b.onclick=()=>{try{const result=R.claimStoryReward(state,state.revision);state=result.state;history.push(...result.events);render();saveCheckpoint();}catch(error){status.textContent=error.message;}};
+ }else if(progress.rewardClaimed&&!progress.finished)add('p','Encounter reward claimed.');
+ const xp=R.characterProgress(state);
+ if(xp){
+  add('h3','Adventurer progression');add('p','Level '+xp.level+' · '+xp.totalXP.toLocaleString()+' total XP'+(xp.nextThreshold===null?' · Maximum level':' / '+xp.nextThreshold.toLocaleString()+' XP for level '+(xp.level+1)));
+  if(xp.eligible){
+   add('p','Eligible to advance to level '+(xp.level+1)+'.');
+   if(xp.source==='planner'&&outcome==='victory'&&!state.recovery.shortRestOpen){
+    const label=add('label','Import updated Planner character (next level) '),input=document.createElement('input');input.type='file';input.accept='.json,application/json';input.id='level-up-file';label.append(input);
+    input.onchange=async()=>{const file=input.files?.[0];if(!file)return;const expectedState=state;try{const snapshot=JSON.parse(await file.text());if(state!==expectedState)throw new Error('Campaign changed while reading the character');const result=R.levelUpFromPlanner(state,{snapshot,expectedRevision:state.revision});state=result.state;history.push(...result.events);status.textContent='Character advanced to level '+R.characterProgress(state).level+' · Unsupported features: '+result.coverage.unsupportedFeatures.length;render();saveCheckpoint();}catch(error){status.textContent='Level-up rejected: '+error.message;input.value='';}};
+   }else if(xp.source!=='planner')add('p','Demo characters show XP eligibility; use a Planner character for level-up imports.');
+  }else if(xp.xpToNext!==null)add('p',xp.xpToNext.toLocaleString()+' XP until the next level.');
+ }
 }
 function advanceStory(){
  const result=R.advanceStoryCampaign(state,state.revision);state=result.state;history.push(...result.events);lastLoggedRound=state.round;selectedTarget=null;plannedRoute=null;dragTargetId=null;resetSpellAim();applyStoryRoles();
