@@ -30,6 +30,12 @@ assert.match(html,/className:'Cleric 4/);
 assert.match(html,/className:'Fighter 4/);
 assert.match(html,/className:'Rogue 4/);
 assert.match(html,/id:'healing-word'/);
+assert.match(html,/id:'cure-wounds'/);
+assert.match(html,/issue\('cast-spell',\{spellId:cure.id,targetId:ally.id\}/);
+assert.match(html,/issue\('resolve-end-effects'/);
+assert.match(html,/state\.turn\.deathSaveRequired&&!actor\.dead/);
+assert.match(html,/state\.turn\.attacksRemaining\|\|0/);
+
 assert.match(html,/kind:'second-wind'/);
 assert.match(html,/kind:'cunning-action'/);
 assert.match(html,/id="party-loadouts"/);
