@@ -7,6 +7,11 @@ assert.match(html,/R\.importCharacter\(snapshot/);
 assert.match(html,/R\.createEncounter\(/);
 assert.match(html,/R\.encounterCommand\(/);
 assert.match(html,/function npcDecision\(\)/);
+assert.match(html,/a\.hp<=0\|\|a\.dead\)\{b\.classList\.add\('fallen'\)/);
+assert.match(html,/cross\.className='death-cross'/);
+assert.match(html,/cross\.textContent='✕'/);
+assert.match(html,/\.cell \.death-cross\{/);
+
 assert.match(html,/if\(state\.pendingMovement\)\{/);
 assert.match(html,/issue\('reaction-pass',\{actorId:choice\.actorId\}\)/);
 assert.match(html,/choice\.attackIds\.includes\(p\.id\)&&p\.kind==='melee'/);
