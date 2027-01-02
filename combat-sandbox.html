@@ -64,7 +64,7 @@ function reset(player){
   deathSaveEnabled:true,constitutionSaveBonus:cls==='Fighter'?4:2
  });
  const fighterAbilities=[{id:'second-wind',kind:'second-wind',resourceId:'fighter:second-wind',fighterLevel:4}];
- const fighterResources={'fighter:second-wind':{max:2,remaining:2,shortRest:'one',longRest:'all'}};
+ const fighterResources={'fighter:second-wind':{max:2,remaining:2,shortRest:1,longRest:'all'}};
  const demo=classActor('adventurer','defender',{x:2,y:6},18,'Fighter',36,18,[weapon('longsword','melee',5,1,8,3,'slashing'),weapon('javelin','ranged',5,1,6,3,'piercing',30)],fighterAbilities,fighterResources);
  const a=player||demo;
  const clericSpells=[
@@ -89,7 +89,7 @@ function reset(player){
   boss('enemy-boss-a',{x:9,y:3},15),
   boss('enemy-boss-b',{x:9,y:9},14)];
  npcRoles.clear();for(const ally of allies)npcRoles.set(ally.id,ally.id.replace('ally-',''));
- npcRoles.set('enemy-ogre-a','aggressor');npcRoles.set('enemy-ogre-b','aggressor');
+ npcRoles.set('adventurer','defender');npcRoles.set('enemy-ogre-a','aggressor');npcRoles.set('enemy-ogre-b','aggressor');
  npcRoles.set('enemy-veteran','defender');npcRoles.set('enemy-boss-a','skirmisher');npcRoles.set('enemy-boss-b','skirmisher');
  state=R.createEncounter({actors,grid:{width:12,height:12,blocked:[{x:5,y:2},{x:5,y:3},{x:5,y:4},{x:6,y:8},{x:6,y:9}],difficult:[{x:5,y:6},{x:6,y:6}]}});
  history=[{type:'encounter-started',round:state.round}];lastLoggedRound=state.round;selectedTarget=null;status.textContent='Encounter ready';render();scheduleNpc();
@@ -192,6 +192,22 @@ function npcDecision(){
  const role=npcRole(actor.id);
  const plan=npcTeamPlan(actor,enemies,distance);
  if(!profiles.length){if(state.turn.actionAvailable)issue('dodge');else issue('end-turn');return;}
+ // Spend useful bonus actions before the ordinary attack. The engine validates
+ // resource pools, spell slots, casting time, and the bonus-action limit.
+ if(state.turn.bonusActionAvailable){
+  const heal=actor.spells?.find(p=>p.id==='healing-word');
+  const injured=plan.allies.filter(a=>a.hp>0&&a.hp<a.maxHp&&Math.max(Math.abs(a.position.x-actor.position.x),Math.abs(a.position.y-actor.position.y))*5<=60)
+   .sort((a,b)=>a.hp/a.maxHp-b.hp/b.maxHp)[0];
+  if(heal&&injured&&actor.spellSlots?.[0]>0&&injured.hp/injured.maxHp<.65){
+   issue('cast-spell',{spellId:heal.id,targetId:injured.id}, {healing:Array.from({length:2},()=>die(4))});return;
+  }
+  const second=actor.classAbilities?.find(a=>a.kind==='second-wind'&&(actor.classResources?.[a.resourceId]?.remaining||0)>0);
+  if(second&&actor.hp<=actor.maxHp-10){issue('use-class-ability',{abilityId:second.id},{d10:die(10)});return;}
+  const cunning=actor.classAbilities?.find(a=>a.kind==='cunning-action');
+  if(cunning&&enemies.some(e=>distance(e.position,actor.position)<=5)){
+   issue('use-class-ability',{abilityId:cunning.id,action:'disengage'});return;
+  }
+ }
  const attackOptions=[];
  for(const enemy of enemies)for(const profile of profiles){
   const d=distance(actor.position,enemy.position);
@@ -362,6 +378,23 @@ function render(){
   b.addEventListener('click',()=>{if(a&&a.hp>0&&!a.dead){selectedTarget=a.id;status.textContent='Selected: '+a.id;render();}else routeTo({x,y});});board.append(b);
  }
  updateCamera();
+ const bonusDock=document.getElementById('bonus-actions');bonusDock.replaceChildren();
+ const current=activeActor();
+ if(current?.id==='adventurer'&&state.turn.bonusActionAvailable){
+  const addBonus=(label,handler)=>{const button=document.createElement('button');button.textContent=label;button.onclick=handler;bonusDock.append(button);};
+  for(const ability of current.classAbilities||[]){
+   const available=ability.kind==='cunning-action'||ability.kind==='martial-arts'||(current.classResources?.[ability.resourceId]?.remaining||0)>0;
+   if(!available)continue;
+   if(ability.kind==='second-wind')addBonus('Second Wind',()=>issue('use-class-ability',{abilityId:ability.id},{d10:die(10)}));
+   if(ability.kind==='cunning-action')for(const action of ['dash','disengage'])addBonus('Cunning '+action,()=>issue('use-class-ability',{abilityId:ability.id,action}));
+   if(ability.kind==='patient-defense'||ability.kind==='step-of-wind')addBonus(ability.kind.replace(/-/g,' '),()=>issue('use-class-ability',{abilityId:ability.id,enhanced:false}));
+   if(ability.kind==='flurry-of-blows'||ability.kind==='martial-arts')addBonus(ability.kind.replace(/-/g,' '),()=>issue('use-class-ability',{abilityId:ability.id}));
+  }
+  for(const spell of current.spells||[])if(spell.action==='bonusAction'&&(spell.level===0||current.spellSlots?.[spell.level-1]>0))
+   addBonus(spell.name||spell.id,()=>{if(!selectedTarget){status.textContent='Select a target first';return;}issue('cast-spell',{spellId:spell.id,targetId:selectedTarget},{healing:Array.from({length:Math.max(1,spell.healing?.count||1)},()=>die(spell.healing?.sides||4))});});
+  if(state.turn.unarmedBonusRemaining>0)for(const profile of current.attacks||[])if(profile.unarmed)addBonus('Bonus unarmed strike',()=>{if(selectedTarget)issue('bonus-unarmed-attack',{attackId:profile.id,targetId:selectedTarget},attackDice(profile));});
+ }
+ if(!bonusDock.children.length)bonusDock.textContent='No available bonus actions';
  const turn=state.turn;summary.replaceChildren();const acting=state.actors.find(a=>a.id===active);const picker=document.getElementById('attack-profile');const prior=picker.value;picker.replaceChildren();for(const attack of (acting?.attacks||[])){const option=document.createElement('option');option.value=attack.id;option.textContent=attack.id+' (+'+attack.bonus+')';picker.append(option);}if(acting?.attacks?.some(a=>a.id===prior))picker.value=prior;const spellbook=document.getElementById('spellbook-list');spellbook.replaceChildren();const availableSpells=acting?.spells||[];if(!availableSpells.length){spellbook.textContent='No executable spells available';}else{for(const spell of availableSpells){const item=document.createElement('div');item.className='spellbook-entry';item.textContent=(spell.name||spell.id||'Spell')+' · Level '+(spell.level??'?');spellbook.append(item);}}for(const [id,choice] of [['pass-reaction','pass'],['shield-reaction','shield'],['dodge-reaction','uncanny-dodge']]){document.getElementById(id).hidden=!(state.pendingDefense&&(choice==='pass'||state.pendingDefense.choices.includes(choice))||id==='pass-reaction'&&state.pendingMovement?.candidates?.[0]?.actorId==='adventurer');}
  document.getElementById('opportunity-reaction').hidden=!(state.pendingMovement?.candidates?.[0]?.actorId==='adventurer'&&state.pendingMovement.candidates[0].attackIds.length);
  document.getElementById('round-heading').textContent='Round '+state.round;
