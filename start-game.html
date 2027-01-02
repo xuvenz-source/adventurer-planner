@@ -171,6 +171,35 @@ function renderWizardClassChoices(){
   select.onchange=()=>{try{api.wizardClassChoice(choice.key,select.value);notice.textContent='';renderWizardClassChoices();}catch(error){notice.textContent=error.message;}};
   label.append(title,select);root.append(label);
  }
+ const invocations=api.wizardInvocations();
+ if(invocations){
+  const section=document.createElement('section'),heading=document.createElement('h4');
+  heading.textContent='Eldritch Invocations — '+invocations.selected.length+' / '+invocations.limit;section.append(heading);
+  for(const name of [...new Set(invocations.selected)]){
+   const line=document.createElement('div'),label=document.createElement('span'),remove=document.createElement('button');
+   label.textContent=name;remove.type='button';remove.textContent='Remove';
+   remove.onclick=()=>{try{api.wizardInvocationSelect(name,false);notice.textContent='';renderWizardClassChoices();}catch(error){notice.textContent=error.message;}};
+   line.append(label,remove);section.append(line);
+  }
+  if(invocations.selected.length<invocations.limit){
+   const select=document.createElement('select');select.setAttribute('aria-label','Add Eldritch Invocation');
+   select.add(new Option('Choose Eldritch Invocation',''));
+   for(const option of invocations.options)select.add(new Option(option.name,option.name));
+   select.onchange=()=>{try{api.wizardInvocationSelect(select.value,true);notice.textContent='';renderWizardClassChoices();}catch(error){notice.textContent=error.message;}};
+   section.append(select);
+  }
+  for(const [name,assignment] of Object.entries(invocations.cantripAssignments)){
+   for(let i=0;i<assignment.selected.length;i++){
+    const select=document.createElement('select');select.setAttribute('aria-label',name+' cantrip '+(i+1));
+    select.add(new Option('Choose eligible cantrip',''));
+    for(const cantrip of assignment.eligible)select.add(new Option(cantrip,cantrip));
+    select.value=assignment.selected[i]||'';
+    select.onchange=()=>{try{api.wizardInvocationCantrip(name,i,select.value);notice.textContent='';renderWizardClassChoices();}catch(error){notice.textContent=error.message;}};
+    section.append(select);
+   }
+  }
+  root.append(section);
+ }
  for(const style of api.wizardFightingStyles()){
   const label=document.createElement('label'),title=document.createElement('strong'),select=document.createElement('select');
   title.textContent=style.label+' — Fighting Style';select.add(new Option('Choose Fighting Style',''));
@@ -212,6 +241,8 @@ document.getElementById('wizard-next-class-choices').onclick=()=>{
  if(!api.getState().name.trim()){notice.textContent='Name your character before continuing.';return;}
  const missing=[...api.wizardClassOrders(),...api.wizardClassChoices()].filter(x=>!x.selected);
  if(missing.length){notice.textContent='Complete class feature choices: '+missing.map(x=>x.label).join(', ');return;}
+ const inv=api.wizardInvocations();
+ if(inv&&inv.selected.length<inv.limit){notice.textContent='Choose all Eldritch Invocations before continuing.';return;}
  const styleMissing=api.wizardFightingStyles().filter(x=>!x.selected);
  if(styleMissing.length){notice.textContent='Choose your Fighting Style before continuing.';return;}
  const masteryMissing=api.wizardMasteryRules().filter(x=>x.picked.length<x.limit);
