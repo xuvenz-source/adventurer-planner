@@ -57,6 +57,24 @@ const path=require('node:path');
   assert.ok(Array.isArray(classChoices.fighterChoices));
   assert.ok(Array.isArray(classChoices.clericChoices));
   assert.ok(Array.isArray(classChoices.druidChoices));
+  const orderAudit=await page.evaluate(()=>{
+   const p=document.querySelector('#planner').contentWindow.AdventurerPlanner;
+   p.wizardSelect('class','cleric');
+   const cleric=p.wizardClassOrders();
+   p.wizardClassOrder('cleric','Thaumaturge');
+   const clericSelected=p.wizardClassOrders()[0].selected;
+   p.wizardSelect('class','druid');
+   const druid=p.wizardClassOrders();
+   p.wizardClassOrder('druid','Warden');
+   const druidSelected=p.wizardClassOrders()[0].selected;
+   return {cleric,clericSelected,druid,druidSelected};
+  });
+  assert.equal(orderAudit.cleric[0].label,'Divine Order');
+  assert.equal(orderAudit.clericSelected,'Thaumaturge');
+  assert.equal(orderAudit.druid[0].label,'Primal Order');
+  assert.equal(orderAudit.druidSelected,'Warden');
+  console.log('PASS: guided Level 1 Cleric Divine Order and Druid Primal Order choices');
+
   await page.locator('[data-create-step="9"]').click();
   assert.equal(await page.locator('[data-create-panel="9"]').isVisible(),true);
   assert.equal(await page.locator('#wizard-name').inputValue(),'Guided Fighter');
