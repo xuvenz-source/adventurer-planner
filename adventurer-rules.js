@@ -158,6 +158,36 @@
   if(cursor!==rolls.length)throw new RangeError('unexpected damage dice');
   return parts;
  };
+ // Campaign configuration is part of encounter state, never an attack-command flag.
+ const normalizeEncounterRules=(rules={})=>{
+  const criticalMode=rules.criticalMode??'standard',criticalScope=rules.criticalScope??'all';
+  if(!['standard','exploding-double','exploding-single'].includes(criticalMode)||!['all','player','party'].includes(criticalScope))throw new RangeError('invalid critical-hit rules');
+  return {criticalMode,criticalScope};
+ };
+ const criticalModeFor=(state,actor)=>{
+  const rules=normalizeEncounterRules(state.rules??{});
+  return rules.criticalScope==='all'||rules.criticalScope==='party'&&actor.team==='party'||rules.criticalScope==='player'&&actor.id==='adventurer'?rules.criticalMode:'standard';
+ };
+ // Every natural maximum is followed by another die of the same size, including
+ // repeated maxima. The flat bonus is added once; extra dice retain damage type.
+ // A generous input bound rejects malformed/unbounded packets, not valid chains.
+ const rollExplodingDamage=(profile,rolls,explosions=[],doubleDice=true,minimumDie=1)=>{
+  if(!Array.isArray(profile)||!profile.length||!Array.isArray(rolls)||!Array.isArray(explosions)||explosions.length>1000)throw new TypeError('invalid exploding dice packet');
+  let baseIndex=0,extraIndex=0;
+  const parts=profile.map(part=>{
+   const count=integer(part.count,'dice count')*(doubleDice?2:1),sides=integer(part.sides,'die sides',2),bonus=part.bonus??0;
+   if(!Number.isSafeInteger(bonus))throw new TypeError('damage bonus must be integer');
+   let total=bonus;
+   const checked=value=>{const n=integer(value,' damage die',1);if(n>sides)throw new RangeError('damage die exceeds sides');return n;};
+   for(let i=0;i<count;i++){
+    let value=checked(rolls[baseIndex++]);total+=Math.min(sides,Math.max(minimumDie,value));
+    while(value===sides){value=checked(explosions[extraIndex++]);total+=Math.min(sides,Math.max(minimumDie,value));}
+   }
+   return {type:part.type,amount:Math.max(0,total)};
+  });
+  if(baseIndex!==rolls.length||extraIndex!==explosions.length)throw new RangeError('unexpected exploding damage dice');
+  return {parts,explosionCount:extraIndex};
+ };
  const sameCell=(a,b)=>a.x===b.x&&a.y===b.y;
 
 
@@ -801,7 +831,8 @@
   createEncounter({actors:[actor],grid:{width:options.position.x+1,height:options.position.y+1}});
   return {actor,coverage:{unsupportedAttacks,alternativeAttackRows,inventoryLimitedAttacks:attacks.filter(p=>p.ammunition||p.thrown).map(p=>p.id),inventoryUnavailableAttacks:attacks.filter(p=>!attackInventory(actor,p).ok).map(p=>p.id),blockedComponentSpells:spells.filter(p=>!p.componentsReady).map(p=>p.id),unsupportedSpells,unsupportedFeatures,conditionalDefenses:d.defenses?.conditional?.length??0,conditionImmunities:d.defenses?.immunities?.length??0,defenseAdvantages:d.defenses?.advantages?.length??0}};
  };
- const createEncounter=({actors,grid})=>{
+ const createEncounter=({actors,grid,rules={}})=>{
+  const encounterRules=normalizeEncounterRules(rules);
   if(!Array.isArray(actors)||!actors.length)throw new TypeError('encounter actors required');
   const width=integer(grid.width,'grid width',1),height=integer(grid.height,'grid height',1);
   const position=p=>{
@@ -885,7 +916,7 @@
    return runtime;
   });
   const first=copy.find(a=>a.id===order[0]);
-  return {version:1,revision:0,round:1,index:0,order,actors:copy,grid:{width,height,blocked,difficult,cover,obscured,hearingRange},activeEffects:[],turn:combatTurn(first)};
+  return {version:1,revision:0,round:1,index:0,order,actors:copy,rules:encounterRules,grid:{width,height,blocked,difficult,cover,obscured,hearingRange},activeEffects:[],turn:combatTurn(first)};
  };
  // Defenses are selected by the defending actor, never by the attacking command.
  const defenseChoices=(state,attacker,target,event)=>{
@@ -926,18 +957,23 @@
    let damage=[],after=target,concentration=null;
    const critical=result.hit&&(result.critical||(distance<=5&&(target.conditions||[]).some(c=>c==='paralyzed'||c==='unconscious')));
    const mastery=options.useMastery===false?null:profile.mastery,masteryEvents=[],extraEvents=[];
-   let sneakAttackUsed=false,smiteUsed=false,stunningStrikeResource=null;
+   let sneakAttackUsed=false,smiteUsed=false,stunningStrikeResource=null,explosionCount=0;
+   const criticalMode=critical?criticalModeFor(state,actor):'standard';
+   const attackDamage=(parts,normal,double,explosions,min=1)=>{
+    if(criticalMode==='standard')return rollDamage(parts,critical&&double!==undefined?double:normal,critical,min);
+    const doubled=criticalMode==='exploding-double',result=rollExplodingDamage(parts,doubled?(double??normal):normal,explosions??[],doubled,min);explosionCount+=result.explosionCount;return result.parts;
+   };
    if(result.hit||mastery==='graze'&&profile.abilityModifier>0){
-    const parts=result.hit?rollDamage(profile.damage,critical&&dice.criticalDamage!==undefined?dice.criticalDamage:dice.damage,critical,profile.greatWeaponFighting?3:1):[{type:profile.damage[0].type,amount:profile.abilityModifier}];
+    const parts=result.hit?attackDamage(profile.damage,dice.damage,dice.criticalDamage,dice.damageExplosions,profile.greatWeaponFighting?3:1):[{type:profile.damage[0].type,amount:profile.abilityModifier}];
     if(result.hit&&options.sneakAttack===true){
      const key=state.round+':'+state.index;
      const nearbyAlly=state.actors.some(a=>a.id!==actor.id&&a.id!==target.id&&a.hp>0&&!a.dead&&(a.team??a.id)===(actor.team??actor.id)&&(a.team??a.id)!==(target.team??target.id)&&gridDistance(a.position,target.position)===5&&!conditionEffects(a.conditions||[]).incapacitated);
      if(!actor.sneakAttackDice||actor.sneakAttackTurn===key||!(profile.finesse||profile.rangedWeapon&&profile.kind==='ranged')||mode==='disadvantage'||mode!=='advantage'&&!nearbyAlly)return {ok:false,reason:'sneak-attack-unavailable'};
-     parts.push(...rollDamage([{type:profile.damage[0].type,count:actor.sneakAttackDice,sides:6,bonus:0}],critical&&dice.sneakDamageCritical!==undefined?dice.sneakDamageCritical:dice.sneakDamage,critical));
+     parts.push(...attackDamage([{type:profile.damage[0].type,count:actor.sneakAttackDice,sides:6,bonus:0}],dice.sneakDamage,dice.sneakDamageCritical,dice.sneakExplosions));
      sneakAttackUsed=true;
     }
     if(result.hit&&actor.rage&&profile.ability==='str'&&(profile.weaponAttack||profile.unarmed))parts.push({type:profile.damage[0].type,amount:actor.rage.damageBonus});
-    if(result.hit&&options.smiteProfile){const p=options.smiteProfile;parts.push(...rollDamage([{type:'radiant',count:1+p.level+(['fiend','undead'].includes(target.creatureType)?1:0),sides:8,bonus:0}],critical&&dice.smiteDamageCritical!==undefined?dice.smiteDamageCritical:dice.smiteDamage,critical));smiteUsed=true;}
+    if(result.hit&&options.smiteProfile){const p=options.smiteProfile;parts.push(...attackDamage([{type:'radiant',count:1+p.level+(['fiend','undead'].includes(target.creatureType)?1:0),sides:8,bonus:0}],dice.smiteDamage,dice.smiteDamageCritical,dice.smiteExplosions));smiteUsed=true;}
     damage=damageAfterDefenses(defense==='uncanny-dodge'&&result.hit?halveAttackParts(parts):parts,target);
     const amount=damage.reduce((sum,p)=>sum+p.amount,0);
     after=combatDamage(target,amount,critical);
@@ -979,7 +1015,7 @@
     stunningStrikeResource=ability.resourceId;
     extraEvents.push({type:'stunning-strike-resolved',actorId:actor.id,targetId:target.id,save,applied:save.success?'slow':after.conditionImmunities.includes('stunned')?'immune':'stunned'});
    }
-   return {ok:true,after,activeEffects,extraEvents,sneakAttackUsed,smiteUsed,stunningStrikeResource,event:{type:'attack-resolved',targetId:target.id,attackId:profile.id,mode,range,cover,threatened,roll,total:result.total,hit:result.hit,critical,mastery:masteryEvents,sneakAttack:sneakAttackUsed,divineSmite:smiteUsed,damage,hpBefore:target.hp,hpAfter:after.hp,temporaryHpBefore:target.temporaryHp,temporaryHpAfter:after.temporaryHp,dead:after.dead===true,stable:after.stable===true,deathFailures:after.deathFailures??0,concentration}};
+   return {ok:true,after,activeEffects,extraEvents,sneakAttackUsed,smiteUsed,stunningStrikeResource,event:{type:'attack-resolved',targetId:target.id,attackId:profile.id,mode,range,cover,threatened,roll,total:result.total,hit:result.hit,critical,...(criticalMode!=='standard'?{criticalRule:criticalMode,explosionCount}:{}),mastery:masteryEvents,sneakAttack:sneakAttackUsed,divineSmite:smiteUsed,damage,hpBefore:target.hp,hpAfter:after.hp,temporaryHpBefore:target.temporaryHp,temporaryHpAfter:after.temporaryHp,dead:after.dead===true,stable:after.stable===true,deathFailures:after.deathFailures??0,concentration}};
  };
 
  // A voluntary grid step can open an ordered reaction window before movement.
@@ -1535,5 +1571,5 @@
    return accept({...update(patches,nextTurn),activeEffects:result.activeEffects},[result.event,...result.extraEvents]);
   }catch(error){if(error instanceof TypeError||error instanceof RangeError)return reject('invalid-input');throw error;}
  };
- return Object.freeze({version:1,perceptionView,importCharacter,recoverSpentAmmunition,modifier,proficiencyBonus,check,attack,savingThrow,skillCheck,applyDamage,heal,grantTemporaryHitPoints,spend,initiativeOrder,startTurn,spendTurn,gridDistance,advanceTurn,CONDITIONS,setCondition,concentrationCheckDC,startConcentration,endConcentration,concentrationSave,spendSpellSlot,restoreSpellSlots,restoreHitPoints,rollMode,chooseD20,conditionEffects,attackRollMode,movementCost,DAMAGE_TYPES,damageAfterDefenses,rollDamage,traceCells,targetCover,attackRange,combatDamage,recoverCombatant,deathSave,stabilizeCombatant,isDodging,combatSavingThrow,opportunityCandidates,normalizeSpell,areaContains,selectAreaTargets,effectiveAC,effectiveSpeed,effectModifier,MASTERIES,recoverClassResources,forcedMove,zoneContains,createEncounter,encounterCommand});
+ return Object.freeze({version:1,perceptionView,importCharacter,recoverSpentAmmunition,modifier,proficiencyBonus,check,attack,savingThrow,skillCheck,applyDamage,heal,grantTemporaryHitPoints,spend,initiativeOrder,startTurn,spendTurn,gridDistance,advanceTurn,CONDITIONS,setCondition,concentrationCheckDC,startConcentration,endConcentration,concentrationSave,spendSpellSlot,restoreSpellSlots,restoreHitPoints,rollMode,chooseD20,conditionEffects,attackRollMode,movementCost,DAMAGE_TYPES,damageAfterDefenses,rollDamage,rollExplodingDamage,normalizeEncounterRules,criticalModeFor,traceCells,targetCover,attackRange,combatDamage,recoverCombatant,deathSave,stabilizeCombatant,isDodging,combatSavingThrow,opportunityCandidates,normalizeSpell,areaContains,selectAreaTargets,effectiveAC,effectiveSpeed,effectModifier,MASTERIES,recoverClassResources,forcedMove,zoneContains,createEncounter,encounterCommand});
 });
