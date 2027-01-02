@@ -235,7 +235,21 @@ function renderStory(outcome){
       const next=snapshot?.derived?.identity?.level;
       if(next!==current.level+1)throw Error('Expected a Level '+(current.level+1)+' Planner export.');
       pending={snapshot,revision:state.revision,expectedState};
-      preview.textContent='Review Level '+current.level+' → '+next+' · '+(snapshot.derived.identity.name||'Adventurer')+' · Confirm to apply this advancement. Current HP, spent resources and inventory are preserved by the campaign engine.';
+      const d=snapshot.derived;
+      const features=(d.features||[]).filter(x=>Number(x.level||x.characterLevel||x.classLevel)===next).map(x=>x.name||x.title).filter(Boolean);
+      const spells=(d.spellcasting?.spellEntries||[]).filter(x=>Number(x.levelLearned||x.acquiredLevel)===next).map(x=>x.name).filter(Boolean);
+      const resources=(d.resources||[]).map(x=>(x.name||x.id)+': '+(x.maximum??'variable')).slice(0,12);
+      preview.textContent=[
+       'Level '+current.level+' → '+next+' · '+(d.identity.name||'Adventurer'),
+       'Class progression: '+Object.entries(d.classLevels||{}).map(([name,level])=>name+' '+level).join(', '),
+       'Proficiency bonus: +'+(d.proficiencyBonus??'?'),
+       'Maximum HP: '+(d.combat?.maxHitPoints??'?')+' · Armor Class: '+(d.combat?.armorClass??'?'),
+       'Features granted at this level: '+(features.join(', ')||'None identified in export'),
+       'Spells acquired at this level: '+(spells.join(', ')||'None identified in export'),
+       'Resource capacities: '+(resources.join('; ')||'None reported'),
+       'Review the updated Planner build carefully. Current HP, spent resources and inventory are preserved by the campaign engine.',
+       'Confirm to apply this advancement.'
+      ].join('\\n');
       confirm.disabled=false;
      }catch(error){preview.textContent='Level-up review rejected: '+error.message;input.value='';}
     };
