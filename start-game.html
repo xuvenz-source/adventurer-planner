@@ -52,7 +52,8 @@ function reviewCreation(){
    'Hit Points: '+(d.combat?.maxHitPoints??'Unknown'),
    'Armor Class: '+(d.combat?.armorClass??'Unknown'),
    'Future planned levels: '+(creationSnapshot.plannedAdvancement?.futureLevels?.length||0),
-   missing.length?'Required before saving: '+missing.join(', '):'Required identity choices complete'
+   missing.length?'Required before saving: '+missing.join(', '):'Required identity choices complete',
+   d.consistency?.passed===false?'Export consistency warnings: '+(d.consistency.failed||[]).join(', '):'Export consistency: no reported failures'
   ].join('\\n');
   notice.textContent='';setCreationStep(2);
  }catch(error){notice.textContent='Cannot review character: '+error.message;}
