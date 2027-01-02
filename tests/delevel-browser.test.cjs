@@ -39,6 +39,36 @@ const path=require('node:path');
   assert.equal(data.one.plannedAdvancement.targetLevel,4);
   assert.equal(data.one.plannedAdvancement.plannerState.plan.length,4);
   assert.equal(data.one.plannedAdvancement.plannerState.purchases.length,1);
+  // Compare all twelve classes against their genuine Level 1 calculations.
+  // The higher-level plan must not change the active derived rules at Level 1.
+  const classes=['barbarian','bard','cleric','druid','fighter','monk','paladin','ranger','rogue','sorcerer','warlock','wizard'];
+  for(const cls of classes){
+   const compared=await page.evaluate(cls=>{
+    const w=document.querySelector('#planner').contentWindow,p=w.AdventurerPlanner;
+    const base=p.getState();
+    const create=(plan)=>({...base,plan,spells:{},feats:{},purchases:[],gearSlots:{armor:'',main:'',offhand:''},hp:'',ac:''});
+    const key='adventurer-planner-2024-v1';
+    w.localStorage.setItem(key,JSON.stringify(create([cls])));
+    w.location.reload();
+    return null;
+   },cls);
+   await page.waitForFunction(cls=>document.querySelector('#planner')?.contentWindow?.AdventurerPlanner?.getState()?.plan?.[0]===cls,cls);
+   const baseline=await page.evaluate(()=>document.querySelector('#planner').contentWindow.AdventurerPlanner.exportCharacter());
+   await page.evaluate(cls=>{
+    const w=document.querySelector('#planner').contentWindow,p=w.AdventurerPlanner;
+    const current=p.getState();
+    w.localStorage.setItem('adventurer-planner-2024-v1',JSON.stringify({...current,plan:Array(12).fill(cls)}));
+    w.location.reload();
+   },cls);
+   await page.waitForFunction(cls=>document.querySelector('#planner')?.contentWindow?.AdventurerPlanner?.getState()?.plan?.length===12&&document.querySelector('#planner').contentWindow.AdventurerPlanner.getState().plan[0]===cls,cls);
+   const reduced=await page.evaluate(()=>document.querySelector('#planner').contentWindow.AdventurerPlanner.exportAtLevel(1));
+   for(const field of ['abilities','skills','proficiencyBonus','combat','classLevels','resources','features','feats','proficiencies','weaponMasteries']){
+    assert.deepEqual(reduced.derived[field],baseline.derived[field],cls+' Level 1 '+field+' differs from a native Level 1 character');
+   }
+   assert.equal(reduced.derived.identity.level,1);
+   assert.equal(reduced.plannedAdvancement.targetLevel,12);
+  }
+  console.log('PASS: all 12 classes produce native-equivalent Level 1 derived stats from Level 12 plans');
   console.log('PASS: de-level snapshot isolates future feats, spells, purchases, equipment and overrides while retaining plan');
   assert.deepEqual(errors,[]);
  }finally{await browser.close();}
