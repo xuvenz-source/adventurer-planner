@@ -16,6 +16,16 @@ assert.deepEqual(gameRules.grantTemporaryHitPoints({hp:7,maxHp:20,temporaryHp:5}
 assert.deepEqual(gameRules.grantTemporaryHitPoints({hp:7,maxHp:20,temporaryHp:5},9),{hp:7,maxHp:20,temporaryHp:9});
 assert.deepEqual(gameRules.grantTemporaryHitPoints({hp:7,maxHp:20,temporaryHp:5},0),{hp:7,maxHp:20,temporaryHp:5});
 assert.throws(()=>gameRules.grantTemporaryHitPoints({temporaryHp:5},-1),RangeError);
+const downedWithBuffer={hp:0,maxHp:20,temporaryHp:9,deathSaveEnabled:true,dead:false,stable:true,deathFailures:0,conditions:['unconscious']};
+const bufferedHit=gameRules.combatDamage(downedWithBuffer,6);
+assert.equal(bufferedHit.hp,0);
+assert.equal(bufferedHit.temporaryHp,3);
+assert.equal(bufferedHit.deathFailures,0);
+assert.equal(bufferedHit.stable,true);
+const penetratingHit=gameRules.combatDamage(downedWithBuffer,11);
+assert.equal(penetratingHit.temporaryHp,0);
+assert.equal(penetratingHit.deathFailures,1);
+assert.equal(penetratingHit.stable,false);
 assert.deepEqual(gameRules.applyDamage(gameRules.grantTemporaryHitPoints({hp:7,maxHp:20,temporaryHp:5},9),11),{hp:5,maxHp:20,temporaryHp:0,damageAbsorbed:9});
 assert.deepEqual(gameRules.spend({slots:2},'slots',1),{ok:true,resources:{slots:1}});
 assert.equal(gameRules.spend({slots:0},'slots',1).reason,'insufficient-resource');
