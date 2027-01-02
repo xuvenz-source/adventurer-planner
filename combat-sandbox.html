@@ -82,7 +82,7 @@ viewport.addEventListener('pointerup',endPan);viewport.addEventListener('pointer
 viewport.addEventListener('auxclick',e=>{if(e.button===1)e.preventDefault();});
 const activeActor=()=>state?.actors.find(a=>a.id===state.order[state.index]);
 const makeActor=(id,team,position,initiative)=>({id,team,position,initiative,dexterityModifier:1,maxHp:18,hp:18,ac:13,speed:30,attacks:[{id:'practice-sword',kind:'melee',reach:5,bonus:4,damage:[{type:'slashing',count:1,sides:6,bonus:2}]}],spells:[],conditions:[],spellSlots:[],classAbilities:[]});
-function reset(player,previous=null,autosave=true,definition=null){
+function reset(player,previous=null,autosave=true,definition=null,snapshot=null){
  if(!previous){campaignItems={gold:0,items:[{id:'potion of healing',quantity:2}]};claimedLoot=[];creditedGold=[];}
  if(definition){if(moving)throw new RangeError('Finish movement before starting a story');for(const stage of definition.scenes)for(const id of ['adventurer','ally-support','ally-defender','ally-skirmisher'])if(!Object.hasOwn(stage.placements,id))throw new RangeError('Campaign scene '+stage.title+' lacks placement for '+id);}
  if(npcTimer!==null){clearTimeout(npcTimer);npcTimer=null;}plannedRoute=null;moving=false;spellAim=false;spellTargets=[];spellOrigin=null;dragTargetId=null;
@@ -130,6 +130,7 @@ function reset(player,previous=null,autosave=true,definition=null){
  npcRoles.set('adventurer','defender');npcRoles.set('enemy-ogre-a','aggressor');npcRoles.set('enemy-ogre-b','aggressor');
  npcRoles.set('enemy-veteran','defender');npcRoles.set('enemy-boss-a','skirmisher');npcRoles.set('enemy-boss-b','skirmisher');
  state=definition?R.startStoryCampaign({definition,party:[a,...allies],rules:{criticalMode:document.getElementById('critical-rule').value,criticalScope:document.getElementById('critical-scope').value}}):previous?R.continueEncounter(previous,{actors:actors.filter(a=>a.team==='enemy'),placements:Object.fromEntries([demo,...allies].map(a=>[a.id,{position:a.position,initiative:a.initiative}])),grid:{width:12,height:12,blocked:[{x:5,y:2},{x:5,y:3},{x:5,y:4},{x:6,y:8},{x:6,y:9}],difficult:[{x:5,y:6},{x:6,y:6}]}}):R.createEncounter({actors,rules:{criticalMode:document.getElementById('critical-rule').value,criticalScope:document.getElementById('critical-scope').value},grid:{width:12,height:12,blocked:[{x:5,y:2},{x:5,y:3},{x:5,y:4},{x:6,y:8},{x:6,y:9}],difficult:[{x:5,y:6},{x:6,y:6}]}});
+ if(!previous)plannerSnapshot=snapshot;
  if(definition)applyStoryRoles();
  history=[{type:'encounter-started',round:state.round}];lastLoggedRound=state.round;selectedTarget=null;status.textContent='Encounter ready';render();if(autosave)saveCheckpoint();scheduleNpc();
 }
@@ -242,7 +243,7 @@ function renderStory(outcome){
       const player=state.actors.find(a=>a.id==='adventurer');
       const currentMaxHP=player?.maxHp??player?.maxHP;
       const hpChange=Number.isFinite(currentMaxHP)&&Number.isFinite(d.combat?.maxHitPoints)?' ('+(d.combat.maxHitPoints-currentMaxHP>=0?'+':'')+(d.combat.maxHitPoints-currentMaxHP)+' from current)':'';
-      const oldSlots=player?.spellSlots||[];
+      const oldSlots=player?.spellSlotMaximums||[];
       const newSlots=d.spellcasting?.slotPools?.standard||[];
       const slotChanges=newSlots.map(x=>{
        const level=Number(x.spellLevel),maximum=Number(x.maximum),previous=Number(oldSlots[level-1]??0);
@@ -266,7 +267,7 @@ function renderStory(outcome){
       const newlyAcquiredFeatures=(d.features||[]).map(x=>x.name||x.title).filter(name=>name&&!previousFeatures.includes(name));
       const previousSpells=(plannerSnapshot?.derived?.spellcasting?.spellEntries||[]).map(x=>x.name).filter(Boolean);
       const newlyAcquiredSpells=(d.spellcasting?.spellEntries||[]).map(x=>x.name).filter(name=>name&&!previousSpells.includes(name));
-      const oldResources=player?.resources||{};
+      const oldResources=player?.classResources||{};
       const resourceChanges=(d.resources||[]).map(x=>{
        const before=oldResources[x.id];
        const oldMax=typeof before==='number'?before:before?.maximum??before?.max;
@@ -285,7 +286,7 @@ function renderStory(outcome){
        'Maximum HP: '+(d.combat?.maxHitPoints??'?')+hpChange+' · Armor Class: '+(d.combat?.armorClass??'?'),
        'Features granted at this level: '+(features.join(', ')||'None identified in export'),
        'Spells acquired at this level: '+(spells.join(', ')||'None identified in export'),
-       'Spell slot capacities (campaign remaining → new maximum): '+(slotChanges.join('; ')||'None reported'),
+       'Spell slot capacities (current maximum → new maximum): '+(slotChanges.join('; ')||'None reported'),
        'Resource capacities: '+(resourceChanges.join('; ')||resources.join('; ')||'None reported'),
        'Review the updated Planner build carefully. Current HP, spent resources and inventory are preserved by the campaign engine.',
        'Confirm to apply this advancement.'
@@ -1027,7 +1028,7 @@ document.getElementById('opportunity-reaction').onclick=()=>{
 const checkpointStatus=message=>{document.getElementById('campaign-save-status').textContent=message;};
 function currentCampaignSave(){
  const data=R.createCampaignSave(state,history,[...npcRoles].filter(([id])=>state.actors.some(a=>a.id===id)));
- return {...data,plannerSnapshot,loot:{...Loot.inventory(campaignItems),claimedRewardIds:[...claimedLoot],creditedGoldIds:[...creditedGold]}};
+ return R.readCampaignSave({...data,plannerSnapshot,loot:{...Loot.inventory(campaignItems),claimedRewardIds:[...claimedLoot],creditedGoldIds:[...creditedGold]}});
 }
 function readCheckpointStore(raw){
  if(raw===null)return {current:null,previous:null};
@@ -1050,10 +1051,16 @@ function saveCheckpoint(){
 }
 function restoreCampaign(input){
  if(moving)throw new RangeError('Finish movement before loading a campaign');
- const restored=R.readCampaignSave(input),old={state,history,roles:[...npcRoles],lastLoggedRound,selectedTarget,items:campaignItems,claimed:claimedLoot,credited:creditedGold};
+ const restored=R.readCampaignSave(input),old={state,history,roles:[...npcRoles],lastLoggedRound,selectedTarget,items:campaignItems,claimed:claimedLoot,credited:creditedGold,plannerSnapshot};
  const rawLoot=restored.loot;
- const restoredPlannerSnapshot=input?.plannerSnapshot??null;
- if(restoredPlannerSnapshot!==null&&(!restoredPlannerSnapshot.derived?.identity?.level||restoredPlannerSnapshot.derived.identity.level!==R.characterProgress(restored.state)?.level))throw new RangeError('Saved Planner snapshot level does not match campaign');
+ const restoredPlannerSnapshot=restored.plannerSnapshot??null;
+ if(restoredPlannerSnapshot!==null){
+  const actor=restored.state.actors.find(a=>a.id==='adventurer'),progress=R.characterProgress(restored.state);
+  if(progress?.source!=='planner'||restoredPlannerSnapshot.derived?.identity?.level!==progress.level)throw new RangeError('Saved Planner snapshot level or source does not match campaign');
+  const imported=R.importCharacter(restoredPlannerSnapshot,{id:'adventurer',team:'party',position:actor.position,initiative:0,inventory:actor.inventory});
+  const actual=actor.progression,expected=imported.actor.progression;
+  if(JSON.stringify(actual.identity)!==JSON.stringify(expected.identity)||Object.keys(actual.classLevels).length!==Object.keys(expected.classLevels).length||Object.entries(actual.classLevels).some(([id,n])=>expected.classLevels[id]!==n)||JSON.stringify(actual.history)!==JSON.stringify(expected.history))throw new RangeError('Saved Planner snapshot identity or class progression does not match campaign');
+ }
  if(rawLoot!==undefined){
   if(!rawLoot||!Array.isArray(rawLoot.claimedRewardIds)||rawLoot.claimedRewardIds.some(id=>typeof id!=='string'||id.length>120)||new Set(rawLoot.claimedRewardIds).size!==rawLoot.claimedRewardIds.length)throw new RangeError('Invalid campaign loot ledger');
   if(rawLoot.creditedGoldIds!==undefined&&(!Array.isArray(rawLoot.creditedGoldIds)||rawLoot.creditedGoldIds.some(id=>typeof id!=='string'||id.length>120)||new Set(rawLoot.creditedGoldIds).size!==rawLoot.creditedGoldIds.length))throw new RangeError('Invalid campaign gold ledger');
@@ -1070,7 +1077,7 @@ function restoreCampaign(input){
   for(const a of state.actors.filter(a=>a.team==='party')){const line=document.createElement('p');line.textContent=(a.name||a.id)+' — '+a.attacks.map(p=>p.name||p.id).join(', ');panel.append(line);}
   render();status.textContent='Campaign restored · encounter '+state.campaign.encounterNumber+' · round '+state.round;
  }catch(error){
-  state=old.state;history=old.history;campaignItems=old.items;claimedLoot=old.claimed;creditedGold=old.credited;lastLoggedRound=old.lastLoggedRound;selectedTarget=old.selectedTarget;npcRoles.clear();for(const [id,role] of old.roles)npcRoles.set(id,role);
+  state=old.state;plannerSnapshot=old.plannerSnapshot;history=old.history;campaignItems=old.items;claimedLoot=old.claimed;creditedGold=old.credited;lastLoggedRound=old.lastLoggedRound;selectedTarget=old.selectedTarget;npcRoles.clear();for(const [id,role] of old.roles)npcRoles.set(id,role);
   if(state){document.getElementById('critical-rule').value=state.rules.criticalMode;document.getElementById('critical-scope').value=state.rules.criticalScope;render();scheduleNpc();}
   throw error;
  }
@@ -1109,8 +1116,7 @@ document.querySelector('#file').onchange=async e=>{
   if(snapshot?.derived?.identity?.level!==4)throw new RangeError('This encounter requires a level 4 imported Adventurer');
   const imported=R.importCharacter(snapshot,{id:'adventurer',team:'party',position:{x:1,y:3},initiative:15});
   const actor={...imported.actor,id:'adventurer',team:'party'};
-  plannerSnapshot=snapshot;
-  reset(actor,null,true,selectedCampaignDefinition());status.textContent='Imported character. Unsupported mechanics: '+(imported.coverage.unsupportedFeatures?.length||0)+' features, '+(imported.coverage.unsupportedSpells?.length||0)+' spells.';
+  reset(actor,null,true,selectedCampaignDefinition(),snapshot);status.textContent='Imported character. Unsupported mechanics: '+(imported.coverage.unsupportedFeatures?.length||0)+' features, '+(imported.coverage.unsupportedSpells?.length||0)+' spells.';
  }catch(err){status.textContent='Import rejected: '+err.message;}
  e.target.value='';
 };
@@ -1125,8 +1131,7 @@ if(!R){status.textContent='Rules engine unavailable';}else{
    const imported=R.importCharacter(snapshot,{id:'adventurer',team:'party',position:{x:1,y:3},initiative:15});
    // Starting a campaign intentionally replaces any previous browser checkpoint.
    localStorage.removeItem(CAMPAIGN_KEY);checkpointRaw=null;checkpointKnown=true;
-   plannerSnapshot=snapshot;
-   reset({...imported.actor,id:'adventurer',team:'party'},null,true,null);
+   reset({...imported.actor,id:'adventurer',team:'party'},null,true,null,snapshot);
    sessionStorage.removeItem('adventurer.launch-character.v1');
    history.push({type:'campaign-launched',characterLevel:1});
    status.textContent='Level 1 Adventurer loaded. Combat Sandbox is currently balanced around Level 4; expect a difficult encounter.';
