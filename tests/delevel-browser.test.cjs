@@ -54,6 +54,14 @@ const path=require('node:path');
   assert.equal(await launchPage.evaluate(()=>state.rules.criticalMode),'standard');
   assert.equal(await launchPage.locator('#board .token-name').count(),launchSheet.derived.identity.level>0?await launchPage.evaluate(()=>state.actors.length):0);
   assert.equal(await launchPage.locator('#board .token-name').first().isVisible(),true);
+  const tokenGeometry=await launchPage.locator('#board .cell.occupied .token-symbol').first().boundingBox();
+  assert.ok(tokenGeometry&&Math.abs(tokenGeometry.width-tokenGeometry.height)<2,'Creature token must remain circular, not stretched into an oval');
+  const tokenCell=await launchPage.locator('#board .cell.occupied').first();
+  const hpBox=await tokenCell.locator('.token-hp').boundingBox();
+  const portraitBox=await tokenCell.locator('.token-symbol').boundingBox();
+  const nameBox=await tokenCell.locator('.token-name').boundingBox();
+  assert.ok(hpBox&&portraitBox&&nameBox&&hpBox.y<portraitBox.y&&nameBox.y>portraitBox.y,'HP bar, portrait and name must be ordered top to bottom');
+
   console.log('PASS: token names visible in combat grid');
 
   await launchPage.close();
