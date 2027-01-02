@@ -57,6 +57,7 @@ function reset(player){
  if(npcTimer!==null){clearTimeout(npcTimer);npcTimer=null;}plannedRoute=null;moving=false;
  const a=player||makeActor('adventurer','party',{x:1,y:3},15);
  const enemy=makeActor('training-opponent','enemy',{x:6,y:3},10);
+ npcRoles.set(enemy.id,'aggressor');
  state=R.createEncounter({actors:[a,enemy],grid:{width:8,height:8,blocked:[{x:4,y:1},{x:4,y:2}],difficult:[{x:3,y:3}]}});
  history=[{type:'encounter-started',round:state.round}];lastLoggedRound=state.round;selectedTarget=null;status.textContent='Encounter ready';render();scheduleNpc();
 }
@@ -70,6 +71,42 @@ function issue(type,extra={},dice={}){
 }
 // NPC decisions are deliberately separate from the pure rules engine. The
 // engine remains authoritative; AI only proposes ordinary validated commands.
+// Role metadata is deliberately separate from rules-engine actor state.
+const npcRoles=new Map([['training-opponent','aggressor']]);
+const npcRole=id=>npcRoles.get(id)||'aggressor';
+function npcRoleScore(role,actor,enemy,profile,distance){
+ const d=distance(actor.position,enemy.position);
+ const expected=(profile.damage||[]).reduce((n,p)=>n+p.count*(p.sides+1)/2+(p.bonus||0),0);
+ const ranged=profile.kind==='ranged';
+ const long=ranged&&d>(profile.normalRange||0);
+ const wounded=enemy.hp<=expected;
+ let score=expected+(wounded?5:0)-(long?3:0)-d/100;
+ if(role==='skirmisher')score+=(ranged?8:-4)+(d<=5?-6:0);
+ if(role==='defender')score+=(ranged?-3:4)+(d<=10?3:0);
+ if(role==='support')score+=(ranged?5:-5)+(d<=10?-5:0);
+ if(role==='aggressor')score+=(ranged?0:5);
+ return score;
+}
+function npcPositionScore(role,p,actor,enemies,profiles,distance){
+ const distances=enemies.map(e=>distance(p,e.position));
+ const nearest=Math.min(...distances);
+ const melee=profiles.filter(a=>a.kind==='melee');
+ const ranged=profiles.filter(a=>a.kind==='ranged');
+ if(role==='skirmisher'||role==='support'){
+  const preferred=role==='support'?30:20;
+  const rangePenalty=ranged.length?Math.max(0,nearest-Math.max(...ranged.map(a=>a.normalRange||a.longRange||30))):nearest;
+  return -Math.abs(nearest-preferred)-rangePenalty*2;
+ }
+ if(role==='defender'){
+  const allies=state.actors.filter(a=>a.team===actor.team&&a.id!==actor.id&&a.hp>0);
+  const guard=allies.length?Math.min(...allies.map(a=>distance(p,a.position))):0;
+  return -Math.max(0,nearest-(melee[0]?.reach||5))*2-Math.max(0,guard-10)*.3;
+ }
+ return -Math.min(...enemies.map(enemy=>Math.min(...profiles.map(profile=>{
+  const reach=profile.kind==='melee'?profile.reach:(profile.normalRange||profile.longRange||5);
+  return Math.max(0,distance(p,enemy.position)-reach);
+ }))));
+}
 function npcDecision(){
  if(!state)return;
  if(state.pendingDefense){
@@ -86,15 +123,14 @@ function npcDecision(){
  const occupied=new Set(state.actors.filter(a=>a.id!==actor.id&&a.hp>0).map(a=>a.position.x+','+a.position.y));
  const difficult=new Set(state.grid.difficult.map(p=>p.x+','+p.y));
  const profiles=actor.attacks||[];
+ const role=npcRole(actor.id);
  if(!profiles.length){if(state.turn.actionAvailable)issue('dodge');else issue('end-turn');return;}
  const attackOptions=[];
  for(const enemy of enemies)for(const profile of profiles){
   const d=distance(actor.position,enemy.position);
   const inRange=profile.kind==='melee'?d>0&&d<=profile.reach:d>0&&d<=(profile.longRange||profile.normalRange||0);
   if(!inRange)continue;
-  const expected=(profile.damage||[]).reduce((n,p)=>n+p.count*(p.sides+1)/2+(p.bonus||0),0);
-  const long=profile.kind==='ranged'&&d>(profile.normalRange||0);
-  attackOptions.push({enemy,profile,score:expected+(enemy.hp<=expected?5:0)- (long?3:0)-d/100});
+  attackOptions.push({enemy,profile,score:npcRoleScore(role,actor,enemy,profile,distance)});
  }
  attackOptions.sort((a,b)=>b.score-a.score||a.enemy.hp-b.enemy.hp||a.enemy.id.localeCompare(b.enemy.id));
  if(attackOptions.length&&state.turn.actionAvailable){
@@ -107,16 +143,12 @@ function npcDecision(){
  const start={x:actor.position.x,y:actor.position.y,parity:(state.turn.diagonalSteps||0)%2,cost:0,first:null};
  const queue=[start],best=new Map([[start.x+','+start.y+','+start.parity,0]]);
  let choice=null;
- const goal=p=>Math.min(...enemies.map(enemy=>Math.min(...profiles.map(profile=>{
-  const d=distance(p,enemy.position);
-  const reach=profile.kind==='melee'?profile.reach:(profile.normalRange||profile.longRange||5);
-  return Math.max(0,d-reach);
- }))));
+ const goal=p=>npcPositionScore(role,p,actor,enemies,profiles,distance);
  while(queue.length){
   queue.sort((a,b)=>a.cost-b.cost);
   const n=queue.shift(),id=n.x+','+n.y+','+n.parity;
   if(n.cost!==best.get(id))continue;
-  if(n.first&&(!choice||goal(n)<goal(choice)||goal(n)===goal(choice)&&n.cost<choice.cost))choice=n;
+  if(n.first&&(!choice||goal(n)>goal(choice)||goal(n)===goal(choice)&&n.cost<choice.cost))choice=n;
   if(n.cost>=state.turn.movementRemaining)continue;
   for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++){
    if(!dx&&!dy)continue;
@@ -128,7 +160,7 @@ function npcDecision(){
    best.set(key,cost);queue.push({x,y,parity,cost,first:n.first||{x,y}});
   }
  }
- if(choice&&goal(choice)<goal(actor.position)){issue('move',{destination:choice.first});return;}
+ if(choice&&goal(choice)>goal(actor.position)){issue('move',{destination:choice.first});return;}
  if(state.turn.actionAvailable){issue('dodge');return;}
  issue('end-turn');
 }
