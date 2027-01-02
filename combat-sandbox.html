@@ -142,6 +142,7 @@ function npcDecision(){
  }
  const actor=activeActor();
  if(!actor||actor.id==='adventurer')return;
+ if(actor.hp<=0||actor.dead){issue('end-turn');return;}
  const enemies=state.actors.filter(a=>a.team!==actor.team&&a.hp>0&&!a.dead);
  if(!enemies.length){status.textContent='Encounter finished';return;}
  const distance=(a,b)=>Math.max(Math.abs(a.x-b.x),Math.abs(a.y-b.y))*5;
@@ -310,14 +311,14 @@ function render(){
  board.replaceChildren();const active=state.order[state.index];
  board.style.setProperty('--map-width',state.grid.width);board.style.gridTemplateColumns=`repeat(${state.grid.width}, minmax(0, 1fr))`;
  for(let y=0;y<state.grid.height;y++)for(let x=0;x<state.grid.width;x++){
-  const a=state.actors.find(v=>v.position.x===x&&v.position.y===y);
+  const a=state.actors.find(v=>v.hp>0&&!v.dead&&v.position.x===x&&v.position.y===y)||state.actors.find(v=>v.position.x===x&&v.position.y===y);
   const blocked=state.grid.blocked.some(v=>v.x===x&&v.y===y);
   const b=document.createElement('button');b.className='cell'+(blocked?' blocked':'')+(a?(a.team==='party'?' player':' enemy'):'')+(a&&a.id===active?' active':'');
   b.textContent=a?(a.team==='party'?'◆':'●'):'·';if(a){const token=document.createElement('span');token.className='token-symbol';token.textContent=b.textContent;b.textContent='';b.append(token);if(a.id==='adventurer'){const hp=document.createElement('span');hp.className='token-hp';hp.setAttribute('role','progressbar');hp.setAttribute('aria-label','Your hit points');hp.setAttribute('aria-valuenow',String(a.hp));hp.setAttribute('aria-valuemax',String(a.maxHp));const fill=document.createElement('span');fill.style.width=Math.max(0,Math.min(100,a.hp/a.maxHp*100))+'%';hp.append(fill);b.append(hp);}else if(a.hp>0&&a.hp<a.maxHp/2){const bloodied=document.createElement('span');bloodied.className='bloodied';bloodied.textContent='🩸';bloodied.title='Bloodied';b.append(bloodied);}}if(moving&&a?.id==='adventurer')b.textContent='·';
   if(plannedRoute){const index=plannedRoute.path.findIndex(p=>p.x===x&&p.y===y);if(index>=0){b.classList.add('route-cell');b.dataset.step=String(index+1);}if(plannedRoute.x===x&&plannedRoute.y===y)b.classList.add('route-destination');}if(a&&a.id===selectedTarget)b.style.boxShadow='inset 0 0 0 3px #fff';
   b.title=(a?(a.id==='adventurer'?a.id+' ('+a.hp+'/'+a.maxHp+' HP)':a.id+(a.hp>0&&a.hp<a.maxHp/2?' — Bloodied':'')):'Empty')+' — '+(x+1)+','+(y+1);
   b.setAttribute('aria-label',b.title);b.disabled=blocked;
-  b.addEventListener('click',()=>{if(a){selectedTarget=a.id;status.textContent='Selected: '+a.id;render();}else routeTo({x,y});});board.append(b);
+  b.addEventListener('click',()=>{if(a&&a.hp>0&&!a.dead){selectedTarget=a.id;status.textContent='Selected: '+a.id;render();}else routeTo({x,y});});board.append(b);
  }
  updateCamera();
  const turn=state.turn;summary.replaceChildren();const acting=state.actors.find(a=>a.id===active);const picker=document.getElementById('attack-profile');const prior=picker.value;picker.replaceChildren();for(const attack of (acting?.attacks||[])){const option=document.createElement('option');option.value=attack.id;option.textContent=attack.id+' (+'+attack.bonus+')';picker.append(option);}if(acting?.attacks?.some(a=>a.id===prior))picker.value=prior;const spellbook=document.getElementById('spellbook-list');spellbook.replaceChildren();const availableSpells=acting?.spells||[];if(!availableSpells.length){spellbook.textContent='No executable spells available';}else{for(const spell of availableSpells){const item=document.createElement('div');item.className='spellbook-entry';item.textContent=(spell.name||spell.id||'Spell')+' · Level '+(spell.level??'?');spellbook.append(item);}}for(const [id,choice] of [['pass-reaction','pass'],['shield-reaction','shield'],['dodge-reaction','uncanny-dodge']]){document.getElementById(id).hidden=!state.pendingDefense||(choice!=='pass'&&!state.pendingDefense.choices.includes(choice));}
