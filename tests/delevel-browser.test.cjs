@@ -24,7 +24,10 @@ const path=require('node:path');
   assert.match(await page.locator('[data-create-panel="5"]').innerText(),/Optional advanced editor/);
   console.log('PASS: guided wizard offers direct Review & Save and labels full Planner optional');
   // Start Game must launch the selected character, not the sandbox demo.
-  const launchSheet=await page.evaluate(()=>{
+  const fixturePage=await browser.newPage();
+  await fixturePage.goto('http://127.0.0.1:8765/start-game.html');
+  await fixturePage.waitForFunction(()=>document.querySelector('#planner')?.contentWindow?.AdventurerPlanner?.wizardSelect);
+  const launchSheet=await fixturePage.evaluate(()=>{
    const p=document.querySelector('#planner').contentWindow.AdventurerPlanner;
    p.wizardSelect('class','fighter');
    p.wizardSelect('species','Human');
@@ -33,7 +36,7 @@ const path=require('node:path');
    p.wizardIdentity('Launch Test Hero');
    return p.exportAtLevel(1);
   });
-  await page.evaluate(sheet=>sessionStorage.setItem('adventurer.launch-character.v1',JSON.stringify(sheet)),launchSheet);
+  await fixturePage.close();
   const launchPage=await browser.newPage();
   await launchPage.goto('http://127.0.0.1:8765/start-game.html');
   await launchPage.evaluate(sheet=>sessionStorage.setItem('adventurer.launch-character.v1',JSON.stringify(sheet)),launchSheet);
