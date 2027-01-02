@@ -28,7 +28,7 @@ const path=require('node:path');
    const p=document.querySelector('#planner').contentWindow.AdventurerPlanner;
    p.wizardSelect('class','fighter');
    p.wizardSelect('species','Human');
-   p.wizardSelect('size','Medium');
+   p.wizardSelect('size','M');
    p.wizardSelect('background','Soldier');
    p.wizardIdentity('Launch Test Hero');
    return p.exportAtLevel(1);
