@@ -20,6 +20,8 @@ body{max-width:none;width:100%;margin:0;padding:12px 16px 150px}
  .combat-sidebar{position:static;max-height:none}
  .player-toolbar{left:10px;right:10px;bottom:6px}
 }
+.cell.fallen .token-symbol{opacity:.38;filter:grayscale(1)}
+.cell .death-cross{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#fff;font-family:Arial,sans-serif;font-size:clamp(22px,3vw,38px);font-weight:900;line-height:1;text-shadow:0 1px 3px #000,0 0 5px #000;pointer-events:none;z-index:3}
 </style></head><body>
 <h1>Adventurer · Combat Sandbox</h1>
 <p>Internal rules-engine prototype. No campaign progression or automatic dice rolling. Click a reachable square to preview the route, then click it again to confirm movement; commands are validated by the shared rules engine.</p>
@@ -330,9 +332,9 @@ function render(){
   const a=state.actors.find(v=>v.hp>0&&!v.dead&&v.position.x===x&&v.position.y===y)||state.actors.find(v=>v.position.x===x&&v.position.y===y);
   const blocked=state.grid.blocked.some(v=>v.x===x&&v.y===y);
   const b=document.createElement('button');b.className='cell'+(blocked?' blocked':'')+(a?(a.team==='party'?' player':' enemy'):'')+(a&&a.id===active?' active':'');
-  b.textContent=a?(a.team==='party'?'◆':'●'):'·';if(a){const token=document.createElement('span');token.className='token-symbol';token.textContent=b.textContent;b.textContent='';b.append(token);if(a.id==='adventurer'){const hp=document.createElement('span');hp.className='token-hp';hp.setAttribute('role','progressbar');hp.setAttribute('aria-label','Your hit points');hp.setAttribute('aria-valuenow',String(a.hp));hp.setAttribute('aria-valuemax',String(a.maxHp));const fill=document.createElement('span');fill.style.width=Math.max(0,Math.min(100,a.hp/a.maxHp*100))+'%';hp.append(fill);b.append(hp);}else if(a.hp>0&&a.hp<a.maxHp/2){const bloodied=document.createElement('span');bloodied.className='bloodied';bloodied.textContent='🩸';bloodied.title='Bloodied';b.append(bloodied);}}if(moving&&a?.id==='adventurer')b.textContent='·';
+  b.textContent=a?(a.team==='party'?'◆':'●'):'·';if(a){const token=document.createElement('span');token.className='token-symbol';token.textContent=b.textContent;b.textContent='';b.append(token);if(a.hp<=0||a.dead){b.classList.add('fallen');const cross=document.createElement('span');cross.className='death-cross';cross.textContent='✕';cross.setAttribute('aria-hidden','true');b.append(cross);}if(a.id==='adventurer'){const hp=document.createElement('span');hp.className='token-hp';hp.setAttribute('role','progressbar');hp.setAttribute('aria-label','Your hit points');hp.setAttribute('aria-valuenow',String(a.hp));hp.setAttribute('aria-valuemax',String(a.maxHp));const fill=document.createElement('span');fill.style.width=Math.max(0,Math.min(100,a.hp/a.maxHp*100))+'%';hp.append(fill);b.append(hp);}else if(a.hp>0&&a.hp<a.maxHp/2){const bloodied=document.createElement('span');bloodied.className='bloodied';bloodied.textContent='🩸';bloodied.title='Bloodied';b.append(bloodied);}}if(moving&&a?.id==='adventurer')b.textContent='·';
   if(plannedRoute){const index=plannedRoute.path.findIndex(p=>p.x===x&&p.y===y);if(index>=0){b.classList.add('route-cell');b.dataset.step=String(index+1);}if(plannedRoute.x===x&&plannedRoute.y===y)b.classList.add('route-destination');}if(a&&a.id===selectedTarget)b.style.boxShadow='inset 0 0 0 3px #fff';
-  b.title=(a?(a.id==='adventurer'?a.id+' ('+a.hp+'/'+a.maxHp+' HP)':a.id+(a.hp>0&&a.hp<a.maxHp/2?' — Bloodied':'')):'Empty')+' — '+(x+1)+','+(y+1);
+  b.title=(a?(a.id==='adventurer'?a.id+' ('+a.hp+'/'+a.maxHp+' HP)':a.id+(a.hp<=0||a.dead?' — Fallen':a.hp<a.maxHp/2?' — Bloodied':'')):'Empty')+' — '+(x+1)+','+(y+1);
   b.setAttribute('aria-label',b.title);b.disabled=blocked;
   b.addEventListener('click',()=>{if(a&&a.hp>0&&!a.dead){selectedTarget=a.id;status.textContent='Selected: '+a.id;render();}else routeTo({x,y});});board.append(b);
  }
