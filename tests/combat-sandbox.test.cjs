@@ -469,7 +469,7 @@ rested=recover(rested,'finish-short-rest');assert.equal(restActor(rested).classR
 assert.equal(restActor(restState).hp,5,'original state remains unchanged');
 const nextEnemy={...restEnemy,hp:restEnemy.maxHp};
 const next=rules.continueEncounter(rested,{actors:[nextEnemy],grid:{width:8,height:8}});
-assert.equal(next.campaign.encounterNumber,2);assert.equal(next.campaign.elapsedMinutes,62);assert.equal(restActor(next).hp,13);assert.equal(restActor(next).classResources.focus.remaining,1);assert.equal(restActor(next).inventory.arrow,3);assert.deepEqual(restActor(next).hitDice,restActor(rested).hitDice);assert.deepEqual(next.rules,rested.rules);assert.equal(next.recovery.ammoRecovered,false);assert.equal(rules.recoveryCommand(next,{type:'long-rest'}).ok,false);
+assert.equal(next.campaign.encounterNumber,2);assert.equal(next.campaign.elapsedMinutes,61);assert.equal(next.campaign.elapsedSeconds,3666);assert.equal(restActor(next).hp,13);assert.equal(restActor(next).classResources.focus.remaining,1);assert.equal(restActor(next).inventory.arrow,3);assert.deepEqual(restActor(next).hitDice,restActor(rested).hitDice);assert.deepEqual(next.rules,rested.rules);assert.equal(next.recovery.ammoRecovered,false);assert.equal(rules.recoveryCommand(next,{type:'long-rest'}).ok,false);
 const longRest=recover(rested,'long-rest');assert.equal(restActor(longRest).hp,18);assert.deepEqual(restActor(longRest).spellSlots,[2,1]);assert.equal(restActor(longRest).classResources.focus.remaining,3);assert.ok(restActor(longRest).hitDice.every(p=>p.remaining===p.max));assert.equal(longRest.campaign.elapsedMinutes,541);assert.equal(rules.recoveryCommand(longRest,{type:'long-rest'}).ok,false);
 console.log('PASS: post-combat recovery, multiclass hit dice, ammunition, rest resources and encounter continuity');
 
@@ -522,7 +522,7 @@ const defeatEnemies=s=>({...s,actors:s.actors.map(a=>a.team==='enemy'?{...a,hp:0
 storyState=defeatEnemies(storyState);storyState={...storyState,actors:storyState.actors.map(a=>a.id==='adventurer'?{...a,hp:7}:a.id==='ally-support'?{...a,hp:0,dead:true}:a)};
 assert.throws(()=>rules.advanceStoryCampaign(storyState,99),/Stale/);
 const storyAdvance=rules.advanceStoryCampaign(storyState);let storyNext=storyAdvance.state;
-assert.equal(storyNext.campaign.encounterNumber,2);assert.equal(storyNext.campaign.elapsedMinutes,21);
+assert.equal(storyNext.campaign.encounterNumber,2);assert.equal(storyNext.campaign.elapsedMinutes,20);assert.equal(storyNext.campaign.elapsedSeconds,1206);
 assert.equal(storyNext.actors.find(a=>a.id==='adventurer').hp,7);
 assert.deepEqual(storyNext.actors.find(a=>a.id==='adventurer').spellSlots,[0,1]);
 assert.equal(storyNext.actors.some(a=>a.id==='ally-support'),false);
@@ -543,3 +543,49 @@ assert.throws(()=>rules.startStoryCampaign({definition:missingPlacement,party:[s
 const badReward=JSON.parse(JSON.stringify(sampleDefinition));badReward.scenes[0].reward.goldPieces=-1;assert.throws(()=>rules.readCampaignDefinition(badReward),/travel or reward/);
 const badLedger=JSON.parse(JSON.stringify(finishedStory));badLedger.campaign.story.ledger[0].goldPieces=9999;assert.throws(()=>rules.createCampaignSave(badLedger),/reward ledger/);
 console.log('PASS: JSON-defined story sequence, travel, surviving party rewards, duplicate prevention, persistence and malformed definitions');
+
+const travelSpells=[
+ {id:'longstrider',level:1,action:'action',target:'ally',kind:'modifier',range:5,durationRounds:600,modifiers:{speedDelta:10}},
+ {id:'shield-of-faith',level:1,action:'bonusAction',target:'ally',kind:'ac-buff',range:60,durationRounds:100,acBonus:2,concentration:true},
+ {id:'invisibility',level:2,action:'action',target:'ally',kind:'condition',range:5,durationRounds:600,condition:'invisible',concentration:true,breakOnOffense:true},
+ {id:'extended-ward',level:1,action:'action',target:'ally',kind:'ac-buff',range:5,durationRounds:6000,acBonus:2,concentration:true},
+ {id:'lasting-ward',level:1,action:'action',target:'ally',kind:'ac-buff',range:5,durationRounds:6000,acBonus:2}
+];
+const travelPC={...actor('adventurer','party',{x:1,y:1},20),spells:travelSpells,spellSlots:[3,2],attacks:[{id:'strike',kind:'melee',reach:5,bonus:8,damage:[{type:'slashing',count:1,sides:6}]}]};
+const travelEnemy={...actor('enemy','enemy',{x:2,y:1},10),hp:18,maxHp:18};
+const travelFight=()=>rules.createEncounter({actors:[travelPC,travelEnemy],grid:{width:8,height:8}});
+let walk=castFixture(travelFight(),'longstrider','standard:1',['adventurer']).state;
+assert.equal(rules.campaignTime(walk),0);assert.equal(rules.effectRemainingSeconds(walk,walk.activeEffects[0]),3600);
+const nextRound={...walk,round:2};assert.equal(rules.campaignTime(nextRound),6);
+const wonWalk=defeatEnemies(walk);assert.equal(rules.campaignTime(wonWalk),6);assert.equal(rules.effectRemainingSeconds(wonWalk,wonWalk.activeEffects[0]),3594);
+const walked=rules.continueEncounter(wonWalk,{actors:[travelEnemy],grid:{width:8,height:8},placements:{adventurer:{position:{x:1,y:1},initiative:20}},travelMinutes:20});
+assert.equal(rules.campaignTime(walked),1206);assert.equal(rules.effectRemainingSeconds(walked,walked.activeEffects[0]),2394);
+assert.equal(rules.effectiveSpeed(walked,walked.actors[0]),40);assert.equal(walked.turn.movementRemaining,40);assert.equal(walked.activeEffects[0].expiresRound,400);
+assert.equal(walked.actors[0].spellSlots[0],2);
+assert.deepEqual(rules.readCampaignSave(rules.createCampaignSave(walked)).state,JSON.parse(JSON.stringify(walked)));
+let shortWalk=recover(wonWalk,'begin-short-rest');assert.equal(rules.campaignTime(shortWalk),6);assert.equal(shortWalk.activeEffects.length,1);
+shortWalk=recover(shortWalk,'finish-short-rest');assert.equal(rules.campaignTime(shortWalk),3606);assert.equal(shortWalk.activeEffects.length,0);assert.equal(rules.campaignTime(rules.continueEncounter(shortWalk,{actors:[travelEnemy],grid:{width:8,height:8}})),3606);
+let shield=castFixture(travelFight(),'shield-of-faith','standard:1',['adventurer']).state;
+assert.equal(shield.actors[0].concentration.spellId,'shield-of-faith');
+const expiredShield=rules.continueEncounter(defeatEnemies(shield),{actors:[travelEnemy],grid:{width:8,height:8},placements:{adventurer:{position:{x:1,y:1},initiative:20}},travelMinutes:20});
+assert.equal(expiredShield.activeEffects.length,0);assert.equal(expiredShield.actors[0].concentration,null);
+let invisible=castFixture(travelFight(),'invisibility','standard:2',['adventurer']).state;
+const hiddenTravel=rules.continueEncounter(defeatEnemies(invisible),{actors:[travelEnemy],grid:{width:8,height:8},placements:{adventurer:{position:{x:1,y:1},initiative:20}},travelMinutes:20});
+assert.ok(hiddenTravel.actors[0].conditions.includes('invisible'));assert.equal(hiddenTravel.actors[0].concentration.spellId,'invisibility');
+const strike=rules.encounterCommand(hiddenTravel,{type:'attack',actorId:'adventurer',targetId:'enemy',attackId:'strike'},{d20:18,secondD20:18,damage:[3]});
+assert.equal(strike.ok,true,JSON.stringify(strike));assert.equal(strike.state.actors[0].conditions.includes('invisible'),false);assert.equal(strike.state.actors[0].concentration,null);
+const extended=castFixture(travelFight(),'extended-ward','standard:1',['adventurer']).state;
+const afterSleep=recover(defeatEnemies(extended),'long-rest');assert.equal(afterSleep.activeEffects.length,0);assert.equal(afterSleep.actors[0].concentration,null);assert.equal(rules.campaignTime(afterSleep),28806);assert.equal(rules.longRestWaitSeconds(afterSleep),57600);
+const lasting=castFixture(travelFight(),'lasting-ward','standard:1',['adventurer']).state;
+const afterLong=recover(defeatEnemies(lasting),'long-rest');assert.equal(afterLong.activeEffects.length,1);assert.equal(rules.effectRemainingSeconds(afterLong,afterLong.activeEffects[0]),7194);
+const almost={...afterLong,campaign:{...afterLong.campaign,elapsedSeconds:afterLong.campaign.elapsedSeconds+57599,elapsedMinutes:Math.floor((afterLong.campaign.elapsedSeconds+57599)/60)}};
+assert.equal(rules.longRestWaitSeconds(almost),1);assert.equal(rules.recoveryCommand(almost,{type:'long-rest'}).ok,false);
+const eligible={...almost,campaign:{...almost.campaign,elapsedSeconds:almost.campaign.elapsedSeconds+1,elapsedMinutes:Math.floor((almost.campaign.elapsedSeconds+1)/60)}};
+assert.equal(rules.longRestWaitSeconds(eligible),0);assert.equal(rules.recoveryCommand(eligible,{type:'long-rest'}).ok,true);
+console.log('PASS: precise campaign seconds, one-time combat accounting, spell travel, expiration, concentration and rest cooldown');
+
+const waited=recover(defeatEnemies(walk),'wait',{minutes:10});assert.equal(rules.campaignTime(waited),606);assert.equal(rules.effectRemainingSeconds(waited,waited.activeEffects[0]),2994);assert.deepEqual(waited.actors[0].spellSlots,[2,2]);
+assert.equal(rules.recoveryCommand(waited,{type:'wait',minutes:961}).ok,false);
+assert.equal(rules.recoveryCommand(waited,{type:'wait',minutes:0}).ok,false);
+const preciseSave=rules.createCampaignSave(waited);assert.equal(preciseSave.clockSeconds,606);assert.throws(()=>rules.readCampaignSave({...preciseSave,clockSeconds:1}),/Invalid campaign clock/);
+console.log('PASS: explicit downtime waits, no resource refill, and validated portable elapsed clock');
