@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Adventurer — Combat Sandbox (Internal)</title>
 <style>
-:root{color-scheme:dark;font-family:Georgia,serif;background:#151b20;color:#f0e8d6}*{box-sizing:border-box}body{max-width:1150px;margin:auto;padding:20px}h1{color:#e7c486}button,input{font:inherit}button{background:#343f45;color:#fff;border:1px solid #9d8a67;border-radius:5px;padding:9px;cursor:pointer}button:focus-visible{outline:3px solid #e7c486}button:disabled{opacity:.45;cursor:not-allowed}section{background:#222c31;border:1px solid #55616a;border-radius:8px;padding:16px;margin:12px 0}.layout{display:grid;grid-template-columns:minmax(0,2fr) minmax(260px,1fr);gap:15px}.board{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));max-width:650px;gap:3px}.cell{aspect-ratio:1;min-width:0;padding:2px;background:#38464c;font:14px system-ui;overflow:hidden}.cell.blocked{background:#171e23}.cell.active{outline:3px solid #e7c486;outline-offset:-3px}.cell.enemy{background:#693d43}.cell.player{background:#305c4c}.cell small{display:block;font-size:10px}#log{height:240px;overflow:auto;white-space:pre-wrap;font:12px/1.5 monospace}label{display:block;margin:8px 0}.controls{display:flex;gap:8px;flex-wrap:wrap}#status{min-height:2em;color:#e7c486}input[type=file]{max-width:100%}@media(max-width:700px){.layout{grid-template-columns:1fr}.board{max-width:100%}.cell small{display:none}}
+:root{color-scheme:dark;font-family:Georgia,serif;background:#151b20;color:#f0e8d6}*{box-sizing:border-box}body{max-width:1150px;margin:auto;padding:20px}h1{color:#e7c486}button,input{font:inherit}button{background:#343f45;color:#fff;border:1px solid #9d8a67;border-radius:5px;padding:9px;cursor:pointer}button:focus-visible{outline:3px solid #e7c486}button:disabled{opacity:.45;cursor:not-allowed}section{background:#222c31;border:1px solid #55616a;border-radius:8px;padding:16px;margin:12px 0}.layout{display:grid;grid-template-columns:minmax(0,2fr) minmax(260px,1fr);gap:15px}.board{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));max-width:650px;gap:3px}.cell{aspect-ratio:1;min-width:0;padding:2px;background:#38464c;font:14px system-ui;overflow:hidden}.cell.blocked{background:#171e23}.cell.active{outline:3px solid #e7c486;outline-offset:-3px}.cell.enemy{background:#693d43}.cell.player{background:#305c4c}.cell small{display:block;font-size:10px}#log{height:300px;overflow:auto;font:14px/1.6 system-ui}.log-entry{padding:7px 0;border-bottom:1px solid #445159}.log-entry:last-child{border:0}label{display:block;margin:8px 0}.controls{display:flex;gap:8px;flex-wrap:wrap}#status{min-height:2em;color:#e7c486}input[type=file]{max-width:100%}@media(max-width:700px){.layout{grid-template-columns:1fr}.board{max-width:100%}.cell small{display:none}}
 </style></head><body>
 <h1>Adventurer · Combat Sandbox</h1>
 <p>Internal rules-engine prototype. No campaign progression or automatic dice rolling. Click an adjacent square to move the active combatant; commands are validated by the shared rules engine.</p>
@@ -80,6 +80,37 @@ function scheduleNpc(){
   npcTimer=setTimeout(()=>{npcTimer=null;npcDecision();},300);
  }
 }
+function describeEvent(e){
+ const who=id=>state.actors.find(a=>a.id===id)?.name||String(id||'Combatant').replace(/-/g,' ');
+ const a=who(e.actorId),t=who(e.targetId);
+ const dmg=Array.isArray(e.damage)?e.damage.reduce((n,p)=>n+(p.amount||0),0):0;
+ const pos=p=>p?'('+ (p.x+1)+', '+(p.y+1)+')':'';
+ switch(e.type){
+ case 'encounter-started':return 'The encounter begins.';
+ case 'turn-ended':return 'Next turn: '+who(e.nextActorId)+'.';
+ case 'moved':return a+' moves '+pos(e.from)+' to '+pos(e.to)+'.';
+ case 'forced-moved':return a+' is pushed to '+pos(e.to)+'.';
+ case 'attack-resolved':return a+' attacks '+t+': '+(e.hit?(e.critical?'critical hit':'hit')+' for '+dmg+' damage'+(e.hpAfter===0?', reducing '+t+' to 0 HP':''):'miss')+'.';
+ case 'spell-attack-resolved':return a+' casts an attack spell at '+t+': '+(e.hit?'hit for '+dmg+' damage':'miss')+'.';
+ case 'spell-resolved':return a+' uses a spell on '+t+(e.healing!==undefined?', restoring '+e.healing+' HP.':'.');
+ case 'dodged':return a+' takes the Dodge action.';
+ case 'dashed':return a+' dashes, gaining '+e.extraMovement+' feet of movement.';
+ case 'disengaged':return a+' disengages.';
+ case 'defense-reaction-opened':return t+' may use a defensive reaction.';
+ case 'defense-reaction-resolved':return a+(e.choice==='pass'?' declines a reaction.':' uses '+e.choice+'.');
+ case 'death-save':return a+' makes a death saving throw.';
+ default:return String(e.type||'event').replace(/-/g,' ')+(e.targetId?' — '+t:'')+'.';
+ }
+}
+function renderLog(){
+ log.replaceChildren();
+ for(const event of history.slice(-60)){
+  const line=document.createElement('div');line.className='log-entry';
+  line.textContent=describeEvent(event);
+  log.append(line);
+ }
+ log.scrollTop=log.scrollHeight;
+}
 function render(){
  board.replaceChildren();const active=state.order[state.index];
  for(let y=0;y<8;y++)for(let x=0;x<8;x++){
@@ -95,7 +126,7 @@ function render(){
  const p=document.createElement('p');p.textContent='Round '+state.round+' · '+active+' · Revision '+state.revision;summary.append(p);
  const t=document.createElement('p');t.textContent='Action: '+(turn.actionAvailable?'available':'spent')+' · Movement: '+turn.movementRemaining+' ft';summary.append(t);
  for(const a of state.actors){const line=document.createElement('p');line.textContent=a.id+': '+a.hp+'/'+a.maxHp+' HP'+(a.temporaryHp?' +'+a.temporaryHp+' temp':'');summary.append(line);}
- log.textContent=history.slice(-35).map(e=>JSON.stringify(e)).join('\n');log.scrollTop=log.scrollHeight;
+ renderLog();
 }
 document.querySelector('#demo').onclick=()=>reset();
 for(const name of ['end','dodge','dash','disengage','hide'])document.getElementById(name).onclick=()=>issue(name==='end'?'end-turn':name);
