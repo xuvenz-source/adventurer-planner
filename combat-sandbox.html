@@ -35,7 +35,7 @@ body{max-width:none;width:100%;margin:0;padding:12px 16px 150px}
  <details class="action-group"><summary>Bonus Action</summary><div class="controls" id="bonus-actions"><span class="action-placeholder">No bonus actions available yet</span></div></details>
  <details class="action-group"><summary>Free Action</summary><div class="controls"><span class="action-placeholder">Movement: select a destination on the map</span></div></details>
  <div class="end-group"><button id="end">End turn</button><span id="turn-resources"></span></div>
- <div class="reaction-controls" aria-label="Pending reaction"><button id="pass-reaction" hidden>Decline reaction</button><button id="shield-reaction" hidden>Shield reaction</button><button id="dodge-reaction" hidden>Uncanny Dodge</button></div>
+ <div class="reaction-controls" aria-label="Pending reaction"><button id="pass-reaction" hidden>Decline reaction</button><button id="opportunity-reaction" hidden>Opportunity attack</button><button id="shield-reaction" hidden>Shield reaction</button><button id="dodge-reaction" hidden>Uncanny Dodge</button></div>
  <span id="status" role="status" aria-live="polite" class="sr-only"></span>
 </div></section><section class="combat-sidebar"><h2 id="round-heading">Round 1</h2><div id="summary" hidden></div><div id="log" aria-live="polite"></div></section></div>
 <script src="./adventurer-rules.js"></script><script>
@@ -72,7 +72,7 @@ function reset(player){
 function issue(type,extra={},dice={}){
  plannedRoute=null;if(moving)return;
  if(!state)return;
- const actorId=state.order[state.index];
+ const actorId=extra.actorId||state.order[state.index];
  const result=R.encounterCommand(state,{type,actorId,expectedRevision:state.revision,...extra},dice);
  if(!result.ok){status.textContent='Rejected: '+result.reason;if(activeActor()?.id!=='adventurer'&&type!=='end-turn'&&!state.pendingDefense){const fallback=R.encounterCommand(state,{type:'end-turn',actorId:activeActor().id,expectedRevision:state.revision});if(fallback.ok){state=fallback.state;history.push(...fallback.events);render();scheduleNpc();}}return;}
  state=result.state;if(lastLoggedRound!==state.round){history.push({type:'round-started',round:state.round});lastLoggedRound=state.round;}history.push(...result.events.map(e=>({...e,...(!e.actorId&&['attack-resolved','spell-attack-resolved','spell-resolved','death-save'].includes(e.type)?{actorId}:{} )})));status.textContent='';render();scheduleNpc();
@@ -135,6 +135,11 @@ function npcPositionScore(role,p,actor,enemies,profiles,distance,plan){
 }
 function npcDecision(){
  if(!state)return;
+ if(state.pendingMovement){
+  const choice=state.pendingMovement.candidates?.[0];
+  if(choice&&choice.actorId!=='adventurer')issue('reaction-pass',{actorId:choice.actorId});
+  return;
+ }
  if(state.pendingDefense){
   const defender=state.actors.find(a=>a.id===state.pendingDefense.targetId);
   if(defender&&defender.id!=='adventurer')issue('defense-reaction',{actorId:defender.id,choice:'pass'});
@@ -196,6 +201,8 @@ function scheduleNpc(){
  if(npcTimer!==null){clearTimeout(npcTimer);npcTimer=null;}
  const actor=activeActor();
  const pending=state?.pendingDefense;
+ const movementChoice=state?.pendingMovement?.candidates?.[0];
+ if(movementChoice){if(movementChoice.actorId!=='adventurer')npcTimer=setTimeout(()=>{npcTimer=null;npcDecision();},300);return;}
  if((pending&&state.actors.find(a=>a.id===pending.targetId)?.id!=='adventurer')||(!pending&&actor?.id!=='adventurer')){
   npcTimer=setTimeout(()=>{npcTimer=null;npcDecision();},300);
  }
@@ -321,7 +328,8 @@ function render(){
   b.addEventListener('click',()=>{if(a&&a.hp>0&&!a.dead){selectedTarget=a.id;status.textContent='Selected: '+a.id;render();}else routeTo({x,y});});board.append(b);
  }
  updateCamera();
- const turn=state.turn;summary.replaceChildren();const acting=state.actors.find(a=>a.id===active);const picker=document.getElementById('attack-profile');const prior=picker.value;picker.replaceChildren();for(const attack of (acting?.attacks||[])){const option=document.createElement('option');option.value=attack.id;option.textContent=attack.id+' (+'+attack.bonus+')';picker.append(option);}if(acting?.attacks?.some(a=>a.id===prior))picker.value=prior;const spellbook=document.getElementById('spellbook-list');spellbook.replaceChildren();const availableSpells=acting?.spells||[];if(!availableSpells.length){spellbook.textContent='No executable spells available';}else{for(const spell of availableSpells){const item=document.createElement('div');item.className='spellbook-entry';item.textContent=(spell.name||spell.id||'Spell')+' · Level '+(spell.level??'?');spellbook.append(item);}}for(const [id,choice] of [['pass-reaction','pass'],['shield-reaction','shield'],['dodge-reaction','uncanny-dodge']]){document.getElementById(id).hidden=!state.pendingDefense||(choice!=='pass'&&!state.pendingDefense.choices.includes(choice));}
+ const turn=state.turn;summary.replaceChildren();const acting=state.actors.find(a=>a.id===active);const picker=document.getElementById('attack-profile');const prior=picker.value;picker.replaceChildren();for(const attack of (acting?.attacks||[])){const option=document.createElement('option');option.value=attack.id;option.textContent=attack.id+' (+'+attack.bonus+')';picker.append(option);}if(acting?.attacks?.some(a=>a.id===prior))picker.value=prior;const spellbook=document.getElementById('spellbook-list');spellbook.replaceChildren();const availableSpells=acting?.spells||[];if(!availableSpells.length){spellbook.textContent='No executable spells available';}else{for(const spell of availableSpells){const item=document.createElement('div');item.className='spellbook-entry';item.textContent=(spell.name||spell.id||'Spell')+' · Level '+(spell.level??'?');spellbook.append(item);}}for(const [id,choice] of [['pass-reaction','pass'],['shield-reaction','shield'],['dodge-reaction','uncanny-dodge']]){document.getElementById(id).hidden=!(state.pendingDefense&&(choice==='pass'||state.pendingDefense.choices.includes(choice))||id==='pass-reaction'&&state.pendingMovement?.candidates?.[0]?.actorId==='adventurer');}
+ document.getElementById('opportunity-reaction').hidden=!(state.pendingMovement?.candidates?.[0]?.actorId==='adventurer'&&state.pendingMovement.candidates[0].attackIds.length);
  document.getElementById('round-heading').textContent='Round '+state.round;
  document.getElementById('turn-resources').textContent=(acting?.id==='adventurer'?'Your turn · ':acting?.id+' acting · ')+'Action '+(turn.actionAvailable?'ready':'spent')+' · Bonus '+(turn.bonusActionAvailable?'ready':'spent')+' · '+turn.movementRemaining+' ft remaining';
  
