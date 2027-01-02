@@ -4001,6 +4001,10 @@ window.AdventurerPlanner={wizardCatalog:()=>({species:D.species.map(x=>({name:x.
  if(sp.level>0&&sourceId!=='wizard'&&counts.prep>=source.prepared)throw Error('Prepared spell allowance reached');
  if(source.caster==='wizard-prepared'&&sp.level===0)throw Error('Prepared Wizard spells must be level 1 or higher');
  state.spells[sourceId]=[...current,name];updateUI();return JSON.parse(JSON.stringify(state));
+},wizardFightingStyles:()=>featSlots().filter(slot=>slot.i===1&&slot.cat.includes('FS')).map(slot=>({key:slot.key,label:slot.label,selected:state.feats[slot.key]?.name||'',options:D.feats.filter(feat=>feat.category==='FS').map(feat=>feat.name)})),wizardFightingStyleSelect:(key,name)=>{
+ const slot=featSlots().find(x=>x.key===key&&x.i===1&&x.cat.includes('FS'));
+ if(!slot||!D.feats.some(f=>f.name===name&&f.category==='FS'))throw Error('Invalid Fighting Style choice');
+ state.feats[key]={name,a:'',b:''};updateUI();return JSON.parse(JSON.stringify(state));
 },wizardMasteryRules:()=>masteryGroups().filter(g=>!g.featKey).map(g=>({id:g.id,label:g.label,limit:g.limit,eligible:g.eligible,picked:g.picked})),wizardMasterySelect:(id,index,weapon)=>{
  const g=masteryGroups().find(x=>x.id===id&&!x.featKey);
  if(!g||!Number.isInteger(index)||index<0||index>=g.limit)throw Error('Invalid Weapon Mastery slot');
