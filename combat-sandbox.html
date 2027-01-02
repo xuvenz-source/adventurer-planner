@@ -76,7 +76,7 @@ document.querySelector('#file').onchange=async e=>{
  const file=e.target.files?.[0];if(!file)return;
  try{
   const snapshot=JSON.parse(await file.text());
-  const imported=R.importCharacter(snapshot,{position:{x:1,y:3},initiative:15});
+  const imported=R.importCharacter(snapshot,{id:'adventurer',team:'party',position:{x:1,y:3},initiative:15});
   const actor={...imported.actor,id:'adventurer',team:'party'};
   reset(actor);status.textContent='Imported character. Unsupported mechanics: '+(imported.coverage.unsupportedFeatures?.length||0)+' features, '+(imported.coverage.unsupportedSpells?.length||0)+' spells.';
  }catch(err){status.textContent='Import rejected: '+err.message;}
