@@ -4001,6 +4001,10 @@ window.AdventurerPlanner={wizardCatalog:()=>({species:D.species.map(x=>({name:x.
  if(sp.level>0&&sourceId!=='wizard'&&counts.prep>=source.prepared)throw Error('Prepared spell allowance reached');
  if(source.caster==='wizard-prepared'&&sp.level===0)throw Error('Prepared Wizard spells must be level 1 or higher');
  state.spells[sourceId]=[...current,name];updateUI();return JSON.parse(JSON.stringify(state));
+},wizardClassOrders:()=>['cleric','druid'].filter(id=>(levelCount()[id]||0)>0).map(id=>({id,label:id==='cleric'?'Divine Order':'Primal Order',options:id==='cleric'?['Thaumaturge','Protector']:['Magician','Warden'],selected:state[id+'Order']||''})),wizardClassOrder:(id,value)=>{
+ const rule=window.AdventurerPlanner.wizardClassOrders().find(x=>x.id===id);
+ if(!rule||!rule.options.includes(value))throw Error('Invalid class order');
+ state[id+'Order']=value;updateUI();return JSON.parse(JSON.stringify(state));
 },wizardClassChoices:()=>classFeatureGroups().map(g=>({key:g.key,label:g.label,options:g.options,selected:state[g.key]||''})),wizardClassChoice:(key,value)=>{const g=classFeatureGroups().find(g=>g.key===key);if(!g||!g.options.includes(value))throw Error('Invalid class feature selection');state[key]=value;updateUI();return JSON.parse(JSON.stringify(state));},wizardIdentity:(name)=>{if(typeof name!=='string'||name.trim().length>80)throw Error('Character name must be 80 characters or fewer');state.name=name.trim();updateUI();return JSON.parse(JSON.stringify(state));},wizardEquipmentRules:()=>Object.fromEntries(['class','background'].map(group=>{
  const owner=group==='class'?cl(state.plan[0])?.name:state.background;
  const cfg=group==='class'?START_PACKAGES.classes[owner]?.defaultData:START_PACKAGES.backgrounds[owner];
