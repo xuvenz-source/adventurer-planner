@@ -82,33 +82,51 @@ function issue(type,extra={},dice={}){
 // Role metadata is deliberately separate from rules-engine actor state.
 const npcRoles=new Map();
 const npcRole=id=>npcRoles.get(id)||'aggressor';
-function npcRoleScore(role,actor,enemy,profile,distance){
+function npcTeamPlan(actor,enemies,distance){
+ const allies=state.actors.filter(a=>a.team===actor.team&&a.hp>0&&!a.dead);
+ const vulnerable=allies.filter(a=>['support','skirmisher'].includes(npcRole(a.id))||a.id==='adventurer');
+ const threatened=vulnerable.map(ally=>({ally,threat:enemies.filter(e=>distance(e.position,ally.position)<=10)})).filter(x=>x.threat.length);
+ const protectedAlly=threatened.sort((a,b)=>b.threat.length-a.threat.length||a.ally.hp/a.ally.maxHp-b.ally.hp/b.ally.maxHp)[0]?.ally||vulnerable[0];
+ const focus=enemies.map(enemy=>{
+  const pressure=allies.filter(a=>distance(a.position,enemy.position)<=10).length;
+  const threatening=protectedAlly&&distance(enemy.position,protectedAlly.position)<=10;
+  return {enemy,score:(1-enemy.hp/enemy.maxHp)*12+pressure*2+(threatening?8:0)};
+ }).sort((a,b)=>b.score-a.score||a.enemy.id.localeCompare(b.enemy.id))[0]?.enemy;
+ return {allies,protectedAlly,focus};
+}
+function npcRoleScore(role,actor,enemy,profile,distance,plan){
  const d=distance(actor.position,enemy.position);
  const expected=(profile.damage||[]).reduce((n,p)=>n+p.count*(p.sides+1)/2+(p.bonus||0),0);
  const ranged=profile.kind==='ranged';
  const long=ranged&&d>(profile.normalRange||0);
  const wounded=enemy.hp<=expected;
  let score=expected+(wounded?5:0)-(long?3:0)-d/100;
+ if(enemy.id===plan.focus?.id)score+=6;
+ if(role==='defender'&&plan.protectedAlly&&distance(enemy.position,plan.protectedAlly.position)<=10)score+=10;
  if(role==='skirmisher')score+=(ranged?8:-4)+(d<=5?-6:0);
  if(role==='defender')score+=(ranged?-3:4)+(d<=10?3:0);
  if(role==='support')score+=(ranged?5:-5)+(d<=10?-5:0);
  if(role==='aggressor')score+=(ranged?0:5);
  return score;
 }
-function npcPositionScore(role,p,actor,enemies,profiles,distance){
+function npcPositionScore(role,p,actor,enemies,profiles,distance,plan){
  const distances=enemies.map(e=>distance(p,e.position));
  const nearest=Math.min(...distances);
  const melee=profiles.filter(a=>a.kind==='melee');
  const ranged=profiles.filter(a=>a.kind==='ranged');
  if(role==='skirmisher'||role==='support'){
-  const preferred=role==='support'?30:20;
+  const preferred=role==='support'?25:20;
   const rangePenalty=ranged.length?Math.max(0,nearest-Math.max(...ranged.map(a=>a.normalRange||a.longRange||30))):nearest;
-  return -Math.abs(nearest-preferred)-rangePenalty*2;
+  const allyGap=plan.protectedAlly?distance(p,plan.protectedAlly.position):0;
+  const isolation=Math.max(0,allyGap-(role==='support'?20:35));
+  const nearbyThreats=enemies.filter(e=>distance(p,e.position)<=5).length;
+  return -Math.abs(nearest-preferred)-rangePenalty*2-isolation*.5-nearbyThreats*12;
  }
  if(role==='defender'){
   const allies=state.actors.filter(a=>a.team===actor.team&&a.id!==actor.id&&a.hp>0);
-  const guard=allies.length?Math.min(...allies.map(a=>distance(p,a.position))):0;
-  return -Math.max(0,nearest-(melee[0]?.reach||5))*2-Math.max(0,guard-10)*.3;
+  const guard=plan.protectedAlly?distance(p,plan.protectedAlly.position):allies.length?Math.min(...allies.map(a=>distance(p,a.position))):0;
+  const threat=plan.protectedAlly?enemies.reduce((best,e)=>distance(e.position,plan.protectedAlly.position)<distance(best.position,plan.protectedAlly.position)?e:best,enemies[0]):enemies[0];
+  return -Math.max(0,distance(p,threat.position)-(melee[0]?.reach||5))*2-Math.max(0,guard-10)*1.5;
  }
  return -Math.min(...enemies.map(enemy=>Math.min(...profiles.map(profile=>{
   const reach=profile.kind==='melee'?profile.reach:(profile.normalRange||profile.longRange||5);
@@ -132,13 +150,14 @@ function npcDecision(){
  const difficult=new Set(state.grid.difficult.map(p=>p.x+','+p.y));
  const profiles=actor.attacks||[];
  const role=npcRole(actor.id);
+ const plan=npcTeamPlan(actor,enemies,distance);
  if(!profiles.length){if(state.turn.actionAvailable)issue('dodge');else issue('end-turn');return;}
  const attackOptions=[];
  for(const enemy of enemies)for(const profile of profiles){
   const d=distance(actor.position,enemy.position);
   const inRange=profile.kind==='melee'?d>0&&d<=profile.reach:d>0&&d<=(profile.longRange||profile.normalRange||0);
   if(!inRange)continue;
-  attackOptions.push({enemy,profile,score:npcRoleScore(role,actor,enemy,profile,distance)});
+  attackOptions.push({enemy,profile,score:npcRoleScore(role,actor,enemy,profile,distance,plan)});
  }
  attackOptions.sort((a,b)=>b.score-a.score||a.enemy.hp-b.enemy.hp||a.enemy.id.localeCompare(b.enemy.id));
  if(attackOptions.length&&state.turn.actionAvailable){
@@ -151,7 +170,7 @@ function npcDecision(){
  const start={x:actor.position.x,y:actor.position.y,parity:(state.turn.diagonalSteps||0)%2,cost:0,first:null};
  const queue=[start],best=new Map([[start.x+','+start.y+','+start.parity,0]]);
  let choice=null;
- const goal=p=>npcPositionScore(role,p,actor,enemies,profiles,distance);
+ const goal=p=>npcPositionScore(role,p,actor,enemies,profiles,distance,plan);
  while(queue.length){
   queue.sort((a,b)=>a.cost-b.cost);
   const n=queue.shift(),id=n.x+','+n.y+','+n.parity;
@@ -168,7 +187,7 @@ function npcDecision(){
    best.set(key,cost);queue.push({x,y,parity,cost,first:n.first||{x,y}});
   }
  }
- if(choice&&goal(choice)>goal(actor.position)){issue('move',{destination:choice.first});return;}
+ if(choice&&goal(choice)>goal(actor.position)+0.5){issue('move',{destination:choice.first});return;}
  if(state.turn.actionAvailable){issue('dodge');return;}
  issue('end-turn');
 }
