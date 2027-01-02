@@ -74,7 +74,7 @@ function issue(type,extra={},dice={}){
  if(!state)return;
  const actorId=extra.actorId||state.order[state.index];
  const result=R.encounterCommand(state,{type,actorId,expectedRevision:state.revision,...extra},dice);
- if(!result.ok){status.textContent='Rejected: '+result.reason;if(activeActor()?.id!=='adventurer'&&type!=='end-turn'&&!state.pendingDefense){const fallback=R.encounterCommand(state,{type:'end-turn',actorId:activeActor().id,expectedRevision:state.revision});if(fallback.ok){state=fallback.state;history.push(...fallback.events);render();scheduleNpc();}}return;}
+ if(!result.ok){status.textContent='Rejected: '+result.reason;if(activeActor()?.id!=='adventurer'&&type!=='end-turn'&&!state.pendingDefense&&!state.pendingMovement){const fallback=R.encounterCommand(state,{type:'end-turn',actorId:activeActor().id,expectedRevision:state.revision});if(fallback.ok){state=fallback.state;history.push(...fallback.events);render();scheduleNpc();}}return;}
  state=result.state;if(lastLoggedRound!==state.round){history.push({type:'round-started',round:state.round});lastLoggedRound=state.round;}history.push(...result.events.map(e=>({...e,...(!e.actorId&&['attack-resolved','spell-attack-resolved','spell-resolved','death-save'].includes(e.type)?{actorId}:{} )})));status.textContent='';render();scheduleNpc();
 }
 // NPC decisions are deliberately separate from the pure rules engine. The
@@ -352,10 +352,18 @@ document.getElementById('attack').onclick=()=>{
  issue('attack',{attackId:profile.id,targetId:selectedTarget},dice);
 };
 for(const [id,choice] of [['pass-reaction','pass'],['shield-reaction','shield'],['dodge-reaction','uncanny-dodge']])document.getElementById(id).onclick=()=>{
+ if(state.pendingMovement){if(choice==='pass'&&state.pendingMovement.candidates?.[0]?.actorId==='adventurer')issue('reaction-pass',{actorId:'adventurer'});return;}
  if(!state.pendingDefense)return;
  const pending=state.pendingDefense,defender=state.actors.find(a=>a.id===pending.targetId);
  const slotIndex=defender.spellSlots.findIndex(n=>n>0);
  issue('defense-reaction',{choice,actorId:defender.id,...(choice==='shield'?(slotIndex>=0?{slotLevel:slotIndex+1}:{slotSource:'pact'}):{})});
+};
+document.getElementById('opportunity-reaction').onclick=()=>{
+ const choice=state?.pendingMovement?.candidates?.[0];
+ if(!choice||choice.actorId!=='adventurer')return;
+ const profile=state.actors.find(a=>a.id==='adventurer')?.attacks.find(a=>choice.attackIds.includes(a.id));
+ if(!profile)return;
+ issue('opportunity-attack',{actorId:'adventurer',attackId:profile.id},attackDice(profile));
 };
 document.querySelector('#save').onclick=()=>{
  const blob=new Blob([JSON.stringify({format:'AdventurerCombatSandbox',version:1,state,events:history},null,2)],{type:'application/json'});
