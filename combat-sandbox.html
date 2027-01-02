@@ -22,6 +22,7 @@ body{max-width:none;width:100%;margin:0;padding:12px 16px 150px}
 }
 .cell.fallen .token-symbol{opacity:.38;filter:grayscale(1)}
 .cell .death-cross{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#fff;font-family:Arial,sans-serif;font-size:clamp(22px,3vw,38px);font-weight:900;line-height:1;text-shadow:0 1px 3px #000,0 0 5px #000;pointer-events:none;z-index:3}
+.cell.spell-area{box-shadow:inset 0 0 0 2px #b69deb;background:#51456b}.cell.spell-target{outline:3px solid #edb6ff;outline-offset:-4px}.cell.spell-origin{outline:3px solid #f2d292;outline-offset:-4px}#spellbook-list{max-height:280px}#spellbook-list label{display:grid;gap:3px;margin:4px 0}#spellbook-list [hidden]{display:none}#spell-details,#spell-hint{font:12px/1.4 system-ui}#spell-aim[aria-pressed="true"]{border-color:#d8a5ff;background:#57446c}
 </style></head><body>
 <h1>Adventurer · Combat Sandbox</h1>
 <p>Internal rules-engine prototype. No campaign progression; the sandbox rolls dice locally. Click a reachable square to preview the route, then click it again to confirm movement; commands are validated by the shared rules engine.</p>
@@ -30,7 +31,7 @@ body{max-width:none;width:100%;margin:0;padding:12px 16px 150px}
 <div class="player-toolbar" aria-label="Player combat actions">
  <details class="action-group" open><summary>Action</summary><div class="controls compact-actions">
  <details class="action-picker"><summary title="Choose equipped weapon or unarmed strike" aria-label="Weapon and unarmed attacks"><span class="parchment-icon" aria-hidden="true">⚔</span></summary><div class="picker-content"><label>Equipped attack <select id="attack-profile" aria-label="Attack profile"></select></label><small>Choose the attack used by the Attack button. Weapon swapping from inventory is not yet implemented.</small></div></details>
- <details class="action-picker"><summary title="Spellbook" aria-label="Spellbook"><span class="parchment-icon" aria-hidden="true">✧</span></summary><div class="picker-content"><div id="spellbook-list" class="spellbook-list">No executable spells available</div><small>Cantrip selection and casting will be enabled once spell commands are wired into combat.</small></div></details>
+ <details class="action-picker"><summary title="Spellbook" aria-label="Spellbook"><span class="parchment-icon" aria-hidden="true">✧</span></summary><div class="picker-content"><div id="spellbook-list" class="spellbook-list"><label>Spell <select id="spell-choice"></select></label><label>Cast using <select id="spell-slot"></select></label><label id="spell-facing-label" hidden>Direction <select id="spell-facing"><option value="0,-1">North</option><option value="1,-1">North-east</option><option value="1,0">East</option><option value="1,1">South-east</option><option value="0,1">South</option><option value="-1,1">South-west</option><option value="-1,0">West</option><option value="-1,-1">North-west</option></select></label><div id="spell-details"></div></div><button id="spell-aim">Select on map</button><button id="spell-cast">Cast spell</button><small id="spell-hint"></small></div></details>
  <button id="attack" class="primary-attack">Attack</button>
  <button id="dodge" title="Dodge action">Dodge</button><button id="dash" title="Dash action">Dash</button><button id="disengage" title="Disengage action">Disengage</button><button id="hide" title="Hide action">Hide</button>
  </div></details>
@@ -45,6 +46,7 @@ body{max-width:none;width:100%;margin:0;padding:12px 16px 150px}
 const R=window.AdventurerRules||window.adventurerRules;
 const board=document.querySelector('#board'),viewport=document.querySelector('#battle-viewport'),status=document.querySelector('#status'),summary=document.querySelector('#summary'),log=document.querySelector('#log');
 let state,history=[],selectedTarget=null,npcTimer=null,lastLoggedRound=null,plannedRoute=null,moving=false;
+let spellAim=false,spellTargets=[],spellOrigin=null;
 const camera={scale:1,x:0,y:0,dragging:false,lastX:0,lastY:0};
 function updateCamera(){board.style.transform=`translate(${camera.x}px,${camera.y}px) scale(${camera.scale})`;}
 viewport.addEventListener('wheel',e=>{e.preventDefault();const rect=viewport.getBoundingClientRect(),px=e.clientX-rect.left,py=e.clientY-rect.top,previous=camera.scale,next=Math.max(.2,Math.min(2.5,previous*Math.exp(-e.deltaY*.0015)));camera.x=px-(px-camera.x)*next/previous;camera.y=py-(py-camera.y)*next/previous;camera.scale=next;updateCamera();},{passive:false});
@@ -56,7 +58,7 @@ viewport.addEventListener('auxclick',e=>{if(e.button===1)e.preventDefault();});
 const activeActor=()=>state?.actors.find(a=>a.id===state.order[state.index]);
 const makeActor=(id,team,position,initiative)=>({id,team,position,initiative,dexterityModifier:1,maxHp:18,hp:18,ac:13,speed:30,attacks:[{id:'practice-sword',kind:'melee',reach:5,bonus:4,damage:[{type:'slashing',count:1,sides:6,bonus:2}]}],spells:[],conditions:[],spellSlots:[],classAbilities:[]});
 function reset(player){
- if(npcTimer!==null){clearTimeout(npcTimer);npcTimer=null;}plannedRoute=null;moving=false;
+ if(npcTimer!==null){clearTimeout(npcTimer);npcTimer=null;}plannedRoute=null;moving=false;spellAim=false;spellTargets=[];spellOrigin=null;
  const weapon=(id,kind,bonus,count,sides,flat,type,range=80)=>({id,kind,...(kind==='melee'?{reach:5}:{normalRange:range,longRange:range*4}),bonus,damage:[{type,count,sides,bonus:flat}],weaponId:id,weaponAttack:true,opportunityEligible:kind==='melee'});
  const classActor=(id,role,position,initiative,cls,hp,ac,attacks,abilities=[],resources={},spells=[],slots=[])=>({
   ...makeActor(id,'party',position,initiative),name:id==='adventurer'?'Adventurer':id.replace('ally-',''),
@@ -335,7 +337,7 @@ function renderLog(){
  const who=id=>state.actors.find(a=>a.id===id)?.name||String(id||'Combatant').replace(/-/g,' ');
  const add=(parent,tag,cls,value)=>{const node=document.createElement(tag);node.className=cls;node.textContent=value;parent.append(node);return node;};
  const row=(parent,label,value)=>{const r=add(parent,'div','roll-row','');add(r,'span','roll-label',label);add(r,'strong','roll-value',String(value));};
- const visible=history.filter(e=>['attack-resolved','opportunity-attack-resolved','spell-attack-resolved','spell-resolved','ongoing-spell-damage','zone-damage','condition-repeat-save','death-save','round-started'].includes(e.type)).slice(-40);
+ const visible=history.filter(e=>['attack-resolved','opportunity-attack-resolved','spell-attack-resolved','spell-resolved','zone-created','ongoing-spell-damage','zone-damage','condition-repeat-save','death-save','round-started'].includes(e.type)).slice(-40);
  for(const e of visible){
   if(e.type==='round-started'){add(log,'div','round-divider','Round '+e.round);continue;}
   const card=add(log,'article','combat-card'+(e.hit===false?' miss':''),'');
@@ -343,8 +345,8 @@ function renderLog(){
   const source=state.actors.find(a=>a.id===e.actorId);
   const attackProfile=source?.attacks?.find(p=>p.id===e.attackId);
   const spellProfile=source?.spells?.find(p=>p.id===e.spellId);
-  const spell=['spell-resolved','spell-attack-resolved','ongoing-spell-damage','zone-damage','condition-repeat-save'].includes(e.type);
-  const heading=e.type==='death-save'?'Death Save':spell?(e.spellName||spellProfile?.name||e.spellId||'Spell'):String(e.attackName||attackProfile?.name||attackProfile?.weaponId||e.attackId||'Attack').replace(/^planner-attack-/,'Attack #').replace(/-/g,' ');
+  const spell=['spell-resolved','spell-attack-resolved','zone-created','ongoing-spell-damage','zone-damage','condition-repeat-save'].includes(e.type);
+  const heading=e.type==='death-save'?'Death Save':spell?(e.spellName||(spellProfile&&spellLabel(spellProfile))||e.spellId||'Spell'):String(e.attackName||attackProfile?.name||attackProfile?.weaponId||e.attackId||'Attack').replace(/^planner-attack-/,'Attack #').replace(/-/g,' ');
   const header=add(card,'header','roll-header'+(spell?' spell-header':''),'');
   add(header,'strong','roll-title',heading);
   add(header,'span','roll-subtitle',actor);
@@ -360,6 +362,8 @@ function renderLog(){
    for(const part of e.damage)row(details,'Damage',part.amount+' '+part.type);
   }
   if(e.healing!==undefined)row(details,'Healing',e.healing+' HP');
+  if(e.castLevel!==undefined)row(details,'Cast',e.castLevel===0?'Cantrip':'Level '+e.castLevel+(e.slotSource==='pact'?' (Pact)':''));
+  if(e.type==='zone-created')row(details,'Area','Persistent zone created');
   if(e.saveSuccess!==undefined)row(details,'Save',e.saveSuccess?'Success':'Failure');
   if(e.save)row(details,'Save',(e.save.total??e.save.roll??'—')+' · '+(e.save.success?'Success':'Failure'));
   if(e.condition)row(details,'Condition',e.condition);
@@ -416,8 +420,91 @@ async function routeTo(destination){
  }
  token.remove();moving=false;render();scheduleNpc();
 }
+// Spell controls generate trusted dice packets; only the kernel resolves effects.
+function spellLabel(spell){
+ return spell.name||(spell.effectKey?.startsWith('spell:')?spell.effectKey.slice(6):spell.id).replace(/[-_]/g,' ').replace(/\b\w/g,c=>c.toUpperCase());
+}
+function spellSlotChoices(actor,spell,turn){
+ if(!spell||!spell.componentsReady||actor.rage)return [];
+ if(spell.level===0)return [{value:'cantrip:0',level:0}];
+ if(turn.spellSlotSpent)return [];
+ const slots=(actor.spellSlots||[]).flatMap((n,i)=>n>0&&i+1>=spell.level?[{value:'standard:'+(i+1),level:i+1,source:'standard',remaining:n}]:[]);
+ if(actor.pactSlots?.remaining>0&&actor.pactSlots.level>=spell.level)slots.push({value:'pact:'+actor.pactSlots.level,level:actor.pactSlots.level,source:'pact',remaining:actor.pactSlots.remaining});
+ return slots;
+}
+function spellTargetAllowed(actor,target,spell){
+ if(!target||target.dead||target.hp===0&&!target.deathSaveEnabled)return false;
+ const allied=actor.team===target.team;
+ return spell.target==='self'?actor.id===target.id:spell.target==='ally'?allied:spell.target==='enemy'?!allied:true;
+}
+function spellCastPacket(s,actor,spell,slot,ids,origin,direction){
+ if(!spellSlotChoices(actor,spell,s.turn).some(p=>p.value===slot.value))throw new Error('No available spell slot or components');
+ const command={spellId:spell.id,...(slot.source?{slotSource:slot.source,slotLevel:slot.level}:{})};
+ const extra=slot.level-spell.level,scale=p=>({...p,count:p.count+(p.upcastDice||0)*extra});
+ const diceFor=(p)=>Array.from({length:p.count},()=>die(p.sides));
+ let targets=[];
+ if(spell.area){
+  if(spell.area.origin==='point')command.origin=origin;
+  if(['cone','line','cube'].includes(spell.area.shape))command.direction=direction;
+  const area=R.selectAreaTargets(s,actor,spell,command);if(!area.ok)throw new Error(area.reason);
+  targets=area.targets;
+ }else{
+  const chosen=spell.target==='self'?[actor.id]:ids;
+  if(!chosen.length||chosen.length>spell.maxTargets+spell.upcastTargets*extra||new Set(chosen).size!==chosen.length)throw new Error('Select valid spell targets');
+  targets=chosen.map(id=>s.actors.find(a=>a.id===id));
+  if(targets.some(a=>!spellTargetAllowed(actor,a,spell)||R.gridDistance(actor.position,a.position)>spell.range))throw new Error('Invalid or out-of-range target');
+  if(chosen.length===1)command.targetId=chosen[0];else command.targetIds=chosen;
+ }
+ const shared={};
+ if(spell.healing)shared.healing=diceFor(scale(spell.healing));
+ if(spell.damage&&spell.kind!=='attack')shared.damage=spell.damage.flatMap(p=>diceFor(scale({...p,sides:spell.injuredDieSides&&targets[0]?.hp<targets[0]?.maxHp?spell.injuredDieSides:p.sides})));
+ const perTarget=()=>spell.kind==='attack'?attackDice({damage:spell.damage.map(scale)}):{save:{d20:die(20),secondD20:die(20)},concentrationD20:die(20)};
+ const dice=spell.area||command.targetIds?{...shared,targets:Object.fromEntries(targets.map(a=>[a.id,perTarget()]))}:{...shared,...perTarget()};
+ return {command,dice,targets};
+}
+const spellControl=id=>document.getElementById(id);
+function chosenSpell(){return state?.actors.find(a=>a.id==='adventurer')?.spells?.find(p=>p.id===spellControl('spell-choice').value);}
+function chosenSlot(actor,spell){return spellSlotChoices(actor,spell,state.turn).find(p=>p.value===spellControl('spell-slot').value);}
+function spellDirection(){const [x,y]=spellControl('spell-facing').value.split(',').map(Number);return chosenSpell()?.area?.shape==='cube'&&x!==0&&y!==0?{x:0,y:-1}:{x,y};}
+function resetSpellAim(){spellAim=false;spellTargets=[];spellOrigin=null;}
+function chooseSpellCell(x,y,target){
+ const actor=activeActor(),spell=chosenSpell(),slot=spell&&chosenSlot(actor,spell);
+ if(actor?.id!=='adventurer'||!spell||!slot)return;
+ if(spell.area){if(spell.area.origin==='point')spellOrigin={x,y};}
+ else if(spellTargetAllowed(actor,target,spell)&&R.gridDistance(actor.position,target.position)<=spell.range){
+  const max=spell.maxTargets+spell.upcastTargets*(slot.level-spell.level);
+  if(spellTargets.includes(target.id))spellTargets=spellTargets.filter(id=>id!==target.id);
+  else if(max===1)spellTargets=[target.id];
+  else if(spellTargets.length<max)spellTargets.push(target.id);
+ }else status.textContent='Choose a living or recoverable target in range';
+ render();
+}
+function renderSpellControls(actor,playerCanAct){
+ const select=spellControl('spell-choice'),prior=select.value,slotSelect=spellControl('spell-slot'),priorSlot=slotSelect.value;
+ select.replaceChildren();const availableSpells=actor?.spells||[];
+ for(const p of availableSpells){const option=document.createElement('option');option.value=p.id;option.textContent=spellLabel(p)+' · '+(p.level===0?'Cantrip':'Level '+p.level);select.append(option);}
+ if(availableSpells.some(p=>p.id===prior))select.value=prior;
+ const spell=chosenSpell();slotSelect.replaceChildren();
+ const slots=spell?spellSlotChoices(actor,spell,state.turn):[];
+ for(const slot of slots){const option=document.createElement('option');option.value=slot.value;option.textContent=slot.level===0?'Cantrip (no slot)':(slot.source==='pact'?'Pact':'Spell')+' slot '+slot.level+' ('+slot.remaining+' left)';slotSelect.append(option);}
+ if(slots.some(s=>s.value===priorSlot))slotSelect.value=priorSlot;
+ const directional=!!spell?.area&&['cone','line','cube'].includes(spell.area.shape);
+ spellControl('spell-facing-label').hidden=!directional;
+ const facing=spellControl('spell-facing');for(const o of facing.options){const [x,y]=o.value.split(',').map(Number);o.disabled=spell?.area?.shape==='cube'&&x!==0&&y!==0;}if(facing.selectedOptions[0]?.disabled)facing.value='0,-1';
+ const ready=!!(playerCanAct&&spell&&slots.length&&state.turn[spell.action==='bonusAction'?'bonusActionAvailable':'actionAvailable']);
+ if(!ready)resetSpellAim();
+ const aim=spellControl('spell-aim');aim.disabled=!ready||spell.target==='self'||spell.area?.origin==='caster';aim.setAttribute('aria-pressed',String(spellAim));aim.textContent=spellAim?'Stop targeting':'Select on map';
+ const slot=spell&&chosenSlot(actor,spell);
+ const targets=spell?.target==='self'?[actor.id]:spellTargets;
+ const readyTarget=spell?.area?spell.area.origin==='caster'||!!spellOrigin:targets.length>0;
+ spellControl('spell-cast').disabled=!ready||!readyTarget;
+ spellControl('spell-details').textContent=spell?[(spell.action==='bonusAction'?'Bonus action':'Action'),spell.range+' ft',spell.kind,spell.concentration?'Concentration':null,spell.area?spell.area.shape+' '+spell.area.size+' ft':null].filter(Boolean).join(' · '):'No executable spells available';
+ spellControl('spell-hint').textContent=!spell?'':!spell.componentsReady?'Required material components are unavailable.':!slots.length?'No available slot for this spell.':!ready?'Casting action unavailable.':spell.area?(spell.area.origin==='caster'?'Area centred on you. Choose direction if needed.':spellOrigin?'Origin: '+(spellOrigin.x+1)+', '+(spellOrigin.y+1):'Select an area origin on the map.'):spell.target==='self'?'Targets yourself.':('Targets: '+(targets.map(id=>state.actors.find(a=>a.id===id)?.name||id).join(', ')||'none')+' ('+targets.length+'/'+(spell.maxTargets+spell.upcastTargets*((slot?.level??spell.level)-spell.level))+')');
+}
 function render(){
  board.replaceChildren();const active=state.order[state.index];
+ const aimed=chosenSpell(),caster=state.actors.find(a=>a.id==='adventurer');
+ const previewOrigin=active==='adventurer'&&aimed?.area&&spellControl('spell-choice').closest('details')?.open?(aimed.area.origin==='caster'?caster.position:spellOrigin):null;
  board.style.setProperty('--map-width',state.grid.width);board.style.gridTemplateColumns=`repeat(${state.grid.width}, minmax(0, 1fr))`;
  for(let y=0;y<state.grid.height;y++)for(let x=0;x<state.grid.width;x++){
   const a=state.actors.find(v=>v.hp>0&&!v.dead&&v.position.x===x&&v.position.y===y)||state.actors.find(v=>v.position.x===x&&v.position.y===y);
@@ -426,8 +513,11 @@ function render(){
   b.textContent=a?(a.team==='party'?'◆':'●'):'·';if(a){const token=document.createElement('span');token.className='token-symbol';token.textContent=b.textContent;b.textContent='';b.append(token);if(a.hp<=0||a.dead){b.classList.add('fallen');const cross=document.createElement('span');cross.className='death-cross';cross.textContent='✕';cross.setAttribute('aria-hidden','true');b.append(cross);}if(a.id==='adventurer'){const hp=document.createElement('span');hp.className='token-hp';hp.setAttribute('role','progressbar');hp.setAttribute('aria-label','Your hit points');hp.setAttribute('aria-valuenow',String(a.hp));hp.setAttribute('aria-valuemax',String(a.maxHp));const fill=document.createElement('span');fill.style.width=Math.max(0,Math.min(100,a.hp/a.maxHp*100))+'%';hp.append(fill);b.append(hp);}else if(a.hp>0&&a.hp<a.maxHp/2){const bloodied=document.createElement('span');bloodied.className='bloodied';bloodied.textContent='🩸';bloodied.title='Bloodied';b.append(bloodied);}}if(moving&&a?.id==='adventurer')b.textContent='·';
   if(plannedRoute){const index=plannedRoute.path.findIndex(p=>p.x===x&&p.y===y);if(index>=0){b.classList.add('route-cell');b.dataset.step=String(index+1);}if(plannedRoute.x===x&&plannedRoute.y===y)b.classList.add('route-destination');}if(a&&a.id===selectedTarget)b.style.boxShadow='inset 0 0 0 3px #fff';
   b.title=(a?(a.id==='adventurer'?a.id+' ('+a.hp+'/'+a.maxHp+' HP)':a.id+(a.hp<=0||a.dead?' — Fallen':a.hp<a.maxHp/2?' — Bloodied':'')):'Empty')+' — '+(x+1)+','+(y+1);
+  if(active==='adventurer'&&spellTargets.includes(a?.id))b.classList.add('spell-target');
+  if(previewOrigin&&R.areaContains(aimed.area,previewOrigin,{x,y},spellDirection()))b.classList.add('spell-area');
+  if(previewOrigin?.x===x&&previewOrigin?.y===y)b.classList.add('spell-origin');
   b.setAttribute('aria-label',b.title);b.disabled=blocked;
-  b.addEventListener('click',()=>{if(a&&a.hp>0&&!a.dead){selectedTarget=a.id;status.textContent='Selected: '+a.id;render();}else routeTo({x,y});});board.append(b);
+  b.addEventListener('click',()=>{if(spellAim){chooseSpellCell(x,y,a);return;}if(a&&a.hp>0&&!a.dead){selectedTarget=a.id;status.textContent='Selected: '+a.id;render();}else routeTo({x,y});});board.append(b);
  }
  updateCamera();
  const bonusDock=document.getElementById('bonus-actions');bonusDock.replaceChildren();
@@ -444,12 +534,10 @@ function render(){
    if(ability.kind==='patient-defense'||ability.kind==='step-of-wind')addBonus(ability.kind.replace(/-/g,' '),()=>issue('use-class-ability',{abilityId:ability.id,enhanced:false}));
    if(ability.kind==='flurry-of-blows'||ability.kind==='martial-arts')addBonus(ability.kind.replace(/-/g,' '),()=>issue('use-class-ability',{abilityId:ability.id}));
   }
-  for(const spell of current.spells||[])if(spell.action==='bonusAction'&&(spell.level===0||current.spellSlots?.[spell.level-1]>0))
-   addBonus(spell.name||spell.id,()=>{if(!selectedTarget){status.textContent='Select a target first';return;}issue('cast-spell',{spellId:spell.id,targetId:selectedTarget},{healing:Array.from({length:Math.max(1,spell.healing?.count||1)},()=>die(spell.healing?.sides||4))});});
   if(state.turn.unarmedBonusRemaining>0)for(const profile of current.attacks||[])if(profile.unarmed)addBonus('Bonus unarmed strike',()=>{if(selectedTarget)issue('bonus-unarmed-attack',{attackId:profile.id,targetId:selectedTarget},attackDice(profile));});
  }
  if(!bonusDock.children.length)bonusDock.textContent='No available bonus actions';
- const turn=state.turn;summary.replaceChildren();const acting=state.actors.find(a=>a.id===active);const picker=document.getElementById('attack-profile');const prior=picker.value;picker.replaceChildren();for(const attack of (acting?.attacks||[])){const option=document.createElement('option');option.value=attack.id;option.textContent=attack.id+' (+'+attack.bonus+')';picker.append(option);}if(acting?.attacks?.some(a=>a.id===prior))picker.value=prior;const spellbook=document.getElementById('spellbook-list');spellbook.replaceChildren();const availableSpells=acting?.spells||[];if(!availableSpells.length){spellbook.textContent='No executable spells available';}else{for(const spell of availableSpells){const item=document.createElement('div');item.className='spellbook-entry';item.textContent=(spell.name||spell.id||'Spell')+' · Level '+(spell.level??'?');spellbook.append(item);}}for(const [id,choice] of [['pass-reaction','pass'],['shield-reaction','shield'],['dodge-reaction','uncanny-dodge']]){document.getElementById(id).hidden=!(state.pendingDefense?state.pendingDefense.targetId==='adventurer'&&(choice==='pass'||state.pendingDefense.choices.includes(choice)):id==='pass-reaction'&&state.pendingMovement?.candidates?.[0]?.actorId==='adventurer');}
+ const turn=state.turn;summary.replaceChildren();const acting=state.actors.find(a=>a.id===active);const picker=document.getElementById('attack-profile');const prior=picker.value;picker.replaceChildren();for(const attack of (acting?.attacks||[])){const option=document.createElement('option');option.value=attack.id;option.textContent=attack.id+' (+'+attack.bonus+')';picker.append(option);}if(acting?.attacks?.some(a=>a.id===prior))picker.value=prior;renderSpellControls(state.actors.find(a=>a.id==='adventurer'),playerCanAct);for(const [id,choice] of [['pass-reaction','pass'],['shield-reaction','shield'],['dodge-reaction','uncanny-dodge']]){document.getElementById(id).hidden=!(state.pendingDefense?state.pendingDefense.targetId==='adventurer'&&(choice==='pass'||state.pendingDefense.choices.includes(choice)):id==='pass-reaction'&&state.pendingMovement?.candidates?.[0]?.actorId==='adventurer');}
  document.getElementById('opportunity-reaction').hidden=!!state.pendingDefense||!(state.pendingMovement?.candidates?.[0]?.actorId==='adventurer'&&state.pendingMovement.candidates[0].attackIds.length);
  const saveRequired=playerReady&&turn.deathSaveRequired&&current.hp===0&&!current.dead&&!current.stable;
  document.getElementById('death-save').hidden=!saveRequired;
@@ -462,6 +550,20 @@ function render(){
  renderLog();
 }
 document.querySelector('#demo').onclick=()=>reset();
+spellControl('spell-choice').closest('details').addEventListener('toggle',()=>{if(!spellControl('spell-choice').closest('details').open)resetSpellAim();if(state)render();});
+spellControl('spell-choice').onchange=()=>{resetSpellAim();render();};
+spellControl('spell-slot').onchange=()=>{spellTargets=[];spellOrigin=null;render();};
+spellControl('spell-facing').onchange=()=>render();
+spellControl('spell-aim').onclick=()=>{spellAim=!spellAim;plannedRoute=null;render();};
+spellControl('spell-cast').onclick=()=>{
+ const actor=activeActor(),spell=chosenSpell(),slot=spell&&chosenSlot(actor,spell);
+ if(actor?.id!=='adventurer'||!slot)return;
+ try{
+  const packet=spellCastPacket(state,actor,spell,slot,spellTargets,spellOrigin,spellDirection()),revision=state.revision;
+  issue('cast-spell',packet.command,packet.dice);
+  if(state.revision!==revision){resetSpellAim();render();}
+ }catch(error){status.textContent=error.message;}
+};
 for(const name of ['dodge','dash','disengage','hide'])document.getElementById(name).onclick=()=>issue(name);
 document.getElementById('end').onclick=()=>{const actor=activeActor();if(actor?.id==='adventurer')issue(...endTurnCommand(state,actor));};
 document.getElementById('death-save').onclick=()=>{const actor=activeActor();if(actor?.id==='adventurer'&&state.turn.deathSaveRequired)issue('death-save',{}, {d20:die(20)});};
