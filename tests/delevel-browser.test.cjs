@@ -101,8 +101,8 @@ const path=require('node:path');
   });
   await frame.locator('body').evaluate(()=>location.reload());
   await page.waitForFunction(()=>{const p=document.querySelector('#planner')?.contentWindow?.AdventurerPlanner;return typeof p?.exportAtLevel==='function'&&p.getState()?.plan?.length===6;});
-  const advancement=await page.evaluate(()=>{
-   const p=document.querySelector('#planner').contentWindow.AdventurerPlanner;
+  const advancement=await frame.locator('body').evaluate(()=>{
+   const p=window.AdventurerPlanner;
    const before=p.getState(),exports=Array.from({length:6},(_,i)=>p.exportAtLevel(i+1)),after=p.getState();
    return {before,exports,after};
   });
