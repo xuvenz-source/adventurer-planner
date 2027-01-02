@@ -1162,7 +1162,7 @@ document.querySelector('#file').onchange=async e=>{
  try{
   const snapshot=JSON.parse(await file.text());
   if(snapshot?.derived?.identity?.level!==4)throw new RangeError('This encounter requires a level 4 imported Adventurer');
-  const imported=R.importCharacter(snapshot,{id:'adventurer',team:'party',position:{x:1,y:3},initiative:15});
+  const imported=R.importCharacter(snapshot,{id:'adventurer',team:'party',position:{x:1,y:3},initiative:15,allowWarnings:true});
   const actor={...imported.actor,id:'adventurer',team:'party'};
   reset(actor,null,true,selectedCampaignDefinition(),snapshot);status.textContent='Imported character. Unsupported mechanics: '+(imported.coverage.unsupportedFeatures?.length||0)+' features, '+(imported.coverage.unsupportedSpells?.length||0)+' spells.';
  }catch(err){status.textContent='Import rejected: '+err.message;}
@@ -1177,6 +1177,8 @@ if(!R){status.textContent='Rules engine unavailable';}else{
    const snapshot=JSON.parse(raw);
    if(snapshot?.derived?.identity?.level!==1||!Array.isArray(snapshot.plan)||snapshot.plan.length!==1||Object.values(snapshot?.derived?.classLevels||{}).reduce((n,v)=>n+Number(v||0),0)!==1)throw new RangeError('Start Game requires exactly one active class level. Higher planned levels must be inactive.');
    const imported=R.importCharacter(snapshot,{id:'adventurer',team:'party',position:{x:1,y:3},initiative:15});
+   // Wizard review exposes nonfatal Planner warnings; do not reject an otherwise
+   // consistent Level 1 export solely because those warnings remain.
    const actor=imported.actor;
    if(actor.progression?.level!==1||Object.values(actor.progression?.classLevels||{}).reduce((n,v)=>n+Number(v||0),0)!==1)throw new RangeError('Imported character has higher-level combat abilities; refusing to launch.');
    if(actor.maxHp!==snapshot.derived.combat.maxHitPoints)throw new RangeError('Imported hit points do not match the Level 1 character export.');
