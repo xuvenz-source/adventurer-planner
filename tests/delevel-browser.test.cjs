@@ -98,8 +98,8 @@ const path=require('node:path');
   await page.evaluate(()=>{
    const w=document.querySelector('#planner').contentWindow,p=w.AdventurerPlanner;
    w.localStorage.setItem('adventurer-planner-2024-v1',JSON.stringify({...p.getState(),plan:['fighter','fighter','fighter','fighter','wizard','wizard'],feats:{},spells:{},purchases:[],gearSlots:{armor:'',main:'',offhand:''},ac:'',hp:''}));
-   w.location.reload();
   });
+  await frame.locator('body').evaluate(()=>location.reload());
   await page.waitForFunction(()=>document.querySelector('#planner')?.contentWindow?.AdventurerPlanner?.getState()?.plan?.length===6);
   const advancement=await page.evaluate(()=>{
    const p=document.querySelector('#planner').contentWindow.AdventurerPlanner;
