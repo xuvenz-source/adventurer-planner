@@ -1176,7 +1176,7 @@ if(!R){status.textContent='Rules engine unavailable';}else{
    if(!raw)throw new Error('No selected character. Return to Start Game.');
    const snapshot=JSON.parse(raw);
    if(snapshot?.derived?.identity?.level!==1||!Array.isArray(snapshot.plan)||snapshot.plan.length!==1||Object.values(snapshot?.derived?.classLevels||{}).reduce((n,v)=>n+Number(v||0),0)!==1)throw new RangeError('Start Game requires exactly one active class level. Higher planned levels must be inactive.');
-   const imported=R.importCharacter(snapshot,{id:'adventurer',team:'party',position:{x:1,y:3},initiative:15});
+   const imported=R.importCharacter(snapshot,{id:'adventurer',team:'party',position:{x:1,y:3},initiative:15,allowWarnings:true});
    // Wizard review exposes nonfatal Planner warnings; do not reject an otherwise
    // consistent Level 1 export solely because those warnings remain.
    const actor=imported.actor;
