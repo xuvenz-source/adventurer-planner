@@ -233,11 +233,23 @@ function renderStory(outcome){
      option.disabled=row.status!=='eligible';classSelect.add(option);
     }
     add('p','Choose a class or use the class specified in your updated Planner export. Multiclass prerequisites use your current ability scores.');
+    const milestone=add('p','Select a class to see upcoming level milestones.');milestone.id='level-up-milestones';
+    const showMilestones=id=>{
+     if(!id){milestone.textContent='Select a class to see upcoming level milestones.';return;}
+     try{
+      const detail=R.classAdvancementDetails(state,id,{previousSnapshot:plannerSnapshot});
+      const facts=[className(id)+' class level '+detail.nextLevel,'Hit Die: d'+detail.hitDie+'; fixed HP increase '+detail.averageHitPoints+' (current Constitution, before additional effects)'];
+      if(detail.subclassMilestone==='choose')facts.push('Subclass choice required');
+      if(detail.subclassMilestone==='features')facts.push('New subclass features'+(detail.selectedSubclass?' ('+detail.selectedSubclass+')':''));
+      if(detail.featMilestone)facts.push(detail.featMilestone==='epic-boon'?'Epic Boon or eligible feat':'Feat / Ability Score Improvement');
+      milestone.textContent=facts.join(' · ');
+     }catch(error){milestone.textContent='Milestones unavailable: '+error.message;}
+    };
     const label=add('label','Import updated Planner character (next level) '),input=document.createElement('input');input.type='file';input.accept='.json,application/json';input.id='level-up-file';label.append(input);
     const preview=add('p','Choose an updated Planner export to review advancement before applying it.');preview.id='level-up-preview';
     const confirm=add('button','Confirm Level Up');confirm.id='level-up-confirm';confirm.disabled=true;
     let pending=null,readGeneration=0;
-    classSelect.onchange=()=>{readGeneration++;pending=null;confirm.disabled=true;input.value='';preview.textContent='Choose an updated Planner export matching your selected class.';};
+    classSelect.onchange=()=>{readGeneration++;pending=null;confirm.disabled=true;input.value='';showMilestones(classSelect.value);preview.textContent='Choose an updated Planner export matching your selected class.';};
     input.onchange=async()=>{
      const generation=++readGeneration;pending=null;confirm.disabled=true;
      const file=input.files?.[0];if(!file)return;
@@ -252,6 +264,11 @@ function renderStory(outcome){
       const selectedClass=classSelect.value||null;
       const reviewed=R.levelUpFromPlanner(state,{snapshot,expectedRevision:state.revision,selectedClass,previousSnapshot:plannerSnapshot});
       const advancement=reviewed.advancement;
+      showMilestones(advancement.classId);
+      const nextActor=reviewed.state.actors.find(a=>a.id==='adventurer');
+      const oldActor=state.actors.find(a=>a.id==='adventurer');
+      const conDelta=nextActor.abilityModifiers.con-oldActor.abilityModifiers.con;
+      const subclass=nextActor.progression.history?.at(-1)?.subclass??null;
       pending={snapshot,revision:state.revision,expectedState,selectedClass};
       const d=snapshot.derived;
       const features=(d.features||[]).filter(x=>Number(x.level||x.characterLevel||x.classLevel)===next).map(x=>x.name||x.title).filter(Boolean);
@@ -294,6 +311,7 @@ function renderStory(outcome){
        'Level '+current.level+' → '+next+' · '+(d.identity.name||'Adventurer'),
        'Class advancement: '+className(advancement.classId)+' '+advancement.fromClassLevel+' → '+advancement.toClassLevel+(advancement.multiclass?' (new multiclass)':''),
        'Class progression: '+Object.entries(d.classLevels||{}).map(([name,level])=>name+' '+level).join(', '),
+       'Subclass: '+(subclass||'Not selected at this class level'),
        'Proficiency bonus: +'+(d.proficiencyBonus??'?'),
        'Ability score changes: '+(changedAbilities.join('; ')||'None identified from campaign data'),
        'Ability scores and modifiers: '+(abilityChanges.join('; ')||'Not reported'),
@@ -302,6 +320,8 @@ function renderStory(outcome){
        'New features since current Planner build: '+(plannerSnapshot?(newlyAcquiredFeatures.join(', ')||'None'):'Previous Planner export unavailable'),
        'New spells since current Planner build: '+(plannerSnapshot?(newlyAcquiredSpells.join(', ')||'None'):'Previous Planner export unavailable'),
        'Maximum HP: '+(d.combat?.maxHitPoints??'?')+hpChange+' · Armor Class: '+(d.combat?.armorClass??'?'),
+       'Current HP: '+oldActor.hp+' → '+nextActor.hp+' · Constitution modifier: '+oldActor.abilityModifiers.con+' → '+nextActor.abilityModifiers.con+(conDelta?' (maximum HP may change for prior levels)':''),
+       'Hit Dice: '+oldActor.hitDice.map(p=>p.remaining+'/'+p.max+'d'+p.sides).join(', ')+' → '+nextActor.hitDice.map(p=>p.remaining+'/'+p.max+'d'+p.sides).join(', '),
        'Features granted at this level: '+(features.join(', ')||'None identified in export'),
        'Spells acquired at this level: '+(spells.join(', ')||'None identified in export'),
        'Spell slot capacities (current maximum → new maximum): '+(slotChanges.join('; ')||'None reported'),
