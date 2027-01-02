@@ -93,6 +93,27 @@ const path=require('node:path');
   assert.equal(spellAudit.selected,true);
   console.log('PASS: spell catalog checks across twelve classes and Cleric cantrip selection round trip');
 
+  const specialized=await page.evaluate(()=>{
+   const p=document.querySelector('#planner').contentWindow.AdventurerPlanner;
+   p.wizardSelect('class','wizard');
+   const wizard=p.wizardSpellCatalog();
+   const book=wizard.find(s=>s.id==='wizard'),prepared=wizard.find(s=>s.id==='wizard-prepared');
+   const first=book.spells.find(sp=>sp.level===1);
+   p.wizardSpellToggle('wizard',first.name);
+   const preparedAfter=p.wizardSpellCatalog().find(s=>s.id==='wizard-prepared');
+   const legal=preparedAfter.spells.some(sp=>sp.name===first.name);
+   p.wizardSpellToggle('wizard-prepared',first.name);
+   const chosen=p.wizardSpellCatalog().find(s=>s.id==='wizard-prepared').selected.includes(first.name);
+   p.wizardSpellToggle('wizard-prepared',first.name);
+   p.wizardSpellToggle('wizard',first.name);
+   return {hasPrepared:!!prepared,legal,chosen};
+  });
+  assert.equal(specialized.hasPrepared,true);
+  assert.equal(specialized.legal,true);
+  assert.equal(specialized.chosen,true);
+  console.log('PASS: guided Wizard spellbook and prepared-spell selections share legal spell eligibility');
+
+
 
 
   await page.locator('[data-create-step="5"]').click();
