@@ -109,7 +109,7 @@ assert.match(html,/aria-label="Weapon and unarmed attacks"/);
 assert.match(html,/aria-label="Spellbook"/);
 assert.match(html,/id="spellbook-list"/);
 assert.match(html,/class="picker-content"/);
-assert.match(html,/availableSpells=acting\?\.spells\|\|\[\]/);
+assert.match(html,/availableSpells=actor\?\.spells\|\|\[\]/);
 assert.match(html,/Weapon swapping from inventory is not yet implemented/);
 assert.match(html,/class="parchment-icon"/);
 assert.match(html,/id="attack" class="primary-attack">Attack/);
@@ -251,3 +251,24 @@ assert.equal(boundaryState.actors[0].hp,14);assert.equal(boundaryState.pendingZo
 boundaryState=applyBoundary(boundaryState,boundaryContext.mandatoryTurnCommand(boundaryState,boundaryState.actors[0]));
 assert.equal(boundaryState.order[boundaryState.index],'enemy');
 console.log('PASS: real engine ongoing damage, zone damage and end-turn continuation');
+
+// Player-facing spell command packets are executed by the real rules kernel.
+const spellCode=html.slice(html.indexOf('function spellLabel('),html.indexOf('const spellControl='));
+const spellVM={R:rules,die:s=>Math.min(s,4),attackDice:p=>({d20:18,secondD20:20,damage:p.damage.flatMap(d=>Array(d.count).fill(3)),criticalDamage:p.damage.flatMap(d=>Array(d.count*2).fill(3)),concentrationD20:18,masterySave:18,stunningSave:18})};
+vm.runInNewContext(spellCode,spellVM);
+const spellProfiles=[
+ {id:'bolt',level:0,action:'action',target:'enemy',kind:'attack',range:60,attackKind:'ranged',attackBonus:10,damage:[{type:'fire',count:1,sides:10}]},
+ {id:'heal',level:1,action:'bonusAction',target:'ally',kind:'heal',range:60,healing:{count:2,sides:4,bonus:3,upcastDice:2}},
+ {id:'burst',level:1,action:'action',target:'enemy',kind:'save',range:60,ability:'dex',dc:15,onSuccess:'half',area:{shape:'sphere',origin:'point',size:10},damage:[{type:'fire',count:2,sides:6,upcastDice:1}]},
+ {id:'locked',level:1,action:'action',target:'self',kind:'ac-buff',range:0,acBonus:2,durationRounds:1,componentsReady:false},
+ {id:'group-heal',level:1,action:'action',target:'ally',kind:'heal',range:60,maxTargets:1,upcastTargets:1,healing:{count:1,sides:4,bonus:1}}
+];
+function spellFight(){return rules.createEncounter({actors:[{...actor('adventurer','party',{x:1,y:1},20),spells:spellProfiles,spellSlots:[2,1],pactSlots:{level:2,remaining:1}}, {...actor('ally','party',{x:1,y:2},10),hp:1},actor('enemy-a','enemy',{x:4,y:4},8),actor('enemy-b','enemy',{x:5,y:4},7)],grid:{width:8,height:8}});}
+function castFixture(s,id,slotValue,ids=[],origin=null){const caster=s.actors[0],spell=caster.spells.find(p=>p.id===id),slot=spellVM.spellSlotChoices(caster,spell,s.turn).find(v=>v.value===slotValue);assert.ok(slot);const packet=spellVM.spellCastPacket(s,caster,spell,slot,ids,origin,{x:1,y:0});const result=rules.encounterCommand(s,{type:'cast-spell',actorId:caster.id,expectedRevision:s.revision,...packet.command},packet.dice);assert.equal(result.ok,true,JSON.stringify(result));return result;}
+let castResult=castFixture(spellFight(),'bolt','cantrip:0',['enemy-a']);assert.equal(castResult.state.actors[0].spellSlots[0],2);assert.equal(castResult.state.actors.find(a=>a.id==='enemy-a').hp,15);
+castResult=castFixture(spellFight(),'heal','standard:2',['ally']);assert.equal(castResult.state.actors.find(a=>a.id==='ally').hp,18);assert.equal(castResult.state.actors[0].spellSlots[1],0);assert.equal(castResult.state.turn.bonusActionAvailable,false);
+assert.equal(spellVM.spellSlotChoices(castResult.state.actors[0],castResult.state.actors[0].spells.find(p=>p.id==='burst'),castResult.state.turn).length,0);
+castResult=castFixture(spellFight(),'burst','pact:2',[],{x:4,y:4});assert.equal(castResult.state.actors[0].pactSlots.remaining,0);assert.equal(castResult.events.filter(e=>e.type==='spell-resolved').length,2);
+castResult=castFixture(spellFight(),'group-heal','standard:2',['adventurer','ally']);assert.equal(castResult.events.filter(e=>e.type==='spell-resolved').length,2);
+const blockedSpell=spellFight();assert.equal(spellVM.spellSlotChoices(blockedSpell.actors[0],blockedSpell.actors[0].spells.find(p=>p.id==='locked'),blockedSpell.turn).length,0);
+console.log('PASS: executable spell packets, cantrips, upcasting, Pact Magic, area saves, multi-target casting and components');
