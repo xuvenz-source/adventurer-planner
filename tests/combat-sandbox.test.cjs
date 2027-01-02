@@ -15,6 +15,14 @@ assert.match(html,/defender\.id!=='adventurer'/);
 
 assert.match(html,/function npcRoleScore\(/);
 assert.match(html,/function npcPositionScore\(/);
+assert.match(html,/function npcTeamPlan\(/);
+assert.match(html,/const pressure=allies\.filter/);
+assert.match(html,/enemy\.id===plan\.focus\?\.id/);
+assert.match(html,/role==='defender'&&plan\.protectedAlly/);
+assert.match(html,/const isolation=Math\.max/);
+assert.match(html,/const nearbyThreats=enemies\.filter/);
+assert.match(html,/const preferred=ranged\.length\?/);
+assert.match(html,/goal\(choice\)>goal\(actor\.position\)\+0\.5/);
 for(const role of ['aggressor','skirmisher','defender','support'])assert.match(html,new RegExp("role==='"+role+"'"));
 assert.match(html,/npcRole\(actor\.id\)/);
 assert.match(html,/goal\(choice\)>goal\(actor\.position\)/);
