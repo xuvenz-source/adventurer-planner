@@ -203,7 +203,7 @@
  const combatDamage=(a,amount,critical=false)=>{
   if(a.dead)throw new RangeError('dead combatant cannot take combat damage');
   const next=applyDamage(a,amount);
-  if(amount===0||next.hp>0)return next;
+  if(amount===0||next.hp>0||next.damageAbsorbed===amount)return next;
   const remainder=Math.max(0,amount-next.damageAbsorbed-a.hp);
   if(a.deathSaveEnabled!==true||remainder>=a.maxHp||(a.hp===0&&amount>=a.maxHp))return markDead(next);
   const conditions=a.conditions||[];
