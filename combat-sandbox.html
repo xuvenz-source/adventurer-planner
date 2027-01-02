@@ -242,6 +242,18 @@ function renderStory(outcome){
       const player=state.actors.find(a=>a.id==='adventurer');
       const currentMaxHP=player?.maxHp??player?.maxHP;
       const hpChange=Number.isFinite(currentMaxHP)&&Number.isFinite(d.combat?.maxHitPoints)?' ('+(d.combat.maxHitPoints-currentMaxHP>=0?'+':'')+(d.combat.maxHitPoints-currentMaxHP)+' from current)':'';
+      const oldSlots=player?.spellSlots||[];
+      const newSlots=d.spellcasting?.slotPools?.standard||[];
+      const slotChanges=newSlots.map(x=>{
+       const level=Number(x.spellLevel),maximum=Number(x.maximum),previous=Number(oldSlots[level-1]??0);
+       return 'L'+level+': '+previous+' → '+maximum;
+      }).filter(Boolean);
+      const oldResources=player?.resources||{};
+      const resourceChanges=(d.resources||[]).map(x=>{
+       const before=oldResources[x.id];
+       const oldMax=typeof before==='number'?before:before?.maximum??before?.max;
+       return (x.name||x.id)+': '+(Number.isFinite(Number(oldMax))?oldMax+' → ':'')+(x.maximum??'variable');
+      }).slice(0,12);
       preview.textContent=[
        'Level '+current.level+' → '+next+' · '+(d.identity.name||'Adventurer'),
        'Class progression: '+Object.entries(d.classLevels||{}).map(([name,level])=>name+' '+level).join(', '),
@@ -249,7 +261,8 @@ function renderStory(outcome){
        'Maximum HP: '+(d.combat?.maxHitPoints??'?')+hpChange+' · Armor Class: '+(d.combat?.armorClass??'?'),
        'Features granted at this level: '+(features.join(', ')||'None identified in export'),
        'Spells acquired at this level: '+(spells.join(', ')||'None identified in export'),
-       'Resource capacities: '+(resources.join('; ')||'None reported'),
+       'Spell slot capacities (campaign remaining → new maximum): '+(slotChanges.join('; ')||'None reported'),
+       'Resource capacities: '+(resourceChanges.join('; ')||resources.join('; ')||'None reported'),
        'Review the updated Planner build carefully. Current HP, spent resources and inventory are preserved by the campaign engine.',
        'Confirm to apply this advancement.'
       ].join('\\n');
