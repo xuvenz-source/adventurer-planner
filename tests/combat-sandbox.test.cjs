@@ -7,6 +7,8 @@ assert.match(html,/R\.importCharacter\(snapshot/);
 assert.match(html,/R\.createEncounter\(/);
 assert.match(html,/R\.encounterCommand\(/);
 assert.match(html,/function npcDecision\(\)/);
+assert.match(html,/id="death-save"/);
+assert.match(html,/boundaryPending\(state,current\)/);
 assert.match(html,/a\.hp<=0\|\|a\.dead\)\{b\.classList\.add\('fallen'\)/);
 assert.match(html,/cross\.className='death-cross'/);
 assert.match(html,/cross\.textContent='✕'/);
@@ -32,7 +34,7 @@ assert.match(html,/className:'Rogue 4/);
 assert.match(html,/id:'healing-word'/);
 assert.match(html,/id:'cure-wounds'/);
 assert.match(html,/issue\('cast-spell',\{spellId:cure.id,targetId:ally.id\}/);
-assert.match(html,/issue\('resolve-end-effects'/);
+assert.match(html,/\['resolve-end-effects',\{\}/);
 assert.match(html,/state\.turn\.deathSaveRequired&&!actor\.dead/);
 assert.match(html,/state\.turn\.attacksRemaining\|\|0/);
 
@@ -78,7 +80,7 @@ assert.match(html,/state\.pendingDefense\|\|state\.pendingMovement/);
 assert.match(html,/function scheduleNpc\(\)/);
 assert.match(html,/npcTimer=setTimeout/);
 assert.match(html,/issue\('attack',\{attackId:profile.id,targetId:selectedTarget\}/);
-assert.match(html,/issue\('end-turn'\)/);
+assert.match(html,/\['end-turn'\]/);
 assert.match(html,/if\(npcTimer!==null\)\{clearTimeout\(npcTimer\)/);
 assert.match(html,/expectedRevision:state\.revision/);
 assert.match(html,/function describeEvent\(e\)/);
@@ -173,10 +175,10 @@ console.log('PASS: sandbox HTML wiring, demo encounter movement, turn advancemen
 
 // Execute the sandbox NPC decision in isolation with deterministic state and dice.
 const vm=require('node:vm');
-const npcSource=html.slice(html.indexOf('function npcDecision()'),html.indexOf('function scheduleNpc()'));
-function decide(actor,turn,effects=[],otherActors=[]){
+const npcSource=html.slice(html.indexOf('function ongoingEffects('),html.indexOf('function scheduleNpc()'));
+function decide(actor,turn,effects=[],otherActors=[],patch={}){
  const issued=[];const enemy={id:'enemy',team:'enemy',hp:10,maxHp:10,position:{x:2,y:1}};
- const context={state:{actors:[actor,...otherActors,enemy],turn,activeEffects:effects,grid:{width:8,height:8,blocked:[],difficult:[]}},activeActor:()=>actor,issue:(...args)=>issued.push(args),die:()=>10,status:{},npcRole:()=> 'support',npcTeamPlan:()=>({}),npcRoleScore:()=>1,npcPositionScore:()=>0};
+ const context={R:rules,state:{actors:[actor,...otherActors,enemy],turn,activeEffects:effects,grid:{width:8,height:8,blocked:[],difficult:[]},...patch},activeActor:()=>actor,issue:(...args)=>issued.push(args),die:()=>10,status:{},npcRole:()=> 'support',npcTeamPlan:()=>({}),npcRoleScore:()=>1,npcPositionScore:()=>0};
  const diceSource=html.slice(html.indexOf('function attackDice(profile)'),html.indexOf("document.getElementById('attack').onclick"));
  vm.runInNewContext(diceSource+'\n'+npcSource+';npcDecision()',context);
  assert.equal(issued.length,1,'NPC must issue exactly one command');return issued[0];
@@ -209,3 +211,43 @@ assert.equal(hitWith(['restrained'],10,20).critical,true,'advantaged second d20 
 assert.deepEqual(hitWith(['restrained'],10,20).damage.map(({type,amount})=>({type,amount})),[{type:'slashing',amount:13},{type:'fire',amount:7}]);
 assert.equal(hitWith(['paralyzed'],10,11).critical,true,'adjacent paralyzed target auto-crit');
 console.log('PASS: mixed damage and engine-selected critical dice');
+
+// Mandatory boundaries, including player turns and overlapping reaction windows.
+const player={...cleric,id:'adventurer'};
+const tick={kind:'ongoing-damage',targetId:'adventurer',casterId:'enemy',spellId:'burn',createdRound:1,createdIndex:0,damage:[{count:2,sides:6,bonus:0,type:'fire'}]};
+const zone={kind:'zone',zoneId:'hazard',damage:[{count:3,sides:8,bonus:0,type:'fire'}]};
+let command=decide(player,{actionAvailable:true},[tick],[],{round:2,index:0});
+assert.equal(command[0],'resolve-start-effects');assert.equal(command[2].effects['enemy:burn'].damage.length,2);
+command=decide(player,{zoneEndResolved:true},[zone],[],{pendingZoneTriggers:[{zoneId:'hazard',targetId:'enemy'}]});
+assert.equal(command[0],'resolve-zone-effect');assert.equal(command[1].actorId,'enemy');assert.equal(command[2].damage.length,3);
+assert.equal(decide(player,{zoneEndResolved:true})[0],'end-turn');
+assert.equal(decide({...cleric,conditions:['paralyzed']},{actionAvailable:true},repeat)[0],'resolve-end-effects');
+assert.equal(decide({...cleric,conditions:['stunned']},{actionAvailable:true})[0],'end-turn');
+assert.equal(decide(cleric,{actionAvailable:true},[],[],{pendingDefense:{targetId:'enemy'},pendingMovement:{candidates:[{actorId:'cleric'}]}})[0],'defense-reaction');
+console.log('PASS: mandatory player/NPC turn boundaries and overlapping reactions');
+
+// Drive boundary commands through the actual deterministic kernel, not only
+// mock issue() calls. Start and end effects must advance without rejection.
+const actorA={...actor('adventurer','party',{x:1,y:1},20),deathSaveEnabled:true};
+const actorB=actor('enemy','enemy',{x:6,y:6},1);
+const boundaryContext={die:s=>Math.min(s,4)};
+const boundarySource=html.slice(html.indexOf('function ongoingEffects('),html.indexOf('function npcDecision()'));
+vm.runInNewContext(boundarySource,boundaryContext);
+function applyBoundary(s,command){
+ const [type,extra={},dice={}]=command;
+ const result=rules.encounterCommand(s,{type,actorId:s.order[s.index],expectedRevision:s.revision,...extra},dice);
+ assert.equal(result.ok,true,JSON.stringify(result));return result.state;
+}
+let boundaryState=rules.createEncounter({actors:[actorA,actorB],grid:{width:8,height:8}});
+boundaryState={...boundaryState,round:2,activeEffects:[{...tick,expiresRound:5,damage:[{type:'fire',count:2,sides:4,bonus:0}]}]};
+boundaryState=applyBoundary(boundaryState,boundaryContext.mandatoryTurnCommand(boundaryState,boundaryState.actors[0]));
+assert.equal(boundaryState.actors[0].hp,10);assert.equal(boundaryState.turn.startEffectsResolved,true);
+assert.equal(boundaryContext.mandatoryTurnCommand(boundaryState,boundaryState.actors[0]),null);
+boundaryState=rules.createEncounter({actors:[actorA,actorB],grid:{width:8,height:8}});
+const endZone={...zone,casterId:'enemy',spellId:'hazard',target:'enemy',origin:{x:1,y:1},area:{shape:'sphere',radius:10},triggers:['end'],damage:[{type:'fire',count:1,sides:4,bonus:0}],expiresRound:5,triggered:[]};
+boundaryState={...boundaryState,activeEffects:[endZone],pendingZoneTriggers:[{zoneId:'hazard',targetId:'adventurer',trigger:'end',key:'1:0',position:{x:1,y:1}}],turn:{...boundaryState.turn,zoneEndResolved:true}};
+boundaryState=applyBoundary(boundaryState,boundaryContext.mandatoryTurnCommand(boundaryState,boundaryState.actors[0]));
+assert.equal(boundaryState.actors[0].hp,14);assert.equal(boundaryState.pendingZoneTriggers.length,0);
+boundaryState=applyBoundary(boundaryState,boundaryContext.mandatoryTurnCommand(boundaryState,boundaryState.actors[0]));
+assert.equal(boundaryState.order[boundaryState.index],'enemy');
+console.log('PASS: real engine ongoing damage, zone damage and end-turn continuation');
