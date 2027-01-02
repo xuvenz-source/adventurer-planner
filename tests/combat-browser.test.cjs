@@ -271,6 +271,7 @@ function levelFixture(level,{name='Adventurer',species='Human',cls='wizard'}={})
  await page.locator('summary[aria-label="System settings"]').click();
  // Isolate progression from combat rolls; the earlier suite covers actual combat.
  await page.evaluate(()=>{if(npcTimer!==null)clearTimeout(npcTimer);npcTimer=null;state={...state,actors:state.actors.map(a=>a.team==='enemy'?{...a,hp:0,dead:true}:a.id==='adventurer'?{...a,hp:17}:a)};render();});
+ await page.locator('[data-nav="resting"]').click();
  await page.getByRole('button',{name:'Continue story',exact:true}).click();
  assert.equal(await page.evaluate(()=>state.campaign.encounterNumber),2);
  assert.equal(await page.evaluate(()=>R.storyProgress(state).xpByActor.adventurer),75);
@@ -280,6 +281,7 @@ function levelFixture(level,{name='Adventurer',species='Human',cls='wizard'}={})
  assert.equal(await page.evaluate(()=>R.storyProgress(state).index),1);
  assert.equal(await page.evaluate(()=>R.storyProgress(state).goldPieces),12);
  await page.evaluate(()=>{if(npcTimer!==null)clearTimeout(npcTimer);npcTimer=null;state={...state,actors:state.actors.map(a=>a.team==='enemy'?{...a,hp:0,dead:true}:a)};render();});
+ await page.locator('[data-nav="resting"]').click();
  await page.getByRole('button',{name:'Complete campaign',exact:true}).click();
  assert.ok(await page.locator('#story-panel').innerText().then(s=>s.includes('Campaign complete')&&s.includes('225')&&s.includes('42 GP')));
  assert.equal(await page.locator('#recovery-panel').isVisible(),false);
