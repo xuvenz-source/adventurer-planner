@@ -124,7 +124,7 @@ function renderStory(outcome){
  const add=(tag,value)=>{const el=document.createElement(tag);el.textContent=value;panel.append(el);};
  add('h2',progress.title+' · '+(progress.finished?'Campaign complete':progress.scene.title));
  add('p',progress.finished||outcome==='victory'?progress.scene.victory:progress.scene.intro);
- add('p','Encounter '+(progress.index+1)+' of '+progress.total+' · Earned XP '+(progress.xpByActor.adventurer||0)+' · Party gold '+progress.goldPieces+' GP');
+ add('p','Encounter '+(progress.index+1)+' of '+progress.total+' · '+formatCampaignDuration(R.campaignTime(state))+' elapsed · Earned XP '+(progress.xpByActor.adventurer||0)+' · Party gold '+progress.goldPieces+' GP');
  if(outcome==='victory'&&!progress.finished)add('p','Reward on completion: '+progress.scene.reward.xpPerCharacter+' XP per surviving character · '+progress.scene.reward.goldPieces+' GP');
 }
 function advanceStory(){
@@ -139,12 +139,16 @@ function applyRecovery(type,extra={},dice={}){
  const last=result.events[0];status.textContent=last?.type==='hit-die-spent'?'Rolled '+last.roll+'; recovered '+last.healing+' HP':type.replace(/-/g,' ')+' completed';
  render();saveCheckpoint();
 }
+function formatCampaignDuration(seconds){
+ const h=Math.floor(seconds/3600),m=Math.floor(seconds%3600/60),s=seconds%60;
+ return [h?h+'h':'',m?m+'m':'',s?s+'s':''].filter(Boolean).join(' ')||'0s';
+}
 function renderRecovery(outcome){
  const box=document.getElementById('recovery-panel');box.hidden=outcome!=='victory'||!!state.campaign?.story?.finished;box.replaceChildren();if(box.hidden)return;
  const add=(tag,value)=>{const el=document.createElement(tag);el.textContent=value;box.append(el);return el;};
  const button=(label,handler,disabled=false)=>{const b=add('button',label);b.type='button';b.onclick=handler;b.disabled=disabled;return b;};
  const party=state.actors.filter(a=>a.team==='party'),recovery=state.recovery,campaign=state.campaign,unstable=party.some(a=>a.hp===0&&a.deathSaveEnabled&&!a.dead&&!a.stable);
- add('h3','Post-combat recovery');add('p','Encounter '+campaign.encounterNumber+' · '+campaign.elapsedMinutes+' minutes of downtime');
+ add('h3','Post-combat recovery');add('p','Encounter '+campaign.encounterNumber+' · '+formatCampaignDuration(R.campaignTime(state))+' elapsed');
  if(campaign.fallen.length)add('p','Fallen companions: '+campaign.fallen.map(a=>a.name).join(', '));
  for(const a of party){
   add('p',(a.name||a.id)+' · '+(a.dead?'Dead':a.hp+'/'+a.maxHp+' HP'+(a.stable?' · Stable':''))+(a.hitDice?.length?' · Hit Dice '+a.hitDice.map(p=>p.remaining+'/'+p.max+' d'+p.sides).join(', '):''));
@@ -156,9 +160,11 @@ function renderRecovery(outcome){
  else {
   button('Recover ammunition',()=>applyRecovery('recover-ammunition'),unstable||recovery.ammoRecovered||!party.some(a=>a.hp>0&&!a.dead&&Object.values(a.spentAmmunition||{}).some(n=>n>0)));
   button('Begin short rest',()=>applyRecovery('begin-short-rest'),unstable);
-  const cooldown=campaign.lastLongRestEnd!==null&&campaign.elapsedMinutes-campaign.lastLongRestEnd<960;
+  const wait=R.longRestWaitSeconds(state),cooldown=wait>0;
   button('Long rest (8 hours)',()=>applyRecovery('long-rest'),unstable||cooldown);
-  if(cooldown)add('p','Next long rest available after '+(960-(campaign.elapsedMinutes-campaign.lastLongRestEnd))+' more minutes.');
+  if(cooldown)add('p','Next long rest available after '+formatCampaignDuration(wait)+'.');
+  button('Wait 10 minutes',()=>applyRecovery('wait',{minutes:10}),unstable||party.some(a=>!a.dead&&a.hp===0));
+  button('Wait 1 hour',()=>applyRecovery('wait',{minutes:60}),unstable||party.some(a=>!a.dead&&a.hp===0));
   const story=R.storyProgress(state);button(story?(story.index===story.total-1?'Complete campaign':'Continue story'):'Continue training encounter',()=>{try{if(story)advanceStory();else reset(party.find(a=>a.id==='adventurer'),state);}catch(error){status.textContent=error.message;}},unstable||!party.some(a=>a.id==='adventurer'&&a.hp>0&&!a.dead));
  }
 }
@@ -704,10 +710,10 @@ function renderCombatantStatus(){
   if(conditions.length)for(const name of conditions)line('span',name,'condition-tag');else line('p','No active conditions');
   for(const e of (state.activeEffects||[]).filter(e=>e.targetId===a.id||e.casterId===a.id)){
    const other=state.actors.find(v=>v.id===(e.casterId===a.id?e.targetId:e.casterId));
-   line('p',String(e.effectKey||e.spellId||e.kind).replace(/^spell:|^class:/,'')+(other?' · '+(other.name||other.id):'')+(e.repeatSave?' · repeat save':''));
+   const remaining=R.effectRemainingSeconds(state,e);line('p',String(e.effectKey||e.spellId||e.kind).replace(/^spell:|^class:/,'')+(other?' · '+(other.name||other.id):'')+(e.repeatSave?' · repeat save':'')+(remaining==null?'':' · '+formatCampaignDuration(remaining)+' remaining'));
   }
  };
- if(player){describe(player);line('p','Critical rule: '+(state.rules?.criticalMode??'standard')+' · '+(state.rules?.criticalScope??'all'));line('p','HP '+player.hp+'/'+player.maxHp+(player.temporaryHp?' · '+player.temporaryHp+' temporary HP':''));
+ if(player){describe(player);line('p','Campaign time: '+formatCampaignDuration(R.campaignTime(state)));line('p','Critical rule: '+(state.rules?.criticalMode??'standard')+' · '+(state.rules?.criticalScope??'all'));line('p','HP '+player.hp+'/'+player.maxHp+(player.temporaryHp?' · '+player.temporaryHp+' temporary HP':''));
   if(player.spells?.length||player.spellSlots?.some(n=>n>0)){const slots=(player.spellSlots||[]).flatMap((n,i)=>n>0?['L'+(i+1)+': '+n]:[]);line('p','Spell slots: '+(slots.join(' · ')||'none remaining'));}
   if(player.hitDice?.length)line('p','Hit Dice: '+player.hitDice.map(p=>p.remaining+'/'+p.max+' d'+p.sides).join(' · '));
   if(player.pactSlots)line('p','Pact Magic: '+player.pactSlots.remaining+' × level '+player.pactSlots.level);
