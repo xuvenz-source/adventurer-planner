@@ -171,6 +171,14 @@ function renderWizardClassChoices(){
   select.onchange=()=>{try{api.wizardClassChoice(choice.key,select.value);notice.textContent='';renderWizardClassChoices();}catch(error){notice.textContent=error.message;}};
   label.append(title,select);root.append(label);
  }
+ for(const style of api.wizardFightingStyles()){
+  const label=document.createElement('label'),title=document.createElement('strong'),select=document.createElement('select');
+  title.textContent=style.label+' — Fighting Style';select.add(new Option('Choose Fighting Style',''));
+  for(const option of style.options)select.add(new Option(option,option));
+  select.value=style.selected;
+  select.onchange=()=>{try{api.wizardFightingStyleSelect(style.key,select.value);notice.textContent='';renderWizardClassChoices();}catch(error){notice.textContent=error.message;}};
+  label.append(title,select);root.append(label);
+ }
  for(const mastery of api.wizardMasteryRules()){
   const section=document.createElement('section'),heading=document.createElement('h4');heading.textContent=mastery.label+' — Weapon Mastery';section.append(heading);
   for(let i=0;i<mastery.limit;i++){
@@ -204,6 +212,8 @@ document.getElementById('wizard-next-class-choices').onclick=()=>{
  if(!api.getState().name.trim()){notice.textContent='Name your character before continuing.';return;}
  const missing=[...api.wizardClassOrders(),...api.wizardClassChoices()].filter(x=>!x.selected);
  if(missing.length){notice.textContent='Complete class feature choices: '+missing.map(x=>x.label).join(', ');return;}
+ const styleMissing=api.wizardFightingStyles().filter(x=>!x.selected);
+ if(styleMissing.length){notice.textContent='Choose your Fighting Style before continuing.';return;}
  const masteryMissing=api.wizardMasteryRules().filter(x=>x.picked.length<x.limit);
  if(masteryMissing.length){notice.textContent='Choose Weapon Masteries for: '+masteryMissing.map(x=>x.label).join(', ');return;}
  if(api.wizardExpertiseRules().remaining>0){notice.textContent='Complete your Expertise choices before continuing.';return;}
