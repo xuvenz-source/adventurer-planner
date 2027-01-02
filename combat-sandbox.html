@@ -1109,6 +1109,7 @@ document.querySelector('#file').onchange=async e=>{
   if(snapshot?.derived?.identity?.level!==4)throw new RangeError('This encounter requires a level 4 imported Adventurer');
   const imported=R.importCharacter(snapshot,{id:'adventurer',team:'party',position:{x:1,y:3},initiative:15});
   const actor={...imported.actor,id:'adventurer',team:'party'};
+  plannerSnapshot=snapshot;
   reset(actor,null,true,selectedCampaignDefinition());status.textContent='Imported character. Unsupported mechanics: '+(imported.coverage.unsupportedFeatures?.length||0)+' features, '+(imported.coverage.unsupportedSpells?.length||0)+' spells.';
  }catch(err){status.textContent='Import rejected: '+err.message;}
  e.target.value='';
