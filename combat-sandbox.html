@@ -24,7 +24,7 @@ body{max-width:none;width:100%;margin:0;padding:12px 16px 150px}
 .cell .death-cross{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#fff;font-family:Arial,sans-serif;font-size:clamp(22px,3vw,38px);font-weight:900;line-height:1;text-shadow:0 1px 3px #000,0 0 5px #000;pointer-events:none;z-index:3}
 </style></head><body>
 <h1>Adventurer · Combat Sandbox</h1>
-<p>Internal rules-engine prototype. No campaign progression or automatic dice rolling. Click a reachable square to preview the route, then click it again to confirm movement; commands are validated by the shared rules engine.</p>
+<p>Internal rules-engine prototype. No campaign progression; the sandbox rolls dice locally. Click a reachable square to preview the route, then click it again to confirm movement; commands are validated by the shared rules engine.</p>
 <details class="system-settings"><summary aria-label="System settings" title="System settings">⚙ <span>Settings</span></summary><div class="settings-content"><button id="demo">Reset demonstration</button><button id="save">Export encounter JSON</button><label>Import Planner v2 character JSON <input id="file" type="file" accept=".json,application/json"></label></div></details>
 <div class="layout"><section><h2>Battlefield</h2><div class="battle-viewport" id="battle-viewport" aria-label="Battle map: mouse wheel to zoom, middle mouse drag to pan"><div class="board" id="board" aria-label="Tactical grid"></div></div>
 <div class="player-toolbar" aria-label="Player combat actions">
@@ -36,9 +36,9 @@ body{max-width:none;width:100%;margin:0;padding:12px 16px 150px}
  </div></details>
  <details class="action-group"><summary>Bonus Action</summary><div class="controls" id="bonus-actions"><span class="action-placeholder">No bonus actions available yet</span></div></details>
  <details class="action-group"><summary>Free Action</summary><div class="controls"><span class="action-placeholder">Movement: select a destination on the map</span></div></details>
- <div class="end-group"><button id="end">End turn</button><span id="turn-resources"></span></div>
+ <div class="end-group"><button id="end">End turn</button><button id="death-save" hidden>Roll death save</button><span id="turn-resources"></span></div>
  <div class="reaction-controls" aria-label="Pending reaction"><button id="pass-reaction" hidden>Decline reaction</button><button id="opportunity-reaction" hidden>Opportunity attack</button><button id="shield-reaction" hidden>Shield reaction</button><button id="dodge-reaction" hidden>Uncanny Dodge</button></div>
- <span id="status" role="status" aria-live="polite" class="sr-only"></span>
+ <span id="status" role="status" aria-live="polite"></span>
 </div></section><section class="combat-sidebar"><h2 id="round-heading">Round 1</h2><details><summary>Level 4 party equipment</summary><div id="party-loadouts"></div></details><div id="summary" hidden></div><div id="log" aria-live="polite"></div></section></div>
 <script src="./adventurer-rules.js"></script><script>
 'use strict';
@@ -108,7 +108,7 @@ function issue(type,extra={},dice={}){
  if(!state)return;
  const actorId=extra.actorId||state.order[state.index];
  const result=R.encounterCommand(state,{type,actorId,expectedRevision:state.revision,...extra},dice);
- if(!result.ok){status.textContent='Rejected: '+result.reason;if(activeActor()?.id!=='adventurer'&&type!=='end-turn'&&!state.pendingDefense&&!state.pendingMovement){const fallback=R.encounterCommand(state,{type:'end-turn',actorId:activeActor().id,expectedRevision:state.revision});if(fallback.ok){state=fallback.state;history.push(...fallback.events);render();scheduleNpc();}}return;}
+ if(!result.ok){status.textContent='Rejected: '+result.reason;if(activeActor()?.id!=='adventurer'&&!['end-turn','resolve-end-effects','resolve-start-effects','resolve-zone-effect','death-save'].includes(type)&&!state.pendingDefense&&!state.pendingMovement&&!state.pendingZoneTriggers?.length){const fallback=R.encounterCommand(state,{type:'end-turn',actorId:activeActor().id,expectedRevision:state.revision});if(fallback.ok){state=fallback.state;history.push(...fallback.events);render();scheduleNpc();}}return;}
  state=result.state;if(lastLoggedRound!==state.round){history.push({type:'round-started',round:state.round});lastLoggedRound=state.round;}history.push(...result.events.map(e=>({...e,...(!e.actorId&&['attack-resolved','spell-attack-resolved','spell-resolved','death-save'].includes(e.type)?{actorId}:{} )})));status.textContent='';render();scheduleNpc();
 }
 // NPC decisions are deliberately separate from the pure rules engine. The
@@ -167,8 +167,43 @@ function npcPositionScore(role,p,actor,enemies,profiles,distance,plan){
   return Math.max(0,distance(p,enemy.position)-reach);
  }))));
 }
+// Turn boundaries are shared by player controls and scripted actors. The
+// deterministic engine owns effect selection and resolution; the sandbox supplies dice.
+function ongoingEffects(s,actor){
+ if(!actor||actor.dead||s.turn.startEffectsResolved)return [];
+ return (s.activeEffects||[]).filter(e=>e.kind==='ongoing-damage'&&e.targetId===actor.id&&!(e.createdRound===s.round&&e.createdIndex===s.index));
+}
+function endTurnCommand(s,actor){
+ const repeating=(s.activeEffects||[]).filter(e=>e.targetId===actor.id&&e.kind==='condition'&&e.repeatSave);
+ if(!actor.dead&&!s.turn.endEffectsResolved&&repeating.length)return ['resolve-end-effects',{}, {effects:Object.fromEntries(repeating.map(e=>[e.casterId+':'+e.spellId,{d20:die(20),secondD20:die(20)}]))}];
+ return ['end-turn'];
+}
+function mandatoryTurnCommand(s,actor){
+ if(!s||s.pendingDefense)return null;
+ const q=s.pendingZoneTriggers?.[0];
+ if(q){
+  const z=(s.activeEffects||[]).find(e=>e.kind==='zone'&&e.zoneId===q.zoneId);
+  if(!z)return null;
+  return ['resolve-zone-effect',{actorId:q.targetId},{save:{d20:die(20),secondD20:die(20)},damage:z.damage.flatMap(p=>Array.from({length:p.count},()=>die(p.sides))),concentrationD20:die(20)}];
+ }
+ if(s.pendingMovement||!actor)return null;
+ const ongoing=ongoingEffects(s,actor);
+ if(ongoing.length)return ['resolve-start-effects',{}, {effects:Object.fromEntries(ongoing.map(e=>[e.casterId+':'+e.spellId,{damage:e.damage.flatMap(p=>Array.from({length:p.count},()=>die(p.sides))),concentrationD20:die(20)}]))}];
+ if(s.turn.zoneEndResolved)return endTurnCommand(s,actor);
+ return null;
+}
+function boundaryPending(s,actor){
+ return !!(s.pendingZoneTriggers?.length||s.turn.zoneEndResolved||ongoingEffects(s,actor).length);
+}
 function npcDecision(){
  if(!state)return;
+ if(state.pendingDefense){
+  const defender=state.actors.find(a=>a.id===state.pendingDefense.targetId);
+  if(defender&&defender.id!=='adventurer')issue('defense-reaction',{actorId:defender.id,choice:'pass'});
+  return;
+ }
+ const actor=activeActor();
+ const mandatory=mandatoryTurnCommand(state,actor);if(mandatory){issue(...mandatory);return;}
  if(state.pendingMovement){
   const choice=state.pendingMovement.candidates?.[0];
   if(choice&&choice.actorId!=='adventurer'){
@@ -183,19 +218,10 @@ function npcDecision(){
   }
   return;
  }
- if(state.pendingDefense){
-  const defender=state.actors.find(a=>a.id===state.pendingDefense.targetId);
-  if(defender&&defender.id!=='adventurer')issue('defense-reaction',{actorId:defender.id,choice:'pass'});
-  return;
- }
- const actor=activeActor();
  if(!actor||actor.id==='adventurer')return;
- const finishTurn=()=>{
-  const repeating=(state.activeEffects||[]).filter(e=>e.targetId===actor.id&&e.kind==='condition'&&e.repeatSave);
-  if(!actor.dead&&!state.turn.endEffectsResolved&&repeating.length){issue('resolve-end-effects',{}, {effects:Object.fromEntries(repeating.map(e=>[e.casterId+':'+e.spellId,{d20:die(20),secondD20:die(20)}]))});return;}
-  issue('end-turn');
- };
+ const finishTurn=()=>issue(...endTurnCommand(state,actor));
  if(actor.hp<=0||actor.dead){if(state.turn.deathSaveRequired&&!actor.dead){issue('death-save',{}, {d20:die(20)});}else finishTurn();return;}
+ if(R.conditionEffects(actor.conditions||[]).incapacitated){finishTurn();return;}
  const enemies=state.actors.filter(a=>a.team!==actor.team&&a.hp>0&&!a.dead);
  if(!enemies.length){status.textContent='Encounter finished';return;}
  const distance=(a,b)=>Math.max(Math.abs(a.x-b.x),Math.abs(a.y-b.y))*5;
@@ -273,13 +299,13 @@ function npcDecision(){
 }
 function scheduleNpc(){
  if(npcTimer!==null){clearTimeout(npcTimer);npcTimer=null;}
- const actor=activeActor();
- const pending=state?.pendingDefense;
- const movementChoice=state?.pendingMovement?.candidates?.[0];
- if(movementChoice){if(movementChoice.actorId!=='adventurer')npcTimer=setTimeout(()=>{npcTimer=null;npcDecision();},300);return;}
- if((pending&&state.actors.find(a=>a.id===pending.targetId)?.id!=='adventurer')||(!pending&&actor?.id!=='adventurer')){
-  npcTimer=setTimeout(()=>{npcTimer=null;npcDecision();},300);
- }
+ if(!state)return;
+ const actor=activeActor(),pending=state.pendingDefense,movementChoice=state.pendingMovement?.candidates?.[0];
+ const later=()=>{npcTimer=setTimeout(()=>{npcTimer=null;npcDecision();},300);};
+ if(pending){if(state.actors.find(a=>a.id===pending.targetId)?.id!=='adventurer')later();return;}
+ if(state.pendingZoneTriggers?.length){later();return;}
+ if(movementChoice){if(movementChoice.actorId!=='adventurer')later();return;}
+ if(boundaryPending(state,actor)||actor?.id!=='adventurer')later();
 }
 function describeEvent(e){
  const who=id=>state.actors.find(a=>a.id===id)?.name||String(id||'Combatant').replace(/-/g,' ');
@@ -309,7 +335,7 @@ function renderLog(){
  const who=id=>state.actors.find(a=>a.id===id)?.name||String(id||'Combatant').replace(/-/g,' ');
  const add=(parent,tag,cls,value)=>{const node=document.createElement(tag);node.className=cls;node.textContent=value;parent.append(node);return node;};
  const row=(parent,label,value)=>{const r=add(parent,'div','roll-row','');add(r,'span','roll-label',label);add(r,'strong','roll-value',String(value));};
- const visible=history.filter(e=>['attack-resolved','spell-attack-resolved','spell-resolved','death-save','round-started'].includes(e.type)).slice(-40);
+ const visible=history.filter(e=>['attack-resolved','opportunity-attack-resolved','spell-attack-resolved','spell-resolved','ongoing-spell-damage','zone-damage','condition-repeat-save','death-save','round-started'].includes(e.type)).slice(-40);
  for(const e of visible){
   if(e.type==='round-started'){add(log,'div','round-divider','Round '+e.round);continue;}
   const card=add(log,'article','combat-card'+(e.hit===false?' miss':''),'');
@@ -317,7 +343,7 @@ function renderLog(){
   const source=state.actors.find(a=>a.id===e.actorId);
   const attackProfile=source?.attacks?.find(p=>p.id===e.attackId);
   const spellProfile=source?.spells?.find(p=>p.id===e.spellId);
-  const spell=e.type==='spell-resolved'||e.type==='spell-attack-resolved';
+  const spell=['spell-resolved','spell-attack-resolved','ongoing-spell-damage','zone-damage','condition-repeat-save'].includes(e.type);
   const heading=e.type==='death-save'?'Death Save':spell?(e.spellName||spellProfile?.name||e.spellId||'Spell'):String(e.attackName||attackProfile?.name||attackProfile?.weaponId||e.attackId||'Attack').replace(/^planner-attack-/,'Attack #').replace(/-/g,' ');
   const header=add(card,'header','roll-header'+(spell?' spell-header':''),'');
   add(header,'strong','roll-title',heading);
@@ -325,7 +351,7 @@ function renderLog(){
   const details=add(card,'div','roll-details','');
   if(e.type==='death-save'){
    row(details,'Save',String(e.roll??'—')+' · '+(e.stable?'Stable':e.dead?'Dead':(e.successes??0)+' success / '+(e.failures??0)+' failure'));
-  }else if(e.type==='attack-resolved'||e.type==='spell-attack-resolved'){
+  }else if(e.type==='attack-resolved'||e.type==='opportunity-attack-resolved'||e.type==='spell-attack-resolved'){
    row(details,'Attack',(Number.isInteger(e.total)?e.total:Number.isInteger(e.roll)?e.roll:'—')+' · '+(e.hit?(e.critical?'Critical':'Hit'):'Miss'));
   }else if(e.kind==='save'||e.dc!==undefined){
    row(details,'Save',(e.dc!==undefined?'DC '+e.dc:'Saving throw')+(e.ability?' '+String(e.ability).toUpperCase():''));
@@ -335,6 +361,8 @@ function renderLog(){
   }
   if(e.healing!==undefined)row(details,'Healing',e.healing+' HP');
   if(e.saveSuccess!==undefined)row(details,'Save',e.saveSuccess?'Success':'Failure');
+  if(e.save)row(details,'Save',(e.save.total??e.save.roll??'—')+' · '+(e.save.success?'Success':'Failure'));
+  if(e.condition)row(details,'Condition',e.condition);
   if(e.hpAfter===0&&e.hpBefore>0)row(details,'Result','Reduced to 0 HP');
  }
  log.scrollTop=log.scrollHeight;
@@ -344,7 +372,7 @@ function renderLog(){
 async function routeTo(destination){
  if(moving)return;
  const actor=activeActor();
- if(!actor||actor.id!=='adventurer'||state.pendingDefense||state.pendingMovement)return;
+ if(!actor||actor.id!=='adventurer'||actor.hp<=0||actor.dead||state.pendingDefense||state.pendingMovement||boundaryPending(state,actor))return;
  const key=(x,y,d)=>x+','+y+','+d;
  const blocked=new Set(state.grid.blocked.map(p=>p.x+','+p.y));
  const occupied=new Set(state.actors.filter(a=>a.id!==actor.id&&a.hp>0).map(a=>a.position.x+','+a.position.y));
@@ -382,7 +410,7 @@ async function routeTo(destination){
   const result=R.encounterCommand(state,{type:'move',actorId:id,expectedRevision:before,destination:step});
   if(!result.ok){status.textContent='Movement stopped: '+result.reason;break;}
   state=result.state;history.push(...result.events);
-  if(state.pendingDefense||state.pendingMovement){status.textContent='Movement paused for a reaction';break;}
+  if(state.pendingDefense||state.pendingMovement||state.pendingZoneTriggers?.length){status.textContent='Movement paused for a reaction or spell effect';break;}
   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
   place(step,true);await new Promise(resolve=>setTimeout(resolve,145));
  }
@@ -404,7 +432,9 @@ function render(){
  updateCamera();
  const bonusDock=document.getElementById('bonus-actions');bonusDock.replaceChildren();
  const current=activeActor();
- if(current?.id==='adventurer'&&state.turn.bonusActionAvailable){
+ const playerReady=current?.id==='adventurer'&&!moving&&!state.pendingDefense&&!state.pendingMovement&&!boundaryPending(state,current);
+ const playerCanAct=playerReady&&current.hp>0&&!current.dead&&!R.conditionEffects(current.conditions||[]).incapacitated;
+ if(playerCanAct&&state.turn.bonusActionAvailable){
   const addBonus=(label,handler)=>{const button=document.createElement('button');button.textContent=label;button.onclick=handler;bonusDock.append(button);};
   for(const ability of current.classAbilities||[]){
    const available=ability.kind==='cunning-action'||ability.kind==='martial-arts'||(current.classResources?.[ability.resourceId]?.remaining||0)>0;
@@ -419,15 +449,22 @@ function render(){
   if(state.turn.unarmedBonusRemaining>0)for(const profile of current.attacks||[])if(profile.unarmed)addBonus('Bonus unarmed strike',()=>{if(selectedTarget)issue('bonus-unarmed-attack',{attackId:profile.id,targetId:selectedTarget},attackDice(profile));});
  }
  if(!bonusDock.children.length)bonusDock.textContent='No available bonus actions';
- const turn=state.turn;summary.replaceChildren();const acting=state.actors.find(a=>a.id===active);const picker=document.getElementById('attack-profile');const prior=picker.value;picker.replaceChildren();for(const attack of (acting?.attacks||[])){const option=document.createElement('option');option.value=attack.id;option.textContent=attack.id+' (+'+attack.bonus+')';picker.append(option);}if(acting?.attacks?.some(a=>a.id===prior))picker.value=prior;const spellbook=document.getElementById('spellbook-list');spellbook.replaceChildren();const availableSpells=acting?.spells||[];if(!availableSpells.length){spellbook.textContent='No executable spells available';}else{for(const spell of availableSpells){const item=document.createElement('div');item.className='spellbook-entry';item.textContent=(spell.name||spell.id||'Spell')+' · Level '+(spell.level??'?');spellbook.append(item);}}for(const [id,choice] of [['pass-reaction','pass'],['shield-reaction','shield'],['dodge-reaction','uncanny-dodge']]){document.getElementById(id).hidden=!(state.pendingDefense&&(choice==='pass'||state.pendingDefense.choices.includes(choice))||id==='pass-reaction'&&state.pendingMovement?.candidates?.[0]?.actorId==='adventurer');}
- document.getElementById('opportunity-reaction').hidden=!(state.pendingMovement?.candidates?.[0]?.actorId==='adventurer'&&state.pendingMovement.candidates[0].attackIds.length);
+ const turn=state.turn;summary.replaceChildren();const acting=state.actors.find(a=>a.id===active);const picker=document.getElementById('attack-profile');const prior=picker.value;picker.replaceChildren();for(const attack of (acting?.attacks||[])){const option=document.createElement('option');option.value=attack.id;option.textContent=attack.id+' (+'+attack.bonus+')';picker.append(option);}if(acting?.attacks?.some(a=>a.id===prior))picker.value=prior;const spellbook=document.getElementById('spellbook-list');spellbook.replaceChildren();const availableSpells=acting?.spells||[];if(!availableSpells.length){spellbook.textContent='No executable spells available';}else{for(const spell of availableSpells){const item=document.createElement('div');item.className='spellbook-entry';item.textContent=(spell.name||spell.id||'Spell')+' · Level '+(spell.level??'?');spellbook.append(item);}}for(const [id,choice] of [['pass-reaction','pass'],['shield-reaction','shield'],['dodge-reaction','uncanny-dodge']]){document.getElementById(id).hidden=!(state.pendingDefense?state.pendingDefense.targetId==='adventurer'&&(choice==='pass'||state.pendingDefense.choices.includes(choice)):id==='pass-reaction'&&state.pendingMovement?.candidates?.[0]?.actorId==='adventurer');}
+ document.getElementById('opportunity-reaction').hidden=!!state.pendingDefense||!(state.pendingMovement?.candidates?.[0]?.actorId==='adventurer'&&state.pendingMovement.candidates[0].attackIds.length);
+ const saveRequired=playerReady&&turn.deathSaveRequired&&current.hp===0&&!current.dead&&!current.stable;
+ document.getElementById('death-save').hidden=!saveRequired;
+ document.getElementById('end').disabled=!playerReady||saveRequired;
+ document.getElementById('attack').disabled=!playerCanAct||!(turn.actionAvailable||(turn.attacksRemaining||0)>0);
+ for(const id of ['dodge','dash','disengage','hide'])document.getElementById(id).disabled=!playerCanAct||!turn.actionAvailable;
  document.getElementById('round-heading').textContent='Round '+state.round;
  document.getElementById('turn-resources').textContent=(acting?.id==='adventurer'?'Your turn · ':acting?.id+' acting · ')+'Action '+(turn.actionAvailable?'ready':'spent')+' · Bonus '+(turn.bonusActionAvailable?'ready':'spent')+' · '+turn.movementRemaining+' ft remaining';
  
  renderLog();
 }
 document.querySelector('#demo').onclick=()=>reset();
-for(const name of ['end','dodge','dash','disengage','hide'])document.getElementById(name).onclick=()=>issue(name==='end'?'end-turn':name);
+for(const name of ['dodge','dash','disengage','hide'])document.getElementById(name).onclick=()=>issue(name);
+document.getElementById('end').onclick=()=>{const actor=activeActor();if(actor?.id==='adventurer')issue(...endTurnCommand(state,actor));};
+document.getElementById('death-save').onclick=()=>{const actor=activeActor();if(actor?.id==='adventurer'&&state.turn.deathSaveRequired)issue('death-save',{}, {d20:die(20)});};
 // The sandbox is a local demonstration. Random dice are generated here, not
 // in the deterministic rules engine; a future multiplayer host must own rolls.
 function die(sides){const n=new Uint32Array(1),limit=Math.floor(4294967296/sides)*sides;do{crypto.getRandomValues(n);}while(n[0]>=limit);return n[0]%sides+1;}
@@ -446,7 +483,7 @@ document.getElementById('attack').onclick=()=>{
  issue('attack',{attackId:profile.id,targetId:selectedTarget},dice);
 };
 for(const [id,choice] of [['pass-reaction','pass'],['shield-reaction','shield'],['dodge-reaction','uncanny-dodge']])document.getElementById(id).onclick=()=>{
- if(state.pendingMovement){if(choice==='pass'&&state.pendingMovement.candidates?.[0]?.actorId==='adventurer')issue('reaction-pass',{actorId:'adventurer'});return;}
+ if(state.pendingMovement&&!state.pendingDefense){if(choice==='pass'&&state.pendingMovement.candidates?.[0]?.actorId==='adventurer')issue('reaction-pass',{actorId:'adventurer'});return;}
  if(!state.pendingDefense)return;
  const pending=state.pendingDefense,defender=state.actors.find(a=>a.id===pending.targetId);
  const slotIndex=defender.spellSlots.findIndex(n=>n>0);
