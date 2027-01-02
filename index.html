@@ -3338,7 +3338,14 @@ function characterExportAtLevel(level){
  if(level===state.plan.length)return characterExportV2();
  const original=state;
  try{
-  state={...original,plan:original.plan.slice(0,level)};
+  // Fail closed on untracked equipment and manual overrides. Purchases and
+  // equipment assignments currently have no acquisition-level provenance.
+  // Keep them only in plannedAdvancement.plannerState until ownership is verified.
+  state={...original,plan:original.plan.slice(0,level),
+   purchases:[],gearSlots:{armor:'',main:'',offhand:''},
+   ac:'',hp:'',mageArmor:false,barkskin:false,
+   weightAdjustment:0};
+
   const snapshot=characterExportV2();
   // Selected spells from inactive class sources and future spell levels must
   // never be advertised as castable. Keep them in the archived planner state.
@@ -3357,6 +3364,7 @@ function characterExportAtLevel(level){
   // active top-level choices in the playable lower-level export.
   snapshot.spells=snapshot.derived.spellcasting.selectedSpells;
   snapshot.plannedAdvancement={
+   inactiveEquipment:{purchases:original.purchases||[],equipped:original.gearSlots||{}},
    targetLevel:original.plan.length,
    activeLevel:level,
    futureLevels:original.plan.slice(level).map((classId,i)=>({characterLevel:level+i+1,classId})),
