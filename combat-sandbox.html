@@ -95,6 +95,9 @@ function reset(player,previous=null,autosave=true,definition=null,snapshot=null)
  const fighterAbilities=[{id:'second-wind',kind:'second-wind',resourceId:'fighter:second-wind',fighterLevel:4},{id:'action-surge',kind:'action-surge',resourceId:'fighter:action-surge'}];
  const fighterResources={'fighter:second-wind':{max:2,remaining:2,shortRest:1,longRest:'all'},'fighter:action-surge':{max:1,remaining:1,shortRest:'all',longRest:'all'}};
  const demo=classActor('adventurer','defender',{x:2,y:6},18,'Fighter',36,18,[weapon('longsword','melee',5,1,8,3,'slashing'),weapon('javelin','ranged',5,1,6,3,'piercing',30)],fighterAbilities,fighterResources);
+ const partyLevel=Math.max(1,Math.min(20,Number(player?.progression?.level||4)));
+ const tier=Math.min(4,partyLevel);
+ const scaleAlly=actor=>{if(tier===4)return actor;const hp=Math.max(8,Math.round(actor.maxHp*tier/4));return {...actor,level:tier,progression:{...actor.progression,level:tier,classLevels:{[actor.className.toLowerCase()]:tier}},maxHp:hp,hp,attacks:actor.attacks.map(at=>({...at,bonus:at.bonus-1})),classAbilities:(actor.classAbilities||[]).filter(ab=>tier>=2||!['action-surge','cunning-action'].includes(ab.kind)),hitDice:[{...actor.hitDice[0],max:tier,remaining:tier}]};};
  const a=player||demo;
  const clericSpells=[
   {id:'healing-word',name:'Healing Word',level:1,action:'bonusAction',kind:'heal',target:'ally',range:60,healing:{count:2,sides:4,bonus:3},componentsReady:true},
@@ -104,7 +107,7 @@ function reset(player,previous=null,autosave=true,definition=null,snapshot=null)
   classActor('ally-support','support',{x:1,y:8},13,'Cleric',31,18,[weapon('mace','melee',4,1,6,2,'bludgeoning')],[],{},clericSpells,[4,3]),
   classActor('ally-defender','defender',{x:3,y:6},14,'Fighter',40,19,[weapon('longsword','melee',5,1,8,3,'slashing'),weapon('javelin','ranged',5,1,6,3,'piercing',30)],fighterAbilities,fighterResources),
   classActor('ally-skirmisher','skirmisher',{x:2,y:9},16,'Rogue',31,16,[weapon('shortbow','ranged',6,1,6,4,'piercing'),weapon('rapier','melee',6,1,8,4,'piercing')],[{id:'cunning-action',kind:'cunning-action'}])
- ];
+ ].map(scaleAlly);
  // Equipment and scores are retained as encounter presentation metadata; the
  // rules engine still validates the executable attacks, spells and resources.
  const loadouts={
@@ -113,21 +116,27 @@ function reset(player,previous=null,autosave=true,definition=null,snapshot=null)
   'ally-support':{className:'Cleric 4 (Life Domain; level 4 Wisdom ASI)',armor:'Scale Mail',shield:'Shield',weapons:['Mace','Holy Symbol'],abilities:{str:14,dex:14,con:14,int:10,wis:16,cha:10}},
   'ally-skirmisher':{className:'Rogue 4 (Thief; level 4 Dexterity ASI)',armor:'Studded Leather',shield:null,weapons:['Rapier','Shortbow','Arrows','Thieves’ Tools'],abilities:{str:10,dex:18,con:14,int:12,wis:12,cha:10}}
  };
- const loadoutPanel=document.getElementById('party-loadouts');loadoutPanel.replaceChildren();for(const [id,kit] of Object.entries(loadouts)){if(previous&&!previous.actors.some(a=>a.id===id&&!a.dead))continue;const p=document.createElement('p');p.textContent=(id==='adventurer'&&previous?'Continuing Adventurer':id==='adventurer'&&player?'Imported Adventurer':id.replace('ally-',''))+' — '+(id==='adventurer'&&previous?'Existing character equipment':id==='adventurer'&&player?'Imported character equipment':kit.className+': '+kit.armor+(kit.shield?', '+kit.shield:'')+'; '+kit.weapons.join(', '));loadoutPanel.append(p);}
+ const loadoutPanel=document.getElementById('party-loadouts');loadoutPanel.replaceChildren();for(const [id,kit] of Object.entries(loadouts)){if(previous&&!previous.actors.some(a=>a.id===id&&!a.dead))continue;const p=document.createElement('p');p.textContent=(id==='adventurer'&&previous?'Continuing Adventurer':id==='adventurer'&&player?'Imported Adventurer':id.replace('ally-',''))+' — '+(id==='adventurer'&&previous?'Existing character equipment':id==='adventurer'&&player?'Imported character equipment':kit.className.replace(/\b4\b/g,String(tier))+': '+kit.armor+(kit.shield?', '+kit.shield:'')+'; '+kit.weapons.join(', '));loadoutPanel.append(p);}
  allies[2].sneakAttackDice=2;
  // 2025 MM/SRD stat blocks, 2 Ogres (450 XP each), Warrior Veteran (700 XP),
  // and 2 Goblin Bosses (200 XP each) = 2,000 XP: High for four level-4 PCs.
  const monster=(id,role,position,initiative,hp,ac,attacks,extra={})=>({...makeActor(id,'enemy',position,initiative),name:id.replace('enemy-',''),maxHp:hp,hp,ac,attacks,...extra});
  const ogre=(id,pos,init)=>monster(id,'aggressor',pos,init,68,11,[weapon('greatclub','melee',6,2,8,4,'bludgeoning'),weapon('javelin','ranged',6,2,6,4,'piercing',30)],{speed:40,creatureType:'giant'});
  const boss=(id,pos,init)=>monster(id,'skirmisher',pos,init,21,17,[weapon('scimitar','melee',4,1,6,2,'slashing'),weapon('shortbow','ranged',4,1,6,2,'piercing')],{creatureType:'fey',attacksPerAction:2});
- const actors=[a,...allies,
+ const highLevelEnemies=[
   ogre('enemy-ogre-a',{x:9,y:5},9),
   ogre('enemy-ogre-b',{x:10,y:8},8),
   monster('enemy-veteran','defender',{x:8,y:6},13,65,17,[weapon('greatsword','melee',5,2,6,3,'slashing'),weapon('heavy-crossbow','ranged',3,2,10,1,'piercing',100)],{attacksPerAction:2,creatureType:'humanoid'}),
   boss('enemy-boss-a',{x:9,y:3},15),
   boss('enemy-boss-b',{x:9,y:9},14)];
+ const raider=(id,pos,init,hp=11)=>monster(id,'aggressor',pos,init,hp,12,[weapon('club','melee',3,1,4,1,'bludgeoning')],{creatureType:'humanoid'});
+ const low=[raider('enemy-raider-a',{x:9,y:5},9),raider('enemy-raider-b',{x:9,y:9},12,9)];
+ const medium=[...low,raider('enemy-raider-c',{x:8,y:6},11,16)];
+ const challenging=[...medium,boss('enemy-boss-a',{x:9,y:3},15)];
+ const scaledEnemies=tier===1?low:tier===2?medium:tier===3?challenging:highLevelEnemies;
+ const actors=[a,...allies,...scaledEnemies];
  npcRoles.clear();for(const ally of allies)npcRoles.set(ally.id,ally.id.replace('ally-',''));
- npcRoles.set('adventurer','defender');npcRoles.set('enemy-ogre-a','aggressor');npcRoles.set('enemy-ogre-b','aggressor');
+ npcRoles.set('adventurer','defender');for(const enemy of scaledEnemies)npcRoles.set(enemy.id,enemy.id.includes('boss')?'skirmisher':'aggressor');npcRoles.set('enemy-ogre-a','aggressor');npcRoles.set('enemy-ogre-b','aggressor');
  npcRoles.set('enemy-veteran','defender');npcRoles.set('enemy-boss-a','skirmisher');npcRoles.set('enemy-boss-b','skirmisher');
  state=definition?R.startStoryCampaign({definition,party:[a,...allies],rules:{criticalMode:document.getElementById('critical-rule').value,criticalScope:document.getElementById('critical-scope').value}}):previous?R.continueEncounter(previous,{actors:actors.filter(a=>a.team==='enemy'),placements:Object.fromEntries([demo,...allies].map(a=>[a.id,{position:a.position,initiative:a.initiative}])),grid:{width:12,height:12,blocked:[{x:5,y:2},{x:5,y:3},{x:5,y:4},{x:6,y:8},{x:6,y:9}],difficult:[{x:5,y:6},{x:6,y:6}]}}):R.createEncounter({actors,rules:{criticalMode:document.getElementById('critical-rule').value,criticalScope:document.getElementById('critical-scope').value},grid:{width:12,height:12,blocked:[{x:5,y:2},{x:5,y:3},{x:5,y:4},{x:6,y:8},{x:6,y:9}],difficult:[{x:5,y:6},{x:6,y:6}]}});
  if(!previous)plannerSnapshot=snapshot;
