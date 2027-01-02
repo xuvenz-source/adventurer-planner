@@ -28,6 +28,13 @@ function setCreationStep(step){
   else button.removeAttribute('aria-current');
  }
 }
+function creationMissingChoices(id){
+ const missing=[];
+ if(!String(id.class||id.className||'').trim())missing.push('Class');
+ if(!String(id.species||'').trim())missing.push('Species');
+ if(!String(id.background||'').trim())missing.push('Background');
+ return missing;
+}
 function reviewCreation(){
  try{
   const planner=document.getElementById('planner').contentWindow?.AdventurerPlanner;
@@ -35,6 +42,8 @@ function reviewCreation(){
   creationSnapshot=planner.exportAtLevel(1);
   const id=valid(creationSnapshot);
   const d=creationSnapshot.derived;
+  const missing=creationMissingChoices(id);
+  document.getElementById('create-confirm').disabled=missing.length>0;
   document.getElementById('creation-review').textContent=[
    'Name: '+(id.name||'Adventurer'),'Level: '+id.level,
    'Class: '+(id.class||id.className||'Not selected'),
@@ -42,7 +51,8 @@ function reviewCreation(){
    'Background: '+(id.background||'Not selected'),
    'Hit Points: '+(d.combat?.maxHitPoints??'Unknown'),
    'Armor Class: '+(d.combat?.armorClass??'Unknown'),
-   'Future planned levels: '+(creationSnapshot.plannedAdvancement?.futureLevels?.length||0)
+   'Future planned levels: '+(creationSnapshot.plannedAdvancement?.futureLevels?.length||0),
+   missing.length?'Required before saving: '+missing.join(', '):'Required identity choices complete'
   ].join('\\n');
   notice.textContent='';setCreationStep(2);
  }catch(error){notice.textContent='Cannot review character: '+error.message;}
@@ -52,6 +62,8 @@ document.getElementById('create-review-button').onclick=reviewCreation;
 document.getElementById('create-back').onclick=()=>setCreationStep(1);
 document.getElementById('create-confirm').onclick=()=>{try{
  if(!creationSnapshot)throw Error('Review your character before saving.');
+ const missing=creationMissingChoices(valid(creationSnapshot));
+ if(missing.length)throw Error('Complete required choices: '+missing.join(', '));
  const planner=document.getElementById('planner').contentWindow?.AdventurerPlanner;
  if(typeof planner?.exportAtLevel!=='function')throw Error('Character creator is still loading.');
  const latest=planner.exportAtLevel(1);
