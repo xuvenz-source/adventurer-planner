@@ -43,6 +43,7 @@ function reviewCreation(){
   const id=valid(creationSnapshot);
   const d=creationSnapshot.derived;
   const missing=creationMissingChoices(id);
+  const buildWarnings=typeof planner.warnings==='function'?planner.warnings():[];
   document.getElementById('create-confirm').disabled=missing.length>0||d.consistency?.passed===false;
   document.getElementById('creation-review').textContent=[
    'Name: '+(id.name||'Adventurer'),'Level: '+id.level,
@@ -53,7 +54,8 @@ function reviewCreation(){
    'Armor Class: '+(d.combat?.armorClass??'Unknown'),
    'Future planned levels: '+(creationSnapshot.plannedAdvancement?.futureLevels?.length||0),
    missing.length?'Required before saving: '+missing.join(', '):'Required identity choices complete',
-   d.consistency?.passed===false?'Export consistency warnings: '+(d.consistency.failed||[]).join(', '):'Export consistency: no reported failures'
+   d.consistency?.passed===false?'Export consistency warnings: '+(d.consistency.failed||[]).join(', '):'Export consistency: no reported failures',
+   buildWarnings.length?'Planner build warnings ('+buildWarnings.length+'):\\n'+buildWarnings.map(w=>'• '+w).join('\\n'):'Planner build warnings: none'
   ].join('\\n');
   notice.textContent='';setCreationStep(2);
  }catch(error){notice.textContent='Cannot review character: '+error.message;}
