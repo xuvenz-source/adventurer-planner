@@ -335,13 +335,17 @@ function levelFixture(level,{name='Adventurer',species='Human',cls='wizard'}={})
  assert.equal(await page.locator('#level-up-confirm').isDisabled(),true);
  assert.equal(await page.evaluate(()=>R.characterProgress(state).level),4);
 
- await page.locator('#level-up-file').setInputFiles({name:'level5.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(levelFixture(5)))});
+ const level5=levelFixture(5);level5.derived.abilities.dexterity={score:14,modifier:2,savingThrow:2};level5.derived.feats=[{name:'Test Advancement Feat'}];
+ await page.locator('#level-up-file').setInputFiles({name:'level5.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(level5))});
  assert.equal(await page.evaluate(()=>R.characterProgress(state).level),4,'import must not automatically advance');
  await page.waitForFunction(()=>document.querySelector('#level-up-preview')?.textContent?.includes('Level 4 → 5'));
  assert.match(await page.locator('#level-up-preview').innerText(),/Level 4 → 5/);
  assert.match(await page.locator('#level-up-preview').innerText(),/Ability scores and modifiers:/);
  assert.match(await page.locator('#level-up-preview').innerText(),/Spell slot capacities/);
- assert.match(await page.locator('#level-up-preview').innerText(),/New feats since current Planner build: None/);
+ assert.match(await page.locator('#level-up-preview').innerText(),/New feats since current Planner build: Test Advancement Feat/);
+ assert.match(await page.locator('#level-up-preview').innerText(),/Ability score changes: dexterity: 12 → 14/);
+ assert.match(await page.locator('#level-up-preview').innerText(),/L1: 4 → 4/);
+ assert.match(await page.locator('#level-up-preview').innerText(),/Test pool: 2 → 3/);
 
  await page.locator('#level-up-confirm').click();
  await page.waitForFunction(()=>R.characterProgress(state)?.level===5);
@@ -352,6 +356,22 @@ function levelFixture(level,{name='Adventurer',species='Human',cls='wizard'}={})
  assert.equal(await page.evaluate(()=>plannerSnapshot?.derived?.identity?.level),5,'confirmed Planner snapshot survives reload');
  assert.equal(await page.evaluate(()=>R.characterProgress(state).level),5);
  assert.equal(await page.evaluate(()=>R.storyProgress(state).rewardClaimed),true);
+ const portableLevel5=await page.evaluate(()=>currentCampaignSave());
+ assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem(CAMPAIGN_KEY)).previous.plannerSnapshot.derived.identity.level),4);
+ await page.locator('summary[aria-label="System settings"]').click();
+ await page.locator('#campaign-storage summary').click();
+ await page.locator('#campaign-backup').click();
+ assert.equal(await page.evaluate(()=>plannerSnapshot.derived.identity.level),4);
+ assert.equal(await page.evaluate(()=>R.characterProgress(state).level),4);
+ await page.locator('#campaign-file').setInputFiles({name:'advanced.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(portableLevel5))});
+ await page.waitForFunction(()=>R.characterProgress(state).level===5);
+ assert.deepEqual(await page.evaluate(()=>plannerSnapshot),level5);
+ const mismatched=JSON.parse(JSON.stringify(portableLevel5));mismatched.plannerSnapshot.derived.identity.name='Other Adventurer';
+ await page.locator('#campaign-file').setInputFiles({name:'wrong-character.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(mismatched))});
+ await page.waitForFunction(()=>document.getElementById('campaign-save-status').textContent.includes('Import rejected'));
+ assert.deepEqual(await page.evaluate(()=>plannerSnapshot),level5);
+ assert.equal(await page.evaluate(()=>R.characterProgress(state).level),5);
+ await page.locator('summary[aria-label="System settings"]').click();
  const progressionUI=await page.evaluate(()=>({outcome:encounterOutcome(state),story:R.storyProgress(state),restingHidden:document.getElementById('nav-resting').hidden,recoveryHidden:document.getElementById('recovery-panel').hidden,recoveryButtons:[...document.querySelectorAll('#recovery-panel button')].map(b=>b.textContent),actors:state.actors.map(a=>({id:a.id,team:a.team,hp:a.hp,dead:a.dead}))}));
  assert.equal(progressionUI.outcome,'victory','Expected post-level-up victory before continuing: '+JSON.stringify(progressionUI));
  assert.ok(progressionUI.recoveryButtons.includes('Continue story'),'Story continuation missing after level-up: '+JSON.stringify(progressionUI));
@@ -359,7 +379,13 @@ function levelFixture(level,{name='Adventurer',species='Human',cls='wizard'}={})
  await page.getByRole('button',{name:'Continue story',exact:true}).click();
  assert.equal(await page.evaluate(()=>R.characterProgress(state).totalXP),6500);
  assert.equal(await page.evaluate(()=>R.characterProgress(state).level),5);
- console.log('PASS: XP threshold, reward claiming, Planner level-up import, reload, and next encounter');
+ assert.deepEqual(await page.evaluate(()=>plannerSnapshot),level5,'baseline survives next encounter');
+ await page.evaluate(()=>document.querySelector('#demo').click());
+ assert.equal(await page.evaluate(()=>plannerSnapshot),null);
+ assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem(CAMPAIGN_KEY)).current.plannerSnapshot),null);
+ await page.reload();
+ assert.equal(await page.evaluate(()=>plannerSnapshot),null);
+ console.log('PASS: XP threshold, level-up comparison, backup, portable import, mismatch rejection, next encounter and demo snapshot cleanup');
  assert.deepEqual(errors,[]);
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});
