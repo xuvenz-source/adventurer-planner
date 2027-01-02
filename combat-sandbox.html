@@ -221,7 +221,34 @@ function renderStory(outcome){
    add('p','Eligible to advance to level '+(xp.level+1)+'.');
    if(xp.source==='planner'&&outcome==='victory'&&!state.recovery.shortRestOpen){
     const label=add('label','Import updated Planner character (next level) '),input=document.createElement('input');input.type='file';input.accept='.json,application/json';input.id='level-up-file';label.append(input);
-    input.onchange=async()=>{const file=input.files?.[0];if(!file)return;const expectedState=state;try{const snapshot=JSON.parse(await file.text());if(state!==expectedState)throw new Error('Campaign changed while reading the character');const result=R.levelUpFromPlanner(state,{snapshot,expectedRevision:state.revision});state=result.state;history.push(...result.events);status.textContent='Character advanced to level '+R.characterProgress(state).level+' · Unsupported features: '+result.coverage.unsupportedFeatures.length;render();saveCheckpoint();}catch(error){status.textContent='Level-up rejected: '+error.message;input.value='';}};
+    const preview=add('p','Choose an updated Planner export to review advancement before applying it.');
+    const confirm=add('button','Confirm Level Up');confirm.id='level-up-confirm';confirm.disabled=true;
+    let pending=null;
+    input.onchange=async()=>{
+     pending=null;confirm.disabled=true;
+     const file=input.files?.[0];if(!file)return;
+     const expectedState=state;
+     try{
+      const snapshot=JSON.parse(await file.text());
+      if(state!==expectedState)throw Error('Campaign changed while reading the character.');
+      const current=R.characterProgress(state);
+      const next=snapshot?.derived?.identity?.level;
+      if(next!==current.level+1)throw Error('Expected a Level '+(current.level+1)+' Planner export.');
+      pending={snapshot,revision:state.revision,expectedState};
+      preview.textContent='Review Level '+current.level+' → '+next+' · '+(snapshot.derived.identity.name||'Adventurer')+' · Confirm to apply this advancement. Current HP, spent resources and inventory are preserved by the campaign engine.';
+      confirm.disabled=false;
+     }catch(error){preview.textContent='Level-up review rejected: '+error.message;input.value='';}
+    };
+    confirm.onclick=()=>{
+     if(!pending)return;
+     try{
+      if(state!==pending.expectedState)throw Error('Campaign changed since review. Select the export again.');
+      const result=R.levelUpFromPlanner(state,{snapshot:pending.snapshot,expectedRevision:pending.revision});
+      pending=null;state=result.state;history.push(...result.events);
+      status.textContent='Character advanced to level '+R.characterProgress(state).level+' · Unsupported features: '+result.coverage.unsupportedFeatures.length;
+      render();saveCheckpoint();
+     }catch(error){pending=null;confirm.disabled=true;status.textContent='Level-up rejected: '+error.message;}
+    };
    }else if(xp.source!=='planner')add('p','Demo characters show XP eligibility; use a Planner character for level-up imports.');
   }else if(xp.xpToNext!==null)add('p',xp.xpToNext.toLocaleString()+' XP until the next level.');
  }
