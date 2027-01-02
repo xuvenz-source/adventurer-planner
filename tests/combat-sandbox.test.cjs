@@ -9,6 +9,10 @@ assert.match(html,/R\.encounterCommand\(/);
 assert.match(html,/function npcDecision\(\)/);
 assert.match(html,/if\(state\.pendingMovement\)\{/);
 assert.match(html,/issue\('reaction-pass',\{actorId:choice\.actorId\}\)/);
+assert.match(html,/choice\.attackIds\.includes\(p\.id\)&&p\.kind==='melee'/);
+assert.match(html,/reactor\.reactionAvailable!==false/);
+assert.match(html,/issue\('opportunity-attack',\{actorId:reactor\.id,attackId:legal\[0\]\.id\},attackDice\(legal\[0\]\)\)/);
+
 assert.match(html,/movementChoice\.actorId!=='adventurer'/);
 assert.match(html,/id="opportunity-reaction"/);
 assert.match(html,/issue\('opportunity-attack',\{actorId:'adventurer'/);
