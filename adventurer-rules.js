@@ -851,11 +851,50 @@
   const pools={};for(const [id,n] of Object.entries(levels)){if(n===0)continue;const sides=CLASS_HIT_DICE[id];if(!sides)throw new RangeError('unsupported class hit die');pools[sides]=(pools[sides]||0)+integer(n,'class level',1);}
   return normalizeHitDice(Object.entries(pools).map(([sides,max])=>({sides:Number(sides),max})));
  };
+
+ const readCampaignDefinition=input=>{
+  const raw=typeof input==='string'?input:JSON.stringify(input);
+  if(typeof raw!=='string'||raw.length>250000)throw new RangeError('Campaign definition exceeds size limit');
+  const d=JSON.parse(raw,(k,v)=>{if(['__proto__','constructor','prototype'].includes(k))throw new RangeError('Unsafe campaign definition key');return v;});
+  const valid=(ok,label)=>{if(!ok)throw new RangeError('Invalid campaign definition: '+label);};
+  const id=v=>typeof v==='string'&&/^[a-zA-Z0-9_-]{1,64}$/.test(v);
+  const str=(v,max)=>typeof v==='string'&&v.trim().length>0&&v.length<=max;
+  const bounded=(n,min,max)=>Number.isSafeInteger(n)&&n>=min&&n<=max;
+  valid(d?.format==='AdventurerCampaignDefinition'&&d.version===1&&id(d.id)&&str(d.title,120),'format, ID or title');
+  valid(Array.isArray(d.scenes)&&d.scenes.length>=1&&d.scenes.length<=12,'scene count');
+  const seen=new Set();
+  for(const s of d.scenes){
+   valid(id(s?.id)&&!seen.has(s.id)&&str(s.title,120)&&str(s.intro,2000)&&str(s.victory,2000),'scene identity or narrative');seen.add(s.id);
+   valid(bounded(s.travelMinutes??0,0,14400)&&bounded(s.reward?.xpPerCharacter,0,100000)&&bounded(s.reward?.goldPieces,0,100000),'travel or reward');
+   valid(bounded(s.grid?.width,1,32)&&bounded(s.grid?.height,1,32),'map dimensions');
+   valid(s.placements&&typeof s.placements==='object'&&!Array.isArray(s.placements)&&Object.hasOwn(s.placements,'adventurer'),'party placements');
+   const party=Object.entries(s.placements);valid(party.length<=16&&party.every(([key,p])=>id(key)&&p&&Number.isSafeInteger(p.initiative)),'party placement IDs');
+   valid(Array.isArray(s.enemies)&&s.enemies.length>=1&&s.enemies.length<=24,'enemy count');
+   const ids=new Set(party.map(([key])=>key));
+   for(const e of s.enemies){
+    valid(id(e?.id)&&!ids.has(e.id)&&e.team==='enemy'&&str(e.name,100)&&e.hp===e.maxHp&&bounded(e.hp,1,1000)&&bounded(e.speed,0,120)&&['aggressor','defender','skirmisher','support'].includes(e.role)&&Array.isArray(e.attacks)&&e.attacks.length<=12&&Array.isArray(e.spells??[])&&(e.spells??[]).length<=30,'enemy profile');ids.add(e.id);
+    valid(e.attacks.every(a=>Array.isArray(a.damage)&&a.damage.every(p=>bounded(p.count,0,100)&&bounded(p.sides,2,1000))),'enemy damage');
+   }
+   const dummy=party.map(([key,p])=>({id:key,team:'party',name:key,position:p.position,initiative:p.initiative,dexterityModifier:0,hp:1,maxHp:1,ac:10,speed:30}));
+   createEncounter({actors:[...dummy,...s.enemies],grid:s.grid});
+  }
+  return d;
+ };
+ const normalizeStory=story=>{
+  const definition=readCampaignDefinition(story.definition),sceneIndex=integer(story.sceneIndex,'story scene index'),finished=story.finished===true;
+  if(sceneIndex>=definition.scenes.length||typeof story.finished!=='boolean'||!Array.isArray(story.ledger)||story.ledger.length!==sceneIndex+(finished?1:0)||finished&&sceneIndex!==definition.scenes.length-1)throw new RangeError('Invalid story progress');
+  const ledger=story.ledger.map((e,i)=>{
+   const scene=definition.scenes[i],reward=scene.reward;
+   if(e?.sceneId!==scene.id||e.xpPerCharacter!==reward.xpPerCharacter||e.goldPieces!==reward.goldPieces||!Array.isArray(e.recipientIds)||new Set(e.recipientIds).size!==e.recipientIds.length||e.recipientIds.some(id=>typeof id!=='string'||!Object.hasOwn(scene.placements,id)))throw new RangeError('Invalid story reward ledger');
+   return {sceneId:e.sceneId,xpPerCharacter:e.xpPerCharacter,goldPieces:e.goldPieces,recipientIds:[...e.recipientIds]};
+  });
+  return {definition,sceneIndex,finished,ledger};
+ };
  const normalizeCampaign=campaign=>{
   const elapsedMinutes=integer(campaign?.elapsedMinutes??0,'campaign elapsed minutes'),lastLongRestEnd=campaign?.lastLongRestEnd==null?null:integer(campaign.lastLongRestEnd,'last long rest end');
   if(lastLongRestEnd!==null&&lastLongRestEnd>elapsedMinutes)throw new RangeError('invalid campaign time');
   const fallen=campaign?.fallen??[];if(!Array.isArray(fallen)||fallen.some(a=>typeof a?.id!=='string'||typeof a.name!=='string'))throw new TypeError('invalid fallen roster');
-  return {encounterNumber:integer(campaign?.encounterNumber??1,'encounter number',1),elapsedMinutes,lastLongRestEnd,fallen:fallen.map(a=>({id:a.id,name:a.name}))};
+  return {encounterNumber:integer(campaign?.encounterNumber??1,'encounter number',1),elapsedMinutes,lastLongRestEnd,fallen:fallen.map(a=>({id:a.id,name:a.name})),...(campaign?.story?{story:normalizeStory(campaign.story)}:{})};
  };
  const createEncounter=({actors,grid,rules={},campaign={}})=>{
   const encounterRules=normalizeEncounterRules(rules),campaignState=normalizeCampaign(campaign);
@@ -958,6 +997,7 @@
   const reject=reason=>({ok:false,reason,state,events:[]});
   try{
    if(command.expectedRevision!==undefined&&command.expectedRevision!==state.revision)return reject('stale-revision');
+   if(state.campaign?.story?.finished)return reject('campaign-completed');
    if(encounterOutcome(state)!=='victory')return reject('recovery-requires-victory');
    let campaign=normalizeCampaign(state.campaign),recovery={...state.recovery},actors=state.actors,events=[];
    const party=actors.filter(a=>a.team==='party'),unstable=party.some(needsDeathSave);
@@ -1003,7 +1043,7 @@
  };
  // Build a fresh encounter from the existing surviving party. No reimport,
  // resurrection, resource refill or experience award occurs at this boundary.
- const continueEncounter=(previous,{actors:enemies,grid,placements={}})=>{
+ const carryEncounter=(previous,{actors:enemies,grid,placements={}})=>{
   if(encounterOutcome(previous)!=='victory'||previous.recovery?.shortRestOpen)throw new RangeError('encounter not ready to continue');
   const party=previous.actors.filter(a=>a.team==='party');
   if(party.some(needsDeathSave))throw new RangeError('resolve death saves first');
@@ -1017,6 +1057,47 @@
   return {...next,actors:next.actors.map(a=>{const old=survivors.find(x=>x.id===a.id);return old&&old.hp===0?{...a,stable:old.stable,deathSuccesses:old.deathSuccesses,deathFailures:old.deathFailures,unconsciousFromZero:old.unconsciousFromZero}:a;})};
  };
 
+
+ const continueEncounter=(previous,definition)=>{if(previous.campaign?.story)throw new RangeError('Use story progression for a story campaign');return carryEncounter(previous,definition);};
+ // A story campaign is opt-in; standalone sandboxes may still repeat training.
+ const storyPartyPlacement=(party,scene)=>party.map(a=>{
+  const p=scene.placements[a.id];if(!p)throw new RangeError('No placement for '+a.id);
+  return {...a,position:p.position,initiative:p.initiative};
+ });
+ const startStoryCampaign=({definition,party,rules={}})=>{
+  const d=readCampaignDefinition(definition),scene=d.scenes[0];
+  if(!Array.isArray(party)||!party.length||party.some(a=>a.team!=='party'||a.dead||a.hp<=0)||!party.some(a=>a.id==='adventurer'))throw new RangeError('A conscious starting party is required');
+  for(const stage of d.scenes)storyPartyPlacement(party,stage);
+  return createEncounter({actors:[...storyPartyPlacement(party,scene),...scene.enemies],grid:scene.grid,rules,campaign:{elapsedMinutes:scene.travelMinutes??0,story:{definition:d,sceneIndex:0,finished:false,ledger:[]}}});
+ };
+ const storyProgress=state=>{
+  const story=state?.campaign?.story;if(!story)return null;
+  const scene=story.definition.scenes[story.sceneIndex],xpByActor={};let goldPieces=0;
+  for(const entry of story.ledger){goldPieces+=entry.goldPieces;for(const id of entry.recipientIds)xpByActor[id]=(xpByActor[id]||0)+entry.xpPerCharacter;}
+  return {title:story.definition.title,scene,index:story.sceneIndex,total:story.definition.scenes.length,finished:story.finished,xpByActor,goldPieces};
+ };
+ const advanceStoryCampaign=(state,expectedRevision=state.revision)=>{
+  if(expectedRevision!==state.revision)throw new RangeError('Stale campaign revision');
+  const campaign=normalizeCampaign(state.campaign),story=campaign.story;
+  if(!story||story.finished)throw new RangeError('No unfinished story campaign');
+  if(encounterOutcome(state)!=='victory'||state.recovery?.shortRestOpen)throw new RangeError('Encounter not ready to advance');
+  const party=state.actors.filter(a=>a.team==='party');
+  if(party.some(needsDeathSave)||!party.some(a=>a.id==='adventurer'&&!a.dead&&a.hp>0))throw new RangeError('Resolve death saves and recover the Adventurer before advancing');
+  const scene=story.definition.scenes[story.sceneIndex],finished=story.sceneIndex===story.definition.scenes.length-1;
+  const reward={sceneId:scene.id,xpPerCharacter:scene.reward.xpPerCharacter,goldPieces:scene.reward.goldPieces,recipientIds:party.filter(a=>!a.dead).map(a=>a.id)};
+  const ledger=[...story.ledger,reward],nextStory={...story,sceneIndex:finished?story.sceneIndex:story.sceneIndex+1,finished,ledger};
+  const event={type:'story-reward',...reward,round:state.round,revision:state.revision+1};
+  if(finished){
+   const fallen=[...campaign.fallen];for(const a of party.filter(a=>a.dead))if(!fallen.some(f=>f.id===a.id))fallen.push({id:a.id,name:a.name});
+   const next={...state,revision:state.revision+1,campaign:{...campaign,elapsedMinutes:campaign.elapsedMinutes+Math.max(1,Math.ceil(state.round/10)),fallen,story:nextStory}};
+   return {state:next,events:[event,{type:'campaign-completed',round:state.round,revision:next.revision}]};
+  }
+  const nextScene=story.definition.scenes[nextStory.sceneIndex];
+  storyPartyPlacement(party.filter(a=>!a.dead),nextScene);
+  const next=carryEncounter({...state,campaign:{...campaign,story:nextStory}}, {actors:nextScene.enemies,grid:nextScene.grid,placements:nextScene.placements});
+  next.campaign={...next.campaign,elapsedMinutes:next.campaign.elapsedMinutes+(nextScene.travelMinutes??0)};
+  return {state:next,events:[event,{type:'story-scene-started',sceneId:nextScene.id,round:next.round,revision:next.revision}]};
+ };
  // Campaign checkpoints are portable JSON snapshots of resolved simulation state.
  // Outstanding reactions are deliberately excluded: a checkpoint is never an
  // incomplete transaction, and the UI keeps the last resolved checkpoint.
@@ -1052,7 +1133,7 @@
   // Reuse the authoritative actor/profile validation without rebuilding dynamic
   // state; temporary unique cells also allow fallen tokens to share a cell.
   createEncounter({actors:s.actors.map((a,i)=>({...a,position:{x:0,y:i},initiative:s.order.length-s.order.indexOf(a.id)})),grid:{width:1,height:s.actors.length},rules:s.rules,campaign:s.campaign});
-  require(plainObject(s.campaign)&&plainObject(s.recovery),'campaign recovery metadata');normalizeCampaign(s.campaign);
+  require(plainObject(s.campaign)&&plainObject(s.recovery),'campaign recovery metadata');normalizeCampaign(s.campaign);if(s.campaign.story)require(s.campaign.story.sceneIndex===s.campaign.encounterNumber-1&&(!s.campaign.story.finished||encounterOutcome(s)==='victory'),'story encounter progress');
   const rules=normalizeEncounterRules(s.rules);require(plainObject(s.rules)&&rules.criticalMode===s.rules.criticalMode&&rules.criticalScope===s.rules.criticalScope,'critical rules');
   const rec=s.recovery;require(bool(rec.ammoRecovered)&&bool(rec.shortRestOpen)&&num(rec.shortRests)&&num(rec.longRests)&&Array.isArray(rec.participants)&&new Set(rec.participants).size===rec.participants.length&&rec.participants.every(id=>actor(id)?.team==='party')&&(rec.shortRestOpen?rec.participants.length>0:rec.participants.length===0),'rest state');
   require(!rec.shortRestOpen||encounterOutcome(s)==='victory','rest outside victory');
@@ -1740,5 +1821,5 @@
    return accept({...update(patches,nextTurn),activeEffects:result.activeEffects},[result.event,...result.extraEvents]);
   }catch(error){if(error instanceof TypeError||error instanceof RangeError)return reject('invalid-input');throw error;}
  };
- return Object.freeze({version:1,createCampaignSave,readCampaignSave,campaignCheckpointReady,encounterOutcome,recoveryCommand,continueEncounter,classHitDice,perceptionView,importCharacter,recoverSpentAmmunition,modifier,proficiencyBonus,check,attack,savingThrow,skillCheck,applyDamage,heal,grantTemporaryHitPoints,spend,initiativeOrder,startTurn,spendTurn,gridDistance,advanceTurn,CONDITIONS,setCondition,concentrationCheckDC,startConcentration,endConcentration,concentrationSave,spendSpellSlot,restoreSpellSlots,restoreHitPoints,rollMode,chooseD20,conditionEffects,attackRollMode,movementCost,DAMAGE_TYPES,damageAfterDefenses,rollDamage,rollExplodingDamage,normalizeExplodingProfile,normalizeEncounterRules,criticalModeFor,traceCells,targetCover,attackRange,combatDamage,recoverCombatant,deathSave,stabilizeCombatant,isDodging,combatSavingThrow,opportunityCandidates,normalizeSpell,areaContains,selectAreaTargets,effectiveAC,effectiveSpeed,effectModifier,MASTERIES,recoverClassResources,forcedMove,zoneContains,createEncounter,encounterCommand});
+ return Object.freeze({version:1,readCampaignDefinition,startStoryCampaign,storyProgress,advanceStoryCampaign,createCampaignSave,readCampaignSave,campaignCheckpointReady,encounterOutcome,recoveryCommand,continueEncounter,classHitDice,perceptionView,importCharacter,recoverSpentAmmunition,modifier,proficiencyBonus,check,attack,savingThrow,skillCheck,applyDamage,heal,grantTemporaryHitPoints,spend,initiativeOrder,startTurn,spendTurn,gridDistance,advanceTurn,CONDITIONS,setCondition,concentrationCheckDC,startConcentration,endConcentration,concentrationSave,spendSpellSlot,restoreSpellSlots,restoreHitPoints,rollMode,chooseD20,conditionEffects,attackRollMode,movementCost,DAMAGE_TYPES,damageAfterDefenses,rollDamage,rollExplodingDamage,normalizeExplodingProfile,normalizeEncounterRules,criticalModeFor,traceCells,targetCover,attackRange,combatDamage,recoverCombatant,deathSave,stabilizeCombatant,isDodging,combatSavingThrow,opportunityCandidates,normalizeSpell,areaContains,selectAreaTargets,effectiveAC,effectiveSpeed,effectModifier,MASTERIES,recoverClassResources,forcedMove,zoneContains,createEncounter,encounterCommand});
 });
