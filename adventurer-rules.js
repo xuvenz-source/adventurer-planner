@@ -825,22 +825,40 @@
    seenSpells.add(i);return normalizeSpell(profile);
   });
   spellEntries.forEach((e,i)=>{if(!seenSpells.has(i)&&!(e.name==='Divine Smite'&&classAbilities.some(a=>a.kind==='divine-smite'))&&!(e.name==='Shield'&&shieldSpell))unsupportedSpells.push({entryIndex:i,name:e.name,source:e.source,availability:e.availability});});
-  const standard=d.spellcasting?.slotPools?.standard||[],spellSlots=Array(9).fill(0),seenLevels=new Set();
-  for(const p of standard){const n=integer(p.spellLevel,'slot level',1),max=integer(p.maximum,'slot maximum'),remaining=integer(p.remaining??max,'slots remaining');if(n>9||seenLevels.has(n)||remaining>max)throw new RangeError('invalid slot pool');seenLevels.add(n);spellSlots[n-1]=remaining;}
-  const pact=d.spellcasting?.slotPools?.pact;let pactSlots=null;
-  if(pact){const level=integer(pact.spellLevel,'pact level',1),maximum=integer(pact.maximum,'pact maximum'),remaining=integer(pact.remaining??maximum,'pact remaining');if(level>5||remaining>maximum)throw new RangeError('invalid pact pool');pactSlots={level,remaining};}
+  const standard=d.spellcasting?.slotPools?.standard||[],spellSlots=Array(9).fill(0),spellSlotMaximums=Array(9).fill(0),seenLevels=new Set();
+  for(const p of standard){const n=integer(p.spellLevel,'slot level',1),max=integer(p.maximum,'slot maximum'),remaining=integer(p.remaining??max,'slots remaining');if(n>9||seenLevels.has(n)||remaining>max)throw new RangeError('invalid slot pool');seenLevels.add(n);spellSlots[n-1]=remaining;spellSlotMaximums[n-1]=max;}
+  const pact=d.spellcasting?.slotPools?.pact;let pactSlots=null,pactSlotMaximum=0;
+  if(pact){const level=integer(pact.spellLevel,'pact level',1),maximum=integer(pact.maximum,'pact maximum'),remaining=integer(pact.remaining??maximum,'pact remaining');if(level>5||remaining>maximum)throw new RangeError('invalid pact pool');pactSlots={level,remaining};pactSlotMaximum=maximum;}
   const c=d.combat,maxHp=integer(c.maxHitPoints,'maximum HP',1),resistances=(d.defenses?.resistances||[]).map(v=>String(v).toLowerCase());
   const supportedFeatures=new Set(['fighter:second wind','fighter:action surge','barbarian:rage','barbarian:reckless attack','rogue:cunning action','rogue:sneak attack','rogue:uncanny dodge','rogue:evasion','monk:evasion','monk:martial arts','monk:stunning strike',"monk:monk's focus","paladin:paladin's smite",'paladin:paladin smite']);
   for(const f of features)if(!supportedFeatures.has(f))unsupportedFeatures.push(f);
   const inventory=options.inventory===undefined?importCombatInventory(d.equipment):normalizeInventory(options.inventory);
-  const actor={id:options.id,inventory,uncannyDodge:has('rogue','uncanny dodge'),shieldSpell,shieldComponentsReady:options.shieldComponentsReady!==false,evasion:has('rogue','evasion')||has('monk','evasion'),team:options.team??'party',position:options.position?{...options.position}:null,initiative:options.initiative,dexterityModifier:mods.dex,name:d.identity.name,size,creatureType:options.creatureType??'humanoid',proficiencyBonus:d.proficiencyBonus,abilityModifiers:mods,savingThrowBonuses:saves,medicineBonus:d.skills?.medicine?.modifier??0,stealthBonus:d.skills?.stealth?.modifier??mods.dex,perceptionBonus:d.skills?.perception?.modifier??mods.wis,stealthDisadvantage:['Padded Armor','Padded','Scale Mail','Half Plate','Ring Mail','Chain Mail','Splint Armor','Splint','Plate Armor','Plate'].includes(d.equipment?.equipped?.armor),athleticsBonus:d.skills?.athletics?.modifier??mods.str,acrobaticsBonus:d.skills?.acrobatics?.modifier??mods.dex,deathSaveEnabled:true,hp:maxHp,maxHp,ac:c.armorClass,speed:c.speed,attacksPerAction:c.attacksPerAction,resistances,attacks,spells,spellSlots,pactSlots,classResources,classAbilities,sneakAttackDice:has('rogue','sneak attack')?Math.ceil(d.classLevels.rogue/2):0,twoWeaponFighting:options.twoWeaponFighting??rows.some(r=>r.extraAttack&&r.notes?.includes('Two-Weapon Fighting')),heavyArmor:options.heavyArmor??['Ring Mail','Chain Mail','Splint Armor','Plate Armor'].includes(d.equipment?.equipped?.armor),freeHands:options.freeHands??(typeof d.equipment?.equipped?.main==='string'&&typeof d.equipment?.equipped?.offhand==='string'?Number(!d.equipment.equipped.main)+Number(!d.equipment.equipped.offhand&&!IMPORT_WEAPONS[d.equipment.equipped.main]?.[3].includes('2H')):0)};
+  const actor={id:options.id,inventory,uncannyDodge:has('rogue','uncanny dodge'),shieldSpell,shieldComponentsReady:options.shieldComponentsReady!==false,evasion:has('rogue','evasion')||has('monk','evasion'),team:options.team??'party',position:options.position?{...options.position}:null,initiative:options.initiative,dexterityModifier:mods.dex,name:d.identity.name,size,creatureType:options.creatureType??'humanoid',proficiencyBonus:d.proficiencyBonus,abilityModifiers:mods,savingThrowBonuses:saves,medicineBonus:d.skills?.medicine?.modifier??0,stealthBonus:d.skills?.stealth?.modifier??mods.dex,perceptionBonus:d.skills?.perception?.modifier??mods.wis,stealthDisadvantage:['Padded Armor','Padded','Scale Mail','Half Plate','Ring Mail','Chain Mail','Splint Armor','Splint','Plate Armor','Plate'].includes(d.equipment?.equipped?.armor),athleticsBonus:d.skills?.athletics?.modifier??mods.str,acrobaticsBonus:d.skills?.acrobatics?.modifier??mods.dex,deathSaveEnabled:true,hp:maxHp,maxHp,ac:c.armorClass,speed:c.speed,attacksPerAction:c.attacksPerAction,resistances,attacks,spells,spellSlots,spellSlotMaximums,pactSlots,pactSlotMaximum,hitDice:classHitDice(d.classLevels),classResources,classAbilities,sneakAttackDice:has('rogue','sneak attack')?Math.ceil(d.classLevels.rogue/2):0,twoWeaponFighting:options.twoWeaponFighting??rows.some(r=>r.extraAttack&&r.notes?.includes('Two-Weapon Fighting')),heavyArmor:options.heavyArmor??['Ring Mail','Chain Mail','Splint Armor','Plate Armor'].includes(d.equipment?.equipped?.armor),freeHands:options.freeHands??(typeof d.equipment?.equipped?.main==='string'&&typeof d.equipment?.equipped?.offhand==='string'?Number(!d.equipment.equipped.main)+Number(!d.equipment.equipped.offhand&&!IMPORT_WEAPONS[d.equipment.equipped.main]?.[3].includes('2H')):0)};
   // Reuse the encounter validator so malformed snapshots fail before gameplay.
   if(!options.position||!Number.isSafeInteger(options.position.x)||!Number.isSafeInteger(options.position.y)||!Number.isSafeInteger(options.initiative))throw new RangeError('encounter placement and initiative required');
   createEncounter({actors:[actor],grid:{width:options.position.x+1,height:options.position.y+1}});
   return {actor,coverage:{unsupportedAttacks,alternativeAttackRows,inventoryLimitedAttacks:attacks.filter(p=>p.ammunition||p.thrown).map(p=>p.id),inventoryUnavailableAttacks:attacks.filter(p=>!attackInventory(actor,p).ok).map(p=>p.id),blockedComponentSpells:spells.filter(p=>!p.componentsReady).map(p=>p.id),unsupportedSpells,unsupportedFeatures,conditionalDefenses:d.defenses?.conditional?.length??0,conditionImmunities:d.defenses?.immunities?.length??0,defenseAdvantages:d.defenses?.advantages?.length??0}};
  };
- const createEncounter=({actors,grid,rules={}})=>{
-  const encounterRules=normalizeEncounterRules(rules);
+ const CLASS_HIT_DICE=Object.freeze({barbarian:12,bard:8,cleric:8,druid:8,fighter:10,monk:8,paladin:10,ranger:10,rogue:8,sorcerer:6,warlock:8,wizard:6});
+ const normalizeHitDice=pools=>{
+  if(!Array.isArray(pools))throw new TypeError('invalid hit dice');
+  const seen=new Set();return pools.map(p=>{
+   const sides=integer(p.sides,'hit die size',2),max=integer(p.max,'maximum hit dice'),remaining=integer(p.remaining??max,'remaining hit dice');
+   if(![6,8,10,12].includes(sides)||seen.has(sides)||remaining>max)throw new RangeError('invalid hit dice pool');seen.add(sides);return {sides,max,remaining};
+  }).sort((a,b)=>a.sides-b.sides);
+ };
+ const classHitDice=levels=>{
+  const pools={};for(const [id,n] of Object.entries(levels)){if(n===0)continue;const sides=CLASS_HIT_DICE[id];if(!sides)throw new RangeError('unsupported class hit die');pools[sides]=(pools[sides]||0)+integer(n,'class level',1);}
+  return normalizeHitDice(Object.entries(pools).map(([sides,max])=>({sides:Number(sides),max})));
+ };
+ const normalizeCampaign=campaign=>{
+  const elapsedMinutes=integer(campaign?.elapsedMinutes??0,'campaign elapsed minutes'),lastLongRestEnd=campaign?.lastLongRestEnd==null?null:integer(campaign.lastLongRestEnd,'last long rest end');
+  if(lastLongRestEnd!==null&&lastLongRestEnd>elapsedMinutes)throw new RangeError('invalid campaign time');
+  const fallen=campaign?.fallen??[];if(!Array.isArray(fallen)||fallen.some(a=>typeof a?.id!=='string'||typeof a.name!=='string'))throw new TypeError('invalid fallen roster');
+  return {encounterNumber:integer(campaign?.encounterNumber??1,'encounter number',1),elapsedMinutes,lastLongRestEnd,fallen:fallen.map(a=>({id:a.id,name:a.name}))};
+ };
+ const createEncounter=({actors,grid,rules={},campaign={}})=>{
+  const encounterRules=normalizeEncounterRules(rules),campaignState=normalizeCampaign(campaign);
   if(!Array.isArray(actors)||!actors.length)throw new TypeError('encounter actors required');
   const width=integer(grid.width,'grid width',1),height=integer(grid.height,'grid height',1);
   const position=p=>{
@@ -899,8 +917,10 @@
    if(a.deathSaveEnabled!==undefined&&typeof a.deathSaveEnabled!=='boolean')throw new TypeError('invalid death save flag');
    const spellIds=new Set(),spells=(a.spells||[]).map(p=>{const normalized=normalizeSpell(p);if(spellIds.has(normalized.id))throw new RangeError('duplicate spell ID');spellIds.add(normalized.id);return normalized;});
    const spellSlots=(a.spellSlots||[]).map(n=>integer(n,'spell slot count'));if(spellSlots.length>9)throw new RangeError('invalid spell slots');
+   const spellSlotMaximums=(a.spellSlotMaximums??spellSlots).map(n=>integer(n,'spell slot maximum'));restoreSpellSlots(spellSlots,spellSlotMaximums);
+   const hitDice=normalizeHitDice(a.hitDice??[]);
    const pactSlots=a.pactSlots==null?null:{level:integer(a.pactSlots.level,'pact slot level',1),remaining:integer(a.pactSlots.remaining,'pact slots remaining')};
-   if(pactSlots&&pactSlots.level>5)throw new RangeError('invalid pact slot level');
+   const pactSlotMaximum=integer(a.pactSlotMaximum??pactSlots?.remaining??0,'pact maximum');if(pactSlots&&(pactSlots.level>5||pactSlots.remaining>pactSlotMaximum)||!pactSlots&&pactSlotMaximum)throw new RangeError('invalid pact slot pool');
    const savingThrowBonuses={};for(const ability of ABILITIES){const bonus=a.savingThrowBonuses?.[ability]??(ability==='con'?a.constitutionSaveBonus??0:0);if(!Number.isSafeInteger(bonus))throw new TypeError('invalid saving throw bonus');savingThrowBonuses[ability]=bonus;}
    const conditionImmunities=[...new Set(a.conditionImmunities||[])];if(conditionImmunities.some(c=>!CONDITIONS.includes(c)))throw new RangeError('invalid condition immunity');
    const size=a.size??'medium';if(!SIZE_ORDER.includes(size))throw new RangeError('invalid combatant size');
@@ -919,12 +939,82 @@
    for(const p of attacks){if(p.ammoKey!=null&&!Object.values(AMMO_TYPES).includes(p.ammoKey)||p.inventoryKey!=null&&!Object.keys(IMPORT_WEAPONS).some(n=>n.toLowerCase()===p.inventoryKey)||inventory!=null&&p.thrown&&!p.inventoryKey)throw new RangeError('invalid attack inventory binding');}
    const stealthBonus=a.stealthBonus??abilityModifiers.dex,perceptionBonus=a.perceptionBonus??abilityModifiers.wis,passivePerception=a.passivePerception??10+perceptionBonus;
    if(![stealthBonus,perceptionBonus,passivePerception].every(Number.isSafeInteger))throw new RangeError('invalid detection statistics');
-   const runtime={id:a.id,stealthBonus,perceptionBonus,passivePerception,stealthDisadvantage:a.stealthDisadvantage===true,inventory,uncannyDodge:a.uncannyDodge===true,shieldSpell:a.shieldSpell===true,shieldComponentsReady:a.shieldComponentsReady!==false,evasion:a.evasion===true,spentAmmunition:{},name:a.name??a.id,size,abilityModifiers,freeHands,athleticsBonus,acrobaticsBonus,proficiencyBonus:proficiencyBonusValue,classResources,classAbilities,stunningStrikeTurn:null,rage:null,reckless:false,heavyArmor:a.heavyArmor===true,creatureType:a.creatureType??null,sneakAttackDice:integer(a.sneakAttackDice??0,'Sneak Attack dice'),sneakAttackTurn:null,twoWeaponFighting:a.twoWeaponFighting===true,spells,spellSlots,pactSlots,savingThrowBonuses,conditionImmunities,spellConditionAdded:[],reactionAvailable:true,dodging:false,team:a.team??a.id,medicineBonus:a.medicineBonus??0,deathSaveEnabled:a.deathSaveEnabled===true,dead:false,stable:false,deathSuccesses:0,deathFailures:0,unconsciousFromZero:false,hp,maxHp,temporaryHp:integer(a.temporaryHp??0,'temporary HP'),ac:integer(a.ac,'AC'),speed:integer(a.speed,'speed'),position:p,conditions,attacks,attacksPerAction:integer(a.attacksPerAction??1,'attacks per action',1),resistances:defenses('resistances'),immunities:defenses('immunities'),vulnerabilities:defenses('vulnerabilities'),constitutionSaveBonus:savingThrowBonuses.con,concentration:hp===0||conditionEffects(conditions).incapacitated||!a.concentration?null:{spellId:a.concentration.spellId}};
+   const runtime={id:a.id,dexterityModifier:a.dexterityModifier,stealthBonus,perceptionBonus,passivePerception,stealthDisadvantage:a.stealthDisadvantage===true,inventory,uncannyDodge:a.uncannyDodge===true,shieldSpell:a.shieldSpell===true,shieldComponentsReady:a.shieldComponentsReady!==false,evasion:a.evasion===true,spentAmmunition:{},name:a.name??a.id,size,abilityModifiers,freeHands,athleticsBonus,acrobaticsBonus,proficiencyBonus:proficiencyBonusValue,classResources,classAbilities,stunningStrikeTurn:null,rage:null,reckless:false,heavyArmor:a.heavyArmor===true,creatureType:a.creatureType??null,sneakAttackDice:integer(a.sneakAttackDice??0,'Sneak Attack dice'),sneakAttackTurn:null,twoWeaponFighting:a.twoWeaponFighting===true,spells,spellSlots,spellSlotMaximums,pactSlots,pactSlotMaximum,hitDice,savingThrowBonuses,conditionImmunities,spellConditionAdded:[],reactionAvailable:true,dodging:false,team:a.team??a.id,medicineBonus:a.medicineBonus??0,deathSaveEnabled:a.deathSaveEnabled===true,dead:false,stable:false,deathSuccesses:0,deathFailures:0,unconsciousFromZero:false,hp,maxHp,temporaryHp:integer(a.temporaryHp??0,'temporary HP'),ac:integer(a.ac,'AC'),speed:integer(a.speed,'speed'),position:p,conditions,attacks,attacksPerAction:integer(a.attacksPerAction??1,'attacks per action',1),resistances:defenses('resistances'),immunities:defenses('immunities'),vulnerabilities:defenses('vulnerabilities'),constitutionSaveBonus:savingThrowBonuses.con,concentration:hp===0||conditionEffects(conditions).incapacitated||!a.concentration?null:{spellId:a.concentration.spellId}};
    if(hp===0){if(!runtime.deathSaveEnabled)return markDead(runtime);return {...runtime,unconsciousFromZero:!conditions.includes('unconscious'),conditions:setCondition(setCondition(conditions,'unconscious'),'prone')};}
    return runtime;
   });
   const first=copy.find(a=>a.id===order[0]);
-  return {version:1,revision:0,round:1,index:0,order,actors:copy,rules:encounterRules,grid:{width,height,blocked,difficult,cover,obscured,hearingRange},activeEffects:[],turn:combatTurn(first)};
+  return {version:1,revision:0,round:1,index:0,order,actors:copy,rules:encounterRules,campaign:campaignState,recovery:{ammoRecovered:false,shortRestOpen:false,participants:[],shortRests:0,longRests:0},grid:{width,height,blocked,difficult,cover,obscured,hearingRange},activeEffects:[],turn:combatTurn(first)};
+ };
+ // The recovery layer uses encounter state, not the original character snapshot.
+ const encounterOutcome=state=>{
+  if(!state||state.pendingDefense||state.pendingMovement||state.pendingZoneTriggers?.length)return null;
+  const party=state.actors.filter(a=>a.team==='party'),enemies=state.actors.filter(a=>a.team==='enemy');
+  if(!party.length||!enemies.length)return null;
+  const hostileDown=enemies.every(a=>a.dead||a.hp<=0),partyOut=party.every(a=>a.dead||a.hp<=0&&(!a.deathSaveEnabled||a.stable));
+  return hostileDown&&partyOut?'draw':hostileDown?'victory':partyOut?'defeat':null;
+ };
+ const recoveryCommand=(state,command,dice={})=>{
+  const reject=reason=>({ok:false,reason,state,events:[]});
+  try{
+   if(command.expectedRevision!==undefined&&command.expectedRevision!==state.revision)return reject('stale-revision');
+   if(encounterOutcome(state)!=='victory')return reject('recovery-requires-victory');
+   let campaign=normalizeCampaign(state.campaign),recovery={...state.recovery},actors=state.actors,events=[];
+   const party=actors.filter(a=>a.team==='party'),unstable=party.some(needsDeathSave);
+   const target=party.find(a=>a.id===command.actorId);
+   const update=a=>{actors=actors.map(x=>x.id===a.id?a:x);};
+   const time=minutes=>{campaign={...campaign,elapsedMinutes:campaign.elapsedMinutes+minutes};};
+   const recharge=(a,rest)=>{
+    const result={...a,classResources:recoverClassResources(a.classResources,rest),pactSlots:a.pactSlots?{...a.pactSlots,remaining:a.pactSlotMaximum??a.pactSlots.remaining}:null};
+    if(rest==='longRest')return {...recoverCombatant(result,result.maxHp),temporaryHp:0,spellSlots:restoreSpellSlots(a.spellSlots,a.spellSlotMaximums??a.spellSlots),hitDice:normalizeHitDice(a.hitDice??[]).map(p=>({...p,remaining:p.max})),concentration:null};
+    return result;
+   };
+   if(command.type==='resolve-death-save'){
+    if(recovery.shortRestOpen||!target||!needsDeathSave(target))return reject('death-save-not-required');
+    const next=deathSave(target,dice.d20);update(next);events.push({type:'death-save',actorId:target.id,roll:dice.d20,hpAfter:next.hp,stable:next.stable,dead:next.dead,successes:next.deathSuccesses,failures:next.deathFailures});
+   }else if(command.type==='recover-stable'){
+    if(unstable||recovery.shortRestOpen||!target||target.dead||!target.stable||target.hp!==0)return reject('stable-recovery-unavailable');
+    const hours=integer(dice.d4,'recovery hours',1);if(hours>4)return reject('invalid-input');time(hours*60);update(recoverCombatant(target,1));events.push({type:'stable-recovered',actorId:target.id,hours,healing:1});
+   }else if(command.type==='recover-ammunition'){
+    if(unstable||recovery.shortRestOpen||recovery.ammoRecovered)return reject('ammunition-recovery-unavailable');
+    for(const a of party.filter(a=>!a.dead&&a.hp>0)){const next=recoverSpentAmmunition(a);update(next);const recovered=Object.fromEntries(Object.entries(a.spentAmmunition||{}).map(([k,n])=>[k,Math.floor(n/2)]));events.push({type:'ammunition-recovered',actorId:a.id,recovered});}
+    recovery.ammoRecovered=true;time(1);
+   }else if(command.type==='begin-short-rest'){
+    if(unstable||recovery.shortRestOpen)return reject('short-rest-unavailable');
+    recovery.participants=party.filter(a=>!a.dead&&a.hp>0).map(a=>a.id);if(!recovery.participants.length)return reject('no-rest-participants');
+    recovery.shortRestOpen=true;events.push({type:'short-rest-started'});
+   }else if(command.type==='spend-hit-die'){
+    if(!recovery.shortRestOpen||!target||!recovery.participants.includes(target.id)||target.dead||target.hp<=0||target.hp>=target.maxHp)return reject('hit-die-unavailable');
+    const pool=(target.hitDice||[]).find(p=>p.sides===command.sides);if(!pool||pool.remaining<1)return reject('hit-die-unavailable');
+    const roll=integer(dice.roll,'hit die roll',1);if(roll>pool.sides)return reject('invalid-input');
+    const bonus=target.abilityModifiers?.con??0,healed=recoverCombatant(target,Math.max(1,roll+bonus));update({...healed,hitDice:target.hitDice.map(p=>p.sides===pool.sides?{...p,remaining:p.remaining-1}:p)});
+    events.push({type:'hit-die-spent',actorId:target.id,sides:pool.sides,roll,bonus,healing:healed.hp-target.hp});
+   }else if(command.type==='finish-short-rest'){
+    if(!recovery.shortRestOpen)return reject('short-rest-not-started');for(const a of party.filter(a=>recovery.participants.includes(a.id)&&!a.dead&&a.hp>0))update(recharge(a,'shortRest'));
+    recovery={...recovery,shortRestOpen:false,participants:[],shortRests:recovery.shortRests+1};time(60);events.push({type:'short-rest-finished'});
+   }else if(command.type==='long-rest'){
+    if(unstable||recovery.shortRestOpen||campaign.lastLongRestEnd!==null&&campaign.elapsedMinutes-campaign.lastLongRestEnd<960)return reject('long-rest-unavailable');
+    if(!party.some(a=>!a.dead&&a.hp>0))return reject('no-rest-participants');
+    for(const a of party.filter(a=>!a.dead&&a.hp>0)){const next=recharge(a,'longRest');update(next);events.push({type:'long-rest-recovered',actorId:a.id,healing:next.hp-a.hp});}
+    time(480);campaign.lastLongRestEnd=campaign.elapsedMinutes;recovery.longRests+=1;events.push({type:'long-rest-finished'});
+   }else return reject('unknown-recovery-command');
+   const revision=state.revision+1;return {ok:true,state:{...state,actors,recovery,campaign,revision},events:events.map(e=>({...e,revision,round:state.round}))};
+  }catch(error){if(error instanceof TypeError||error instanceof RangeError)return reject('invalid-input');throw error;}
+ };
+ // Build a fresh encounter from the existing surviving party. No reimport,
+ // resurrection, resource refill or experience award occurs at this boundary.
+ const continueEncounter=(previous,{actors:enemies,grid,placements={}})=>{
+  if(encounterOutcome(previous)!=='victory'||previous.recovery?.shortRestOpen)throw new RangeError('encounter not ready to continue');
+  const party=previous.actors.filter(a=>a.team==='party');
+  if(party.some(needsDeathSave))throw new RangeError('resolve death saves first');
+  if(!party.some(a=>a.id==='adventurer'&&!a.dead&&a.hp>0))throw new RangeError('Adventurer must be conscious to continue');
+  if(!Array.isArray(enemies)||!enemies.length||enemies.some(a=>a.team!=='enemy'))throw new RangeError('new enemy roster required');
+  const campaign=normalizeCampaign(previous.campaign);
+  campaign.encounterNumber+=1;campaign.elapsedMinutes+=Math.max(1,Math.ceil(previous.round/10));
+  for(const a of party.filter(a=>a.dead))if(!campaign.fallen.some(f=>f.id===a.id))campaign.fallen.push({id:a.id,name:a.name??a.id});
+  const survivors=party.filter(a=>!a.dead).map(a=>({...a,position:placements[a.id]?.position??a.position,initiative:placements[a.id]?.initiative??(previous.order.length-previous.order.indexOf(a.id)),conditions:(a.conditions||[]).filter(c=>!a.spellConditionAdded?.includes(c)&&c!=='grappled'&&!(c==='prone'&&a.hp>0)),concentration:null}));
+  const next=createEncounter({actors:[...survivors,...enemies],grid,rules:previous.rules,campaign});
+  return {...next,actors:next.actors.map(a=>{const old=survivors.find(x=>x.id===a.id);return old&&old.hp===0?{...a,stable:old.stable,deathSuccesses:old.deathSuccesses,deathFailures:old.deathFailures,unconsciousFromZero:old.unconsciousFromZero}:a;})};
  };
  // Defenses are selected by the defending actor, never by the attacking command.
  const defenseChoices=(state,attacker,target,event)=>{
@@ -1582,5 +1672,5 @@
    return accept({...update(patches,nextTurn),activeEffects:result.activeEffects},[result.event,...result.extraEvents]);
   }catch(error){if(error instanceof TypeError||error instanceof RangeError)return reject('invalid-input');throw error;}
  };
- return Object.freeze({version:1,perceptionView,importCharacter,recoverSpentAmmunition,modifier,proficiencyBonus,check,attack,savingThrow,skillCheck,applyDamage,heal,grantTemporaryHitPoints,spend,initiativeOrder,startTurn,spendTurn,gridDistance,advanceTurn,CONDITIONS,setCondition,concentrationCheckDC,startConcentration,endConcentration,concentrationSave,spendSpellSlot,restoreSpellSlots,restoreHitPoints,rollMode,chooseD20,conditionEffects,attackRollMode,movementCost,DAMAGE_TYPES,damageAfterDefenses,rollDamage,rollExplodingDamage,normalizeExplodingProfile,normalizeEncounterRules,criticalModeFor,traceCells,targetCover,attackRange,combatDamage,recoverCombatant,deathSave,stabilizeCombatant,isDodging,combatSavingThrow,opportunityCandidates,normalizeSpell,areaContains,selectAreaTargets,effectiveAC,effectiveSpeed,effectModifier,MASTERIES,recoverClassResources,forcedMove,zoneContains,createEncounter,encounterCommand});
+ return Object.freeze({version:1,encounterOutcome,recoveryCommand,continueEncounter,classHitDice,perceptionView,importCharacter,recoverSpentAmmunition,modifier,proficiencyBonus,check,attack,savingThrow,skillCheck,applyDamage,heal,grantTemporaryHitPoints,spend,initiativeOrder,startTurn,spendTurn,gridDistance,advanceTurn,CONDITIONS,setCondition,concentrationCheckDC,startConcentration,endConcentration,concentrationSave,spendSpellSlot,restoreSpellSlots,restoreHitPoints,rollMode,chooseD20,conditionEffects,attackRollMode,movementCost,DAMAGE_TYPES,damageAfterDefenses,rollDamage,rollExplodingDamage,normalizeExplodingProfile,normalizeEncounterRules,criticalModeFor,traceCells,targetCover,attackRange,combatDamage,recoverCombatant,deathSave,stabilizeCombatant,isDodging,combatSavingThrow,opportunityCandidates,normalizeSpell,areaContains,selectAreaTargets,effectiveAC,effectiveSpeed,effectModifier,MASTERIES,recoverClassResources,forcedMove,zoneContains,createEncounter,encounterCommand});
 });
