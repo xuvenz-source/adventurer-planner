@@ -3340,6 +3340,22 @@ function characterExportAtLevel(level){
  try{
   state={...original,plan:original.plan.slice(0,level)};
   const snapshot=characterExportV2();
+  // Selected spells from inactive class sources and future spell levels must
+  // never be advertised as castable. Keep them in the archived planner state.
+  const activeEntries=snapshot.derived.spellcasting.spellEntries.filter(e=>['eligible-selection','granted','spellbook-ritual','spellbook-only'].includes(e.availability));
+  const activeNames=new Set(activeEntries.map(e=>e.name));
+  snapshot.derived.spellcasting.selectedSpells=Object.fromEntries(
+   Object.entries(snapshot.derived.spellcasting.selectedSpells).map(([source,names])=>[
+    source,names.filter(name=>activeEntries.some(e=>e.source===source&&e.name===name))
+   ])
+  );
+  snapshot.derived.spellcasting.knownSpellEntries=snapshot.derived.spellcasting.knownSpellEntries.filter(e=>activeEntries.includes(e));
+  snapshot.derived.spellcasting.spellEntries=activeEntries;
+  snapshot.derived.spellcasting.activeKnownSpellNames=snapshot.derived.spellcasting.activeKnownSpellNames.filter(name=>activeNames.has(name));
+  snapshot.derived.spellcasting.automaticGrantEntries=snapshot.derived.spellcasting.automaticGrantEntries.filter(e=>activeEntries.includes(e));
+  // Future spell selections remain archival only; do not expose them as
+  // active top-level choices in the playable lower-level export.
+  snapshot.spells=snapshot.derived.spellcasting.selectedSpells;
   snapshot.plannedAdvancement={
    targetLevel:original.plan.length,
    activeLevel:level,
