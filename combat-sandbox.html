@@ -204,7 +204,7 @@ function npcDecision(){
  // Resolve mandatory end-of-turn effects and death saves instead of endlessly
  // retrying a rejected end-turn command.
  if(state.turn.endEffectsResolved===false&&(state.activeEffects||[]).some(e=>e.targetId===actor.id&&e.kind==='condition'&&e.repeatSave)){
-  issue('end-effects',{}, {d20:die(20)});return;
+  issue('resolve-end-effects',{}, {effects:Object.fromEntries((state.activeEffects||[]).filter(e=>e.targetId===actor.id&&e.kind==='condition'&&e.repeatSave).map(e=>[e.casterId+':'+e.spellId,{d20:die(20)}]))});return;
  }
  if(state.turn.deathSaveRequired){issue('death-save',{}, {d20:die(20)});return;}
 
