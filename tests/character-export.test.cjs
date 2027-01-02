@@ -1340,7 +1340,7 @@ const withdrawal=gameRules.encounterCommand(grasp.state,{actorId:'auto-hero',typ
 assert.equal(withdrawal.ok,true);assert.equal(withdrawal.state.pendingMovement,undefined);
 console.log('PASS: imported concentration buffs, Longstrider movement, Hold Person repeat saves and Shocking Grasp opportunity suppression');
 
-const monsterState=gameRules.createEncounter({actors:[{...readyBuffs,spellSlots:[4,3,2,1,1,0,0,0,0]},{...buffTarget,creatureType:'beast'}],grid:{width:10,height:10}});
+const monsterState=gameRules.createEncounter({actors:[{...readyBuffs,spellSlots:[4,3,2,1,1,0,0,0,0],spellSlotMaximums:[4,3,2,1,1,0,0,0,0]},{...buffTarget,creatureType:'beast'}],grid:{width:10,height:10}});
 const monster=buff(monsterState,21,'foe',{}, {save:{d20:1}});assert.equal(monster.ok,true);assert.ok(monster.state.actors[1].conditions.includes('paralyzed'));
 assert.equal(monster.state.actors[0].spellSlots[4],0);
 const fullToll=buff(buffState,22,'foe',{}, {save:{d20:1},damage:[8,8]});assert.equal(fullToll.ok,true);assert.equal(fullToll.state.actors[1].hp,14);
