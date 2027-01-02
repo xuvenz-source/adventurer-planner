@@ -2,6 +2,10 @@ const { chromium }=require('playwright');
 const assert=require('node:assert/strict');
 const {pathToFileURL}=require('node:url');
 const path=require('node:path');
+function levelFixture(level,{name='Adventurer',species='Human',cls='wizard'}={}){
+ const prof=level>=5?3:2,abilities=Object.fromEntries(['strength','dexterity','constitution','intelligence','wisdom','charisma'].map(n=>[n,{score:12,modifier:1,savingThrow:1}]));
+ return {format:'AdventurerPlanner2024',schemaVersion:2,derived:{identity:{name,species,background:'Acolyte',lineage:'',size:'M',level},classLevels:{[cls]:level},progression:Array.from({length:level},(_,i)=>({classId:cls,subclass:i>=2?'Test Subclass':null})),proficiencyBonus:prof,abilities,completeness:{hasClass:true,hasSpecies:true,hasBackground:true,hasUnresolvedWarnings:false},consistency:{passed:true},combat:{maxHitPoints:level===4?24:30,armorClass:13,speed:30,attacksPerAction:cls==='fighter'&&level>=5?2:1},resources:[{id:'test:pool',classId:cls,name:'Test pool',maximum:level===4?2:3,recovery:{shortRest:{mode:'none'},longRest:{mode:'all'}}}],features:[],attacks:[],spellcasting:{spellEntries:[],slotPools:{standard:level===4?[{spellLevel:1,maximum:4},{spellLevel:2,maximum:3}]:[{spellLevel:1,maximum:4},{spellLevel:2,maximum:3},{spellLevel:3,maximum:2}]}},equipment:{equipped:{armor:'',main:'',offhand:''},items:{starting:[],purchased:[{name:'Dagger',quantity:1}]}}}};
+}
 (async()=>{
  const browser=await chromium.launch({...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{}),headless:true,args:['--no-sandbox']});
  try{
@@ -306,6 +310,32 @@ const path=require('node:path');
  await page.locator('#combatant-details summary').click();
  assert.ok(await page.locator('#combatant-status').innerText().then(s=>s.includes('49m 54s')&&s.includes('10m 6s')));
  console.log('PASS: elapsed clock, downtime, spell duration and movement bonus across encounter and reload');
+ // Import a Planner-shaped character, claim enough XP, and advance in place.
+ await page.locator('summary[aria-label="System settings"]').click();
+ await page.locator('#campaign-setup summary').click();
+ const xpDefinition=await page.evaluate(()=>R.readCampaignDefinition(document.getElementById('sample-campaign').textContent));xpDefinition.scenes[0].reward.xpPerCharacter=3800;
+ await page.locator('#campaign-definition-file').setInputFiles({name:'xp-story.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(xpDefinition))});
+ await page.waitForFunction(()=>document.getElementById('campaign-definition-select').value==='custom');
+ await page.locator('#file').setInputFiles({name:'level4.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(levelFixture(4)))});
+ await page.waitForFunction(()=>state.campaign.story?.definition.scenes[0].reward.xpPerCharacter===3800&&R.characterProgress(state)?.source==='planner');
+ assert.equal(await page.evaluate(()=>R.characterProgress(state).totalXP),2700);
+ await page.locator('summary[aria-label="System settings"]').click();
+ await page.evaluate(()=>{if(npcTimer!==null)clearTimeout(npcTimer);npcTimer=null;state={...state,actors:state.actors.map(a=>a.team==='enemy'?{...a,hp:0,dead:true}:a.id==='adventurer'?{...a,hp:7,spellSlots:[1,0,0,0,0,0,0,0,0],inventory:{dagger:0}}:a)};render();});
+ await page.getByRole('button',{name:'Claim encounter reward',exact:true}).click();
+ assert.equal(await page.evaluate(()=>R.characterProgress(state).totalXP),6500);
+ assert.equal(await page.locator('#level-up-file').isVisible(),true);
+ await page.locator('#level-up-file').setInputFiles({name:'level5.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(levelFixture(5)))});
+ await page.waitForFunction(()=>R.characterProgress(state)?.level===5);
+ assert.equal(await page.evaluate(()=>state.actors.find(a=>a.id==='adventurer').hp),7);
+ assert.deepEqual(await page.evaluate(()=>state.actors.find(a=>a.id==='adventurer').spellSlots),[1,0,2,0,0,0,0,0,0]);
+ assert.deepEqual(await page.evaluate(()=>state.actors.find(a=>a.id==='adventurer').inventory),{dagger:0});
+ await page.reload();
+ assert.equal(await page.evaluate(()=>R.characterProgress(state).level),5);
+ assert.equal(await page.evaluate(()=>R.storyProgress(state).rewardClaimed),true);
+ await page.getByRole('button',{name:'Continue story',exact:true}).click();
+ assert.equal(await page.evaluate(()=>R.characterProgress(state).totalXP),6500);
+ assert.equal(await page.evaluate(()=>R.characterProgress(state).level),5);
+ console.log('PASS: XP threshold, reward claiming, Planner level-up import, reload, and next encounter');
  assert.deepEqual(errors,[]);
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});
