@@ -140,6 +140,46 @@ const path=require('node:path');
  assert.equal(await page.evaluate(()=>state.turn.unarmedBonusRemaining),0);
  assert.equal(await page.evaluate(()=>state.actors.find(a=>a.id==='enemy').hp),86);
  console.log('PASS: live Flurry of Blows bonus strike sequencing');
+ // Tactical controls and drag preview through ordinary browser interactions.
+ await page.evaluate(()=>{
+  if(npcTimer!==null)clearTimeout(npcTimer);npcTimer=null;die=s=>Math.min(s,4);resetSpellAim();dragTargetId=null;
+  const player={...makeActor('adventurer','party',{x:2,y:2},20),freeHands:1,abilityModifiers:{str:4},attacksPerAction:2},enemy={...makeActor('grapplee','enemy',{x:3,y:2},8),savingThrowBonuses:{str:0,dex:2}};
+  state=R.createEncounter({actors:[player,enemy],grid:{width:8,height:8}});history=[];selectedTarget=null;render();
+ });
+ await page.locator('#board .cell').nth(2*8+3).click();
+ const tactics=page.locator('summary[aria-label="Tactical actions"]');
+ await tactics.click();
+ await page.getByRole('button',{name:'Grapple',exact:true}).click();
+ assert.ok(await page.evaluate(()=>state.actors[1].conditions.includes('grappled')));
+ assert.ok(await page.locator('#board .condition-count').count()>0);
+ await tactics.click();
+ if(!await page.getByRole('button',{name:'Drag grapplee',exact:true}).isVisible())await page.getByText('Free Action',{exact:true}).click();
+ await page.getByRole('button',{name:'Drag grapplee',exact:true}).click();
+ await page.locator('#board .cell').nth(2*8+1).click();
+ assert.equal(await page.locator('#board .drag-destination').count(),1);
+ await page.locator('#board .cell').nth(2*8+1).click();
+ assert.deepEqual(await page.evaluate(()=>state.actors[1].position),{x:2,y:2});
+ assert.equal(await page.evaluate(()=>state.turn.movementRemaining),20);
+ await page.getByRole('button',{name:'Release grapplee',exact:true}).click();
+ assert.ok(!await page.evaluate(()=>state.actors[1].conditions.includes('grappled')));
+ await tactics.click();
+ await page.getByRole('button',{name:'Shove prone',exact:true}).click();
+ assert.ok(await page.evaluate(()=>state.actors[1].conditions.includes('prone')));
+ await tactics.click();
+ await page.locator('#combatant-details summary').click();
+ assert.ok(await page.locator('#combatant-status').innerText().then(s=>s.includes('prone')));
+ console.log('PASS: live grapple, drag preview, release, shove and condition panel');
+ await page.evaluate(()=>{
+  if(npcTimer!==null)clearTimeout(npcTimer);npcTimer=null;die=s=>s===20?18:Math.min(s,4);resetSpellAim();dragTargetId=null;
+  const player=makeActor('adventurer','party',{x:1,y:1},20),enemy={...makeActor('enemy','enemy',{x:2,y:1},8),hp:1};
+  state=R.createEncounter({actors:[player,enemy],grid:{width:8,height:8}});history=[];selectedTarget=null;render();
+ });
+ await page.locator('#board .cell').nth(1*8+2).click();
+ await page.locator('#attack').click();
+ assert.ok(await page.locator('#encounter-outcome').innerText().then(s=>s.includes('Victory')));
+ assert.equal(await page.locator('#end').isDisabled(),true);
+ assert.equal(await page.locator('#attack').isDisabled(),true);
+ console.log('PASS: live victory and stopped combat controls');
  assert.deepEqual(errors,[]);
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});
