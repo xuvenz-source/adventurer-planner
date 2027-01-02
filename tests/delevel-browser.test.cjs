@@ -88,6 +88,18 @@ const path=require('node:path');
   assert.equal(masteryAudit.selected,masteryAudit.expected);
   assert.equal(masteryAudit.expertiseTotal>=2,true);
   console.log('PASS: guided Fighter Weapon Mastery and Rogue Expertise availability');
+  const fightingStyle=await page.evaluate(()=>{
+   const p=document.querySelector('#planner').contentWindow.AdventurerPlanner;
+   p.wizardSelect('class','fighter');
+   const style=p.wizardFightingStyles()[0];
+   if(!style)return {present:false};
+   p.wizardFightingStyleSelect(style.key,style.options[0]);
+   return {present:true,selected:p.wizardFightingStyles()[0].selected,expected:style.options[0]};
+  });
+  assert.equal(fightingStyle.present,true);
+  assert.equal(fightingStyle.selected,fightingStyle.expected);
+  console.log('PASS: guided Fighter Level 1 Fighting Style selection persists');
+
 
 
   await page.locator('[data-create-step="9"]').click();
