@@ -96,6 +96,50 @@ const path=require('node:path');
  assert.equal(await page.evaluate(()=>state.actors[0].pactSlots.remaining),0);
  assert.equal(await page.evaluate(()=>history.filter(e=>e.type==='spell-resolved').length),2);
  console.log('PASS: live area preview and Pact Magic casting');
+ // Class mechanics through the actual weapon picker and action buttons.
+ await page.evaluate(()=>{
+  if(npcTimer!==null)clearTimeout(npcTimer);npcTimer=null;die=s=>s===20?20:Math.min(s,4);resetSpellAim();
+  const player={...makeActor('adventurer','party',{x:1,y:1},20),sneakAttackDice:2,spellSlots:[2],classResources:{smite:{max:1,remaining:1},focus:{max:2,remaining:2},surge:{max:1,remaining:1}},classAbilities:[{id:'smite',kind:'divine-smite',resourceId:'smite'},{id:'stun',kind:'stunning-strike',resourceId:'focus',dc:14},{id:'surge',kind:'action-surge',resourceId:'surge'}],attacks:[{id:'combo',kind:'melee',reach:5,bonus:8,damage:[{type:'piercing',count:1,sides:6,bonus:3}],mastery:'topple',ability:'str',abilityModifier:3,finesse:true,monkWeapon:true}]};
+  const ally=makeActor('ally','party',{x:2,y:2},10),enemy={...makeActor('enemy','enemy',{x:2,y:1},8),hp:100,maxHp:100};
+  state=R.createEncounter({actors:[player,ally,enemy],grid:{width:8,height:8}});history=[];selectedTarget=null;render();
+ });
+ if(await page.locator('#spell-choice').isVisible())await book.click();
+ await page.locator('#board .cell').nth(1*8+2).click();
+ const weaponPicker=page.locator('summary[aria-label="Weapon and unarmed attacks"]');
+ if(!await page.locator('#attack-profile').isVisible())await weaponPicker.click();
+ await page.locator('#sneak-attack').check();
+ await page.locator('#stunning-strike').check();
+ await page.locator('#smite-source').selectOption('free:1');
+ await page.locator('#attack').click();
+ assert.equal(await page.evaluate(()=>state.actors.find(a=>a.id==='enemy').hp),57);
+ assert.equal(await page.evaluate(()=>state.actors[0].classResources.smite.remaining),0);
+ assert.equal(await page.evaluate(()=>state.actors[0].classResources.focus.remaining),1);
+ assert.ok(await page.locator('#log').innerText().then(s=>s.includes('Sneak Attack')&&s.includes('Divine Smite')&&s.includes('Stunning Strike')));
+ console.log('PASS: live critical Sneak Attack, Divine Smite, Topple and Stunning Strike');
+ if(await page.locator('#attack-profile').isVisible())await weaponPicker.click();
+ await page.getByText('Free Action',{exact:true}).click();
+ await page.getByRole('button',{name:'Action Surge',exact:true}).click();
+ assert.equal(await page.evaluate(()=>state.turn.surgeActionAvailable),true);
+ assert.equal(await page.locator('#attack').isEnabled(),true);
+ await page.locator('#attack').click();
+ assert.equal(await page.evaluate(()=>state.turn.surgeActionAvailable),false);
+ console.log('PASS: live Action Surge and additional attack');
+ // The bonus strike must remain accessible after Flurry spends the bonus action.
+ await page.evaluate(()=>{
+  if(npcTimer!==null)clearTimeout(npcTimer);npcTimer=null;die=s=>s===20?18:Math.min(s,4);resetSpellAim();
+  const player={...makeActor('adventurer','party',{x:1,y:1},20),classResources:{focus:{max:2,remaining:2}},classAbilities:[{id:'flurry',kind:'flurry-of-blows',resourceId:'focus',attacks:2}],attacks:[{id:'fist',kind:'melee',reach:5,bonus:8,damage:[{type:'bludgeoning',count:1,sides:6,bonus:3}],unarmed:true,monkWeapon:true,weaponAttack:false}]};
+  const enemy={...makeActor('enemy','enemy',{x:2,y:1},8),hp:100,maxHp:100};
+  state=R.createEncounter({actors:[player,enemy],grid:{width:8,height:8}});history=[];selectedTarget=null;render();
+ });
+ await page.locator('#board .cell').nth(1*8+2).click();
+ if(!await page.getByRole('button',{name:'flurry of blows',exact:true}).isVisible())await page.getByText('Bonus Action',{exact:true}).click();
+ await page.getByRole('button',{name:'flurry of blows',exact:true}).click();
+ assert.equal(await page.evaluate(()=>state.turn.bonusActionAvailable),false);
+ await page.getByRole('button',{name:'Bonus unarmed strike (2 left)',exact:true}).click();
+ await page.getByRole('button',{name:'Bonus unarmed strike (1 left)',exact:true}).click();
+ assert.equal(await page.evaluate(()=>state.turn.unarmedBonusRemaining),0);
+ assert.equal(await page.evaluate(()=>state.actors.find(a=>a.id==='enemy').hp),86);
+ console.log('PASS: live Flurry of Blows bonus strike sequencing');
  assert.deepEqual(errors,[]);
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});
