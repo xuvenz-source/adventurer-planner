@@ -1220,6 +1220,16 @@
    return {classId,currentLevel,nextLevel:currentLevel+1,multiclass,status,requirements:requirements.map(group=>[...group])};
   });
  };
+ // Milestones describe required advancement decisions, not executable feature grants.
+ const SUBCLASS_MILESTONES=Object.freeze({barbarian:[3,6,10,14],bard:[3,6,14],cleric:[3,6,17],druid:[3,6,10,14],fighter:[3,7,10,15,18],monk:[3,6,11,17],paladin:[3,7,15,20],ranger:[3,7,11,15],rogue:[3,9,13,17],sorcerer:[3,6,14,18],warlock:[3,6,10,14],wizard:[3,6,10,14]});
+ const classAdvancementDetails=(state,classId,{actorId='adventurer',previousSnapshot=null}={})=>{
+  const option=classAdvancementOptions(state,{actorId,previousSnapshot}).find(o=>o.classId===classId);
+  if(!option)throw new RangeError('Unknown advancement class');
+  const actor=state.actors.find(a=>a.id===actorId),level=option.nextLevel,hitDie=CLASS_HIT_DICE[classId],con=actor.abilityModifiers.con;
+  const selectedSubclass=[...(actor.progression.history??[])].reverse().find(row=>row.classId===classId&&row.subclass)?.subclass??null;
+  const featMilestone=level===19?'epic-boon':[4,8,12,16].includes(level)||classId==='fighter'&&[6,14].includes(level)||classId==='rogue'&&level===10?'feat-or-asi':null;
+  return {...option,characterLevel:actor.progression.level+1,hitDie,averageHitPoints:Math.max(1,hitDie/2+1+con),minimumHitPoints:Math.max(1,1+con),maximumHitPoints:Math.max(1,hitDie+con),subclassMilestone:level===3?'choose':SUBCLASS_MILESTONES[classId].includes(level)?'features':null,selectedSubclass,featMilestone};
+ };
  const levelUpFromPlanner=(state,{actorId='adventurer',snapshot,expectedRevision=state.revision,selectedClass=null,previousSnapshot=null})=>{
   if(expectedRevision!==state.revision)throw new RangeError('Stale campaign revision');
   assertStoryDowntime(state);
@@ -1235,6 +1245,7 @@
   const option=classAdvancementOptions(state,{actorId,previousSnapshot}).find(row=>row.classId===advancedClass);
   if(option?.status!=='eligible')throw new RangeError(option?.status==='unverified'?'Multiclass prerequisites cannot be verified from the previous character scores':'Multiclass ability score prerequisites are not met');
   if(p.history&&(!q.history||p.history.some((row,i)=>row.classId!==q.history[i].classId||row.subclass!==null&&row.subclass!==q.history[i].subclass)))throw new RangeError('Existing class and subclass history cannot be changed');
+  if(option.nextLevel===3&&q.history&&!q.history.at(-1)?.subclass)throw new RangeError('Choose a subclass at class level 3 before advancing');
   if(imported.actor.maxHp<old.maxHp)throw new RangeError('Maximum HP cannot decrease on this advancement');
   const settled=settleCombatClock(state),current=settled.actors.find(a=>a.id===actorId);
   if(settled.activeEffects.some(e=>e.casterId===actorId&&!imported.actor.spells.some(sp=>sp.id===e.spellId&&sp.effectKey===(e.effectKey??e.spellId))))throw new RangeError('Wait for active spells whose profiles changed to expire before advancing');
@@ -1982,5 +1993,5 @@
    return accept({...update(patches,nextTurn),activeEffects:result.activeEffects},[result.event,...result.extraEvents]);
   }catch(error){if(error instanceof TypeError||error instanceof RangeError)return reject('invalid-input');throw error;}
  };
- return Object.freeze({version:1,xpThreshold,levelForXP,characterProgress,claimStoryReward,classAdvancementOptions,levelUpFromPlanner,campaignTime,longRestWaitSeconds,effectRemainingSeconds,readCampaignDefinition,startStoryCampaign,storyProgress,advanceStoryCampaign,createCampaignSave,readCampaignSave,campaignCheckpointReady,encounterOutcome,recoveryCommand,continueEncounter,classHitDice,perceptionView,importCharacter,recoverSpentAmmunition,modifier,proficiencyBonus,check,attack,savingThrow,skillCheck,applyDamage,heal,grantTemporaryHitPoints,spend,initiativeOrder,startTurn,spendTurn,gridDistance,advanceTurn,CONDITIONS,setCondition,concentrationCheckDC,startConcentration,endConcentration,concentrationSave,spendSpellSlot,restoreSpellSlots,restoreHitPoints,rollMode,chooseD20,conditionEffects,attackRollMode,movementCost,DAMAGE_TYPES,damageAfterDefenses,rollDamage,rollExplodingDamage,normalizeExplodingProfile,normalizeEncounterRules,criticalModeFor,traceCells,targetCover,attackRange,combatDamage,recoverCombatant,deathSave,stabilizeCombatant,isDodging,combatSavingThrow,opportunityCandidates,normalizeSpell,areaContains,selectAreaTargets,effectiveAC,effectiveSpeed,effectModifier,MASTERIES,recoverClassResources,forcedMove,zoneContains,createEncounter,encounterCommand});
+ return Object.freeze({version:1,xpThreshold,levelForXP,characterProgress,claimStoryReward,classAdvancementOptions,classAdvancementDetails,levelUpFromPlanner,campaignTime,longRestWaitSeconds,effectRemainingSeconds,readCampaignDefinition,startStoryCampaign,storyProgress,advanceStoryCampaign,createCampaignSave,readCampaignSave,campaignCheckpointReady,encounterOutcome,recoveryCommand,continueEncounter,classHitDice,perceptionView,importCharacter,recoverSpentAmmunition,modifier,proficiencyBonus,check,attack,savingThrow,skillCheck,applyDamage,heal,grantTemporaryHitPoints,spend,initiativeOrder,startTurn,spendTurn,gridDistance,advanceTurn,CONDITIONS,setCondition,concentrationCheckDC,startConcentration,endConcentration,concentrationSave,spendSpellSlot,restoreSpellSlots,restoreHitPoints,rollMode,chooseD20,conditionEffects,attackRollMode,movementCost,DAMAGE_TYPES,damageAfterDefenses,rollDamage,rollExplodingDamage,normalizeExplodingProfile,normalizeEncounterRules,criticalModeFor,traceCells,targetCover,attackRange,combatDamage,recoverCombatant,deathSave,stabilizeCombatant,isDodging,combatSavingThrow,opportunityCandidates,normalizeSpell,areaContains,selectAreaTargets,effectiveAC,effectiveSpeed,effectModifier,MASTERIES,recoverClassResources,forcedMove,zoneContains,createEncounter,encounterCommand});
 });
