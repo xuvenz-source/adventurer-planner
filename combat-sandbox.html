@@ -241,8 +241,8 @@ function npcDecision(){
  }
  attackOptions.sort((a,b)=>b.score-a.score||a.enemy.hp-b.enemy.hp||a.enemy.id.localeCompare(b.enemy.id));
  if(attackOptions.length&&(state.turn.actionAvailable||(state.turn.attacksRemaining||0)>0)){
-  const {enemy,profile}=attackOptions[0],d20=die(20);
-  const dice={d20,secondD20:die(20),damage:profile.damage.flatMap(p=>Array.from({length:p.count*(d20===20?2:1)},()=>die(p.sides))),concentrationD20:die(20),masterySave:die(20),stunningSave:die(20)};
+  const {enemy,profile}=attackOptions[0];
+  const dice=attackDice(profile);
   issue('attack',{attackId:profile.id,targetId:enemy.id},dice);return;
  }
  // Search reachable cells by movement cost, including alternating diagonals.
@@ -431,15 +431,18 @@ for(const name of ['end','dodge','dash','disengage','hide'])document.getElementB
 // The sandbox is a local demonstration. Random dice are generated here, not
 // in the deterministic rules engine; a future multiplayer host must own rolls.
 function die(sides){const n=new Uint32Array(1),limit=Math.floor(4294967296/sides)*sides;do{crypto.getRandomValues(n);}while(n[0]>=limit);return n[0]%sides+1;}
-function attackDice(profile){return {d20:die(20),secondD20:die(20),damage:profile.damage.flatMap(p=>Array.from({length:p.count*2},()=>die(p.sides))).slice(0,profile.damage.reduce((n,p)=>n+p.count,0)),concentrationD20:die(20),masterySave:die(20),stunningSave:die(20)};}
+function attackDice(profile){
+ const d20=die(20),secondD20=die(20);
+ const parts=profile.damage.map(p=>({normal:Array.from({length:p.count},()=>die(p.sides)),extra:Array.from({length:p.count},()=>die(p.sides))}));
+ return {d20,secondD20,damage:parts.flatMap(p=>p.normal),criticalDamage:parts.flatMap(p=>[...p.normal,...p.extra]),concentrationD20:die(20),masterySave:die(20),stunningSave:die(20)};
+}
 document.getElementById('attack').onclick=()=>{
  if(state.pendingDefense){status.textContent='Resolve the pending defense first';return;}
  const active=state.actors.find(a=>a.id===state.order[state.index]);
  const profile=active.attacks.find(a=>a.id===document.getElementById('attack-profile').value);
  if(!profile||!selectedTarget){status.textContent='Choose a target and an equipped attack';return;}
- // Allocate enough dice for a critical hit; noncritical rolls use half.
- const d20=die(20),secondD20=die(20),critical=d20===20||secondD20===20;
- const dice={d20,secondD20,damage:profile.damage.flatMap(p=>Array.from({length:p.count*(critical?2:1)},()=>die(p.sides))),concentrationD20:die(20),masterySave:die(20),stunningSave:die(20)};
+ // The rules engine selects the correct dice pool after assessing roll mode.
+ const dice=attackDice(profile);
  issue('attack',{attackId:profile.id,targetId:selectedTarget},dice);
 };
 for(const [id,choice] of [['pass-reaction','pass'],['shield-reaction','shield'],['dodge-reaction','uncanny-dodge']])document.getElementById(id).onclick=()=>{
