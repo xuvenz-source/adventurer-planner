@@ -763,6 +763,24 @@
  };
  // Import a planner snapshot, never its descriptive rules text. Executable attack
  // and spell profiles must be supplied by the trusted rules catalogue.
+
+ // 2024 character advancement thresholds. Campaign XP is added to the
+ // minimum XP for the selected starting level; level changes are explicit.
+ const XP_THRESHOLDS=Object.freeze([0,300,900,2700,6500,14000,23000,34000,48000,64000,85000,100000,120000,140000,165000,195000,225000,265000,305000,355000]);
+ const xpThreshold=level=>{integer(level,'level',1);if(level>20)throw new RangeError('level exceeds 20');return XP_THRESHOLDS[level-1];};
+ const levelForXP=xp=>{integer(xp,'experience points');let level=1;while(level<20&&xp>=XP_THRESHOLDS[level])level++;return level;};
+ const sortedJSON=value=>JSON.stringify(value??null,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
+ const normalizeProgression=p=>{
+  if(p==null)return null;
+  const level=integer(p.level,'character level',1),startingLevel=integer(p.startingLevel??level,'starting level',1),startingXp=integer(p.startingXp??xpThreshold(startingLevel),'starting XP');
+  if(level>20||startingLevel>level||startingXp!==xpThreshold(startingLevel)||!['planner','demo'].includes(p.source)||!p.classLevels||Array.isArray(p.classLevels)||typeof p.classLevels!=='object')throw new RangeError('invalid character advancement history');
+  const classLevels=Object.fromEntries(Object.entries(p.classLevels).filter(([,n])=>n!==0));
+  if(Object.values(classLevels).some(n=>!Number.isSafeInteger(n)||n<1)||Object.values(classLevels).reduce((a,b)=>a+b,0)!==level)throw new RangeError('invalid character class levels');
+  classHitDice(classLevels);
+  if(p.source==='planner'&&(!p.identity||typeof p.identity.name!=='string'||typeof p.identity.origin!=='string'||typeof p.identity.equipment!=='string'||p.identity.origin.length>4096||p.identity.equipment.length>4096))throw new RangeError('invalid Planner advancement identity');
+  const history=p.history??null;if(history!==null&&(!Array.isArray(history)||history.length!==level||history.some(row=>!row||typeof row.classId!=='string'||!Object.hasOwn(classLevels,row.classId)||row.subclass!==null&&typeof row.subclass!=='string')||Object.entries(classLevels).some(([id,n])=>history.filter(row=>row.classId===id).length!==n)))throw new RangeError('invalid class history');
+  return {level,startingLevel,startingXp,classLevels,source:p.source,...(history?{history:history.map(row=>({classId:row.classId,subclass:row.subclass}))}:{}),...(p.source==='planner'?{identity:{name:p.identity.name,origin:p.identity.origin,equipment:p.identity.equipment}}:{})};
+ };
  const importCharacter=(snapshot,options={})=>{
   if(snapshot?.format!=='AdventurerPlanner2024'||snapshot.schemaVersion!==2)throw new RangeError('unsupported character export');
   const d=snapshot.derived;
@@ -833,7 +851,8 @@
   const supportedFeatures=new Set(['fighter:second wind','fighter:action surge','barbarian:rage','barbarian:reckless attack','rogue:cunning action','rogue:sneak attack','rogue:uncanny dodge','rogue:evasion','monk:evasion','monk:martial arts','monk:stunning strike',"monk:monk's focus","paladin:paladin's smite",'paladin:paladin smite']);
   for(const f of features)if(!supportedFeatures.has(f))unsupportedFeatures.push(f);
   const inventory=options.inventory===undefined?importCombatInventory(d.equipment):normalizeInventory(options.inventory);
-  const actor={id:options.id,inventory,uncannyDodge:has('rogue','uncanny dodge'),shieldSpell,shieldComponentsReady:options.shieldComponentsReady!==false,evasion:has('rogue','evasion')||has('monk','evasion'),team:options.team??'party',position:options.position?{...options.position}:null,initiative:options.initiative,dexterityModifier:mods.dex,name:d.identity.name,size,creatureType:options.creatureType??'humanoid',proficiencyBonus:d.proficiencyBonus,abilityModifiers:mods,savingThrowBonuses:saves,medicineBonus:d.skills?.medicine?.modifier??0,stealthBonus:d.skills?.stealth?.modifier??mods.dex,perceptionBonus:d.skills?.perception?.modifier??mods.wis,stealthDisadvantage:['Padded Armor','Padded','Scale Mail','Half Plate','Ring Mail','Chain Mail','Splint Armor','Splint','Plate Armor','Plate'].includes(d.equipment?.equipped?.armor),athleticsBonus:d.skills?.athletics?.modifier??mods.str,acrobaticsBonus:d.skills?.acrobatics?.modifier??mods.dex,deathSaveEnabled:true,hp:maxHp,maxHp,ac:c.armorClass,speed:c.speed,attacksPerAction:c.attacksPerAction,resistances,attacks,spells,spellSlots,spellSlotMaximums,pactSlots,pactSlotMaximum,hitDice:classHitDice(d.classLevels),classResources,classAbilities,sneakAttackDice:has('rogue','sneak attack')?Math.ceil(d.classLevels.rogue/2):0,twoWeaponFighting:options.twoWeaponFighting??rows.some(r=>r.extraAttack&&r.notes?.includes('Two-Weapon Fighting')),heavyArmor:options.heavyArmor??['Ring Mail','Chain Mail','Splint Armor','Plate Armor'].includes(d.equipment?.equipped?.armor),freeHands:options.freeHands??(typeof d.equipment?.equipped?.main==='string'&&typeof d.equipment?.equipped?.offhand==='string'?Number(!d.equipment.equipped.main)+Number(!d.equipment.equipped.offhand&&!IMPORT_WEAPONS[d.equipment.equipped.main]?.[3].includes('2H')):0)};
+  const progression=normalizeProgression({level,classLevels:d.classLevels,source:'planner',history:Array.isArray(d.progression)&&d.progression.length===level?d.progression.map(row=>({classId:row.classId,subclass:row.subclass??null})):null,identity:{name:String(d.identity.name??''),origin:sortedJSON({species:d.identity.species??snapshot.species??null,background:d.identity.background??snapshot.background??null,variant:d.identity.lineage??d.identity.variant??snapshot.variant??null}),equipment:sortedJSON(d.equipment?.equipped??{})}});
+  const actor={id:options.id,progression,inventory,uncannyDodge:has('rogue','uncanny dodge'),shieldSpell,shieldComponentsReady:options.shieldComponentsReady!==false,evasion:has('rogue','evasion')||has('monk','evasion'),team:options.team??'party',position:options.position?{...options.position}:null,initiative:options.initiative,dexterityModifier:mods.dex,name:d.identity.name,size,creatureType:options.creatureType??'humanoid',proficiencyBonus:d.proficiencyBonus,abilityModifiers:mods,savingThrowBonuses:saves,medicineBonus:d.skills?.medicine?.modifier??0,stealthBonus:d.skills?.stealth?.modifier??mods.dex,perceptionBonus:d.skills?.perception?.modifier??mods.wis,stealthDisadvantage:['Padded Armor','Padded','Scale Mail','Half Plate','Ring Mail','Chain Mail','Splint Armor','Splint','Plate Armor','Plate'].includes(d.equipment?.equipped?.armor),athleticsBonus:d.skills?.athletics?.modifier??mods.str,acrobaticsBonus:d.skills?.acrobatics?.modifier??mods.dex,deathSaveEnabled:true,hp:maxHp,maxHp,ac:c.armorClass,speed:c.speed,attacksPerAction:c.attacksPerAction,resistances,attacks,spells,spellSlots,spellSlotMaximums,pactSlots,pactSlotMaximum,hitDice:classHitDice(d.classLevels),classResources,classAbilities,sneakAttackDice:has('rogue','sneak attack')?Math.ceil(d.classLevels.rogue/2):0,twoWeaponFighting:options.twoWeaponFighting??rows.some(r=>r.extraAttack&&r.notes?.includes('Two-Weapon Fighting')),heavyArmor:options.heavyArmor??['Ring Mail','Chain Mail','Splint Armor','Plate Armor'].includes(d.equipment?.equipped?.armor),freeHands:options.freeHands??(typeof d.equipment?.equipped?.main==='string'&&typeof d.equipment?.equipped?.offhand==='string'?Number(!d.equipment.equipped.main)+Number(!d.equipment.equipped.offhand&&!IMPORT_WEAPONS[d.equipment.equipped.main]?.[3].includes('2H')):0)};
   // Reuse the encounter validator so malformed snapshots fail before gameplay.
   if(!options.position||!Number.isSafeInteger(options.position.x)||!Number.isSafeInteger(options.position.y)||!Number.isSafeInteger(options.initiative))throw new RangeError('encounter placement and initiative required');
   createEncounter({actors:[actor],grid:{width:options.position.x+1,height:options.position.y+1}});
@@ -881,14 +900,14 @@
   return d;
  };
  const normalizeStory=story=>{
-  const definition=readCampaignDefinition(story.definition),sceneIndex=integer(story.sceneIndex,'story scene index'),finished=story.finished===true;
-  if(sceneIndex>=definition.scenes.length||typeof story.finished!=='boolean'||!Array.isArray(story.ledger)||story.ledger.length!==sceneIndex+(finished?1:0)||finished&&sceneIndex!==definition.scenes.length-1)throw new RangeError('Invalid story progress');
+  const definition=readCampaignDefinition(story.definition),sceneIndex=integer(story.sceneIndex,'story scene index'),finished=story.finished===true,rewardClaimed=story.rewardClaimed??finished;
+  if(sceneIndex>=definition.scenes.length||typeof story.finished!=='boolean'||!Array.isArray(story.ledger)||typeof rewardClaimed!=='boolean'||story.ledger.length!==sceneIndex+(rewardClaimed?1:0)||finished&&(!rewardClaimed||sceneIndex!==definition.scenes.length-1))throw new RangeError('Invalid story progress');
   const ledger=story.ledger.map((e,i)=>{
    const scene=definition.scenes[i],reward=scene.reward;
    if(e?.sceneId!==scene.id||e.xpPerCharacter!==reward.xpPerCharacter||e.goldPieces!==reward.goldPieces||!Array.isArray(e.recipientIds)||new Set(e.recipientIds).size!==e.recipientIds.length||e.recipientIds.some(id=>typeof id!=='string'||!Object.hasOwn(scene.placements,id)))throw new RangeError('Invalid story reward ledger');
    return {sceneId:e.sceneId,xpPerCharacter:e.xpPerCharacter,goldPieces:e.goldPieces,recipientIds:[...e.recipientIds]};
   });
-  return {definition,sceneIndex,finished,ledger};
+  return {definition,sceneIndex,finished,rewardClaimed,ledger};
  };
  const normalizeCampaign=campaign=>{
   const elapsedSeconds=integer(campaign?.elapsedSeconds??integer(campaign?.elapsedMinutes??0,'campaign elapsed minutes')*60,'campaign elapsed seconds'),elapsedMinutes=Math.floor(elapsedSeconds/60);
@@ -981,7 +1000,8 @@
    for(const p of attacks){if(p.ammoKey!=null&&!Object.values(AMMO_TYPES).includes(p.ammoKey)||p.inventoryKey!=null&&!Object.keys(IMPORT_WEAPONS).some(n=>n.toLowerCase()===p.inventoryKey)||inventory!=null&&p.thrown&&!p.inventoryKey)throw new RangeError('invalid attack inventory binding');}
    const stealthBonus=a.stealthBonus??abilityModifiers.dex,perceptionBonus=a.perceptionBonus??abilityModifiers.wis,passivePerception=a.passivePerception??10+perceptionBonus;
    if(![stealthBonus,perceptionBonus,passivePerception].every(Number.isSafeInteger))throw new RangeError('invalid detection statistics');
-   const runtime={id:a.id,dexterityModifier:a.dexterityModifier,stealthBonus,perceptionBonus,passivePerception,stealthDisadvantage:a.stealthDisadvantage===true,inventory,uncannyDodge:a.uncannyDodge===true,shieldSpell:a.shieldSpell===true,shieldComponentsReady:a.shieldComponentsReady!==false,evasion:a.evasion===true,spentAmmunition:{},name:a.name??a.id,size,abilityModifiers,freeHands,athleticsBonus,acrobaticsBonus,proficiencyBonus:proficiencyBonusValue,classResources,classAbilities,stunningStrikeTurn:null,rage:null,reckless:false,heavyArmor:a.heavyArmor===true,creatureType:a.creatureType??null,sneakAttackDice:integer(a.sneakAttackDice??0,'Sneak Attack dice'),sneakAttackTurn:null,twoWeaponFighting:a.twoWeaponFighting===true,spells,spellSlots,spellSlotMaximums,pactSlots,pactSlotMaximum,hitDice,savingThrowBonuses,conditionImmunities,spellConditionAdded:[],reactionAvailable:true,dodging:false,team:a.team??a.id,medicineBonus:a.medicineBonus??0,deathSaveEnabled:a.deathSaveEnabled===true,dead:false,stable:false,deathSuccesses:0,deathFailures:0,unconsciousFromZero:false,hp,maxHp,temporaryHp:integer(a.temporaryHp??0,'temporary HP'),ac:integer(a.ac,'AC'),speed:integer(a.speed,'speed'),position:p,conditions,attacks,attacksPerAction:integer(a.attacksPerAction??1,'attacks per action',1),resistances:defenses('resistances'),immunities:defenses('immunities'),vulnerabilities:defenses('vulnerabilities'),constitutionSaveBonus:savingThrowBonuses.con,concentration:hp===0||conditionEffects(conditions).incapacitated||!a.concentration?null:{spellId:a.concentration.spellId}};
+   const progression=normalizeProgression(a.progression);if(progression&&proficiencyBonus(progression.level)!==proficiencyBonusValue)throw new RangeError('character proficiency does not match level');
+   const runtime={id:a.id,...(progression?{progression}:{}),dexterityModifier:a.dexterityModifier,stealthBonus,perceptionBonus,passivePerception,stealthDisadvantage:a.stealthDisadvantage===true,inventory,uncannyDodge:a.uncannyDodge===true,shieldSpell:a.shieldSpell===true,shieldComponentsReady:a.shieldComponentsReady!==false,evasion:a.evasion===true,spentAmmunition:{},name:a.name??a.id,size,abilityModifiers,freeHands,athleticsBonus,acrobaticsBonus,proficiencyBonus:proficiencyBonusValue,classResources,classAbilities,stunningStrikeTurn:null,rage:null,reckless:false,heavyArmor:a.heavyArmor===true,creatureType:a.creatureType??null,sneakAttackDice:integer(a.sneakAttackDice??0,'Sneak Attack dice'),sneakAttackTurn:null,twoWeaponFighting:a.twoWeaponFighting===true,spells,spellSlots,spellSlotMaximums,pactSlots,pactSlotMaximum,hitDice,savingThrowBonuses,conditionImmunities,spellConditionAdded:[],reactionAvailable:true,dodging:false,team:a.team??a.id,medicineBonus:a.medicineBonus??0,deathSaveEnabled:a.deathSaveEnabled===true,dead:false,stable:false,deathSuccesses:0,deathFailures:0,unconsciousFromZero:false,hp,maxHp,temporaryHp:integer(a.temporaryHp??0,'temporary HP'),ac:integer(a.ac,'AC'),speed:integer(a.speed,'speed'),position:p,conditions,attacks,attacksPerAction:integer(a.attacksPerAction??1,'attacks per action',1),resistances:defenses('resistances'),immunities:defenses('immunities'),vulnerabilities:defenses('vulnerabilities'),constitutionSaveBonus:savingThrowBonuses.con,concentration:hp===0||conditionEffects(conditions).incapacitated||!a.concentration?null:{spellId:a.concentration.spellId}};
    if(hp===0){if(!runtime.deathSaveEnabled)return markDead(runtime);return {...runtime,unconsciousFromZero:!conditions.includes('unconscious'),conditions:setCondition(setCondition(conditions,'unconscious'),'prone')};}
    return runtime;
   });
@@ -1128,34 +1148,75 @@
   const d=readCampaignDefinition(definition),scene=d.scenes[0];
   if(!Array.isArray(party)||!party.length||party.some(a=>a.team!=='party'||a.dead||a.hp<=0)||!party.some(a=>a.id==='adventurer'))throw new RangeError('A conscious starting party is required');
   for(const stage of d.scenes)storyPartyPlacement(party,stage);
-  return createEncounter({actors:[...storyPartyPlacement(party,scene),...scene.enemies],grid:scene.grid,rules,campaign:{elapsedMinutes:scene.travelMinutes??0,story:{definition:d,sceneIndex:0,finished:false,ledger:[]}}});
+  return createEncounter({actors:[...storyPartyPlacement(party,scene),...scene.enemies],grid:scene.grid,rules,campaign:{elapsedMinutes:scene.travelMinutes??0,story:{definition:d,sceneIndex:0,finished:false,rewardClaimed:false,ledger:[]}}});
  };
  const storyProgress=state=>{
   const story=state?.campaign?.story;if(!story)return null;
   const scene=story.definition.scenes[story.sceneIndex],xpByActor={};let goldPieces=0;
   for(const entry of story.ledger){goldPieces+=entry.goldPieces;for(const id of entry.recipientIds)xpByActor[id]=(xpByActor[id]||0)+entry.xpPerCharacter;}
-  return {title:story.definition.title,scene,index:story.sceneIndex,total:story.definition.scenes.length,finished:story.finished,xpByActor,goldPieces};
+  return {title:story.definition.title,scene,index:story.sceneIndex,total:story.definition.scenes.length,finished:story.finished,rewardClaimed:story.rewardClaimed??story.finished,xpByActor,goldPieces};
  };
- const advanceStoryCampaign=(state,expectedRevision=state.revision)=>{
-  if(expectedRevision!==state.revision)throw new RangeError('Stale campaign revision');
-  const settled=settleCombatClock(state),campaign=settled.campaign,story=campaign.story;
-  if(!story||story.finished)throw new RangeError('No unfinished story campaign');
+
+ const characterProgress= (state,actorId='adventurer')=>{
+  const a=state?.actors?.find(x=>x.id===actorId),p=a?.progression;if(!p||a.team!=='party')return null;
+  const earnedXP=storyProgress(state)?.xpByActor[actorId]??0,totalXP=p.startingXp+earnedXP,eligibleLevel=levelForXP(totalXP),nextThreshold=p.level<20?xpThreshold(p.level+1):null;
+  return {level:p.level,startingLevel:p.startingLevel,startingXP:p.startingXp,earnedXP,totalXP,eligibleLevel,nextThreshold,xpToNext:nextThreshold===null?null:Math.max(0,nextThreshold-totalXP),eligible:eligibleLevel>p.level&&!a.dead,source:p.source};
+ };
+ const assertStoryDowntime=state=>{
   if(encounterOutcome(state)!=='victory'||state.recovery?.shortRestOpen)throw new RangeError('Encounter not ready to advance');
   const party=state.actors.filter(a=>a.team==='party');
   if(party.some(needsDeathSave)||!party.some(a=>a.id==='adventurer'&&!a.dead&&a.hp>0))throw new RangeError('Resolve death saves and recover the Adventurer before advancing');
-  const scene=story.definition.scenes[story.sceneIndex],finished=story.sceneIndex===story.definition.scenes.length-1;
-  const reward={sceneId:scene.id,xpPerCharacter:scene.reward.xpPerCharacter,goldPieces:scene.reward.goldPieces,recipientIds:party.filter(a=>!a.dead).map(a=>a.id)};
-  const ledger=[...story.ledger,reward],nextStory={...story,sceneIndex:finished?story.sceneIndex:story.sceneIndex+1,finished,ledger};
-  const event={type:'story-reward',...reward,round:state.round,revision:state.revision+1};
+  return party;
+ };
+ const claimStoryReward=(state,expectedRevision=state.revision)=>{
+  if(expectedRevision!==state.revision)throw new RangeError('Stale campaign revision');
+  const party=assertStoryDowntime(state),settled=settleCombatClock(state),campaign=settled.campaign,story=campaign.story;
+  if(!story||story.finished||story.rewardClaimed)throw new RangeError('No unclaimed story reward');
+  const scene=story.definition.scenes[story.sceneIndex],reward={sceneId:scene.id,xpPerCharacter:scene.reward.xpPerCharacter,goldPieces:scene.reward.goldPieces,recipientIds:party.filter(a=>!a.dead).map(a=>a.id)},revision=state.revision+1;
+  return {state:{...settled,revision,campaign:{...campaign,story:{...story,rewardClaimed:true,ledger:[...story.ledger,reward]}}},events:[{type:'story-reward',...reward,round:state.round,revision}]};
+ };
+ const advanceStoryCampaign=(state,expectedRevision=state.revision)=>{
+  if(expectedRevision!==state.revision)throw new RangeError('Stale campaign revision');
+  const party=assertStoryDowntime(state),initial=normalizeCampaign(state.campaign).story;
+  if(!initial||initial.finished)throw new RangeError('No unfinished story campaign');
+  const claimed=initial.rewardClaimed?{state:settleCombatClock(state),events:[]}:claimStoryReward(state,expectedRevision);
+  const settled=claimed.state,campaign=settled.campaign,story=campaign.story;
+  const finished=story.sceneIndex===story.definition.scenes.length-1,nextStory={...story,sceneIndex:finished?story.sceneIndex:story.sceneIndex+1,finished,rewardClaimed:finished};
   if(finished){
    const fallen=[...campaign.fallen];for(const a of party.filter(a=>a.dead))if(!fallen.some(f=>f.id===a.id))fallen.push({id:a.id,name:a.name});
-   const next={...settled,revision:state.revision+1,campaign:{...campaign,fallen,story:nextStory}};
-   return {state:next,events:[event,{type:'campaign-completed',round:state.round,revision:next.revision}]};
+   const next={...settled,revision:settled.revision+1,campaign:{...campaign,fallen,story:nextStory}};
+   return {state:next,events:[...claimed.events,{type:'campaign-completed',round:state.round,revision:next.revision}]};
   }
   const nextScene=story.definition.scenes[nextStory.sceneIndex];
   storyPartyPlacement(party.filter(a=>!a.dead),nextScene);
   const next=carryEncounter({...settled,campaign:{...campaign,story:nextStory}}, {actors:nextScene.enemies,grid:nextScene.grid,placements:nextScene.placements,travelMinutes:nextScene.travelMinutes??0});
-  return {state:next,events:[event,{type:'story-scene-started',sceneId:nextScene.id,round:next.round,revision:next.revision}]};
+  return {state:next,events:[...claimed.events,{type:'story-scene-started',sceneId:nextScene.id,round:next.round,revision:next.revision}]};
+ };
+ // Reuse Planner's validated character export for the new level. A campaign
+ // actor's spent resources are preserved; this is not a resupply or rest.
+ const levelUpFromPlanner=(state,{actorId='adventurer',snapshot,expectedRevision=state.revision})=>{
+  if(expectedRevision!==state.revision)throw new RangeError('Stale campaign revision');
+  assertStoryDowntime(state);
+  const old=state.actors.find(a=>a.id===actorId),progress=characterProgress(state,actorId);
+  if(!old||old.hp<=0||old.dead||!progress?.eligible||progress.source!=='planner')throw new RangeError('Character is not eligible for a Planner level-up');
+  const imported=importCharacter(snapshot,{id:old.id,team:'party',position:old.position,initiative:state.order.length-state.order.indexOf(old.id),inventory:old.inventory});
+  const p=old.progression,q=imported.actor.progression;
+  if(q.level!==p.level+1||q.level>progress.eligibleLevel)throw new RangeError('Import exactly the next eligible character level');
+  if(sortedJSON(p.identity)!==sortedJSON(q.identity))throw new RangeError('Character origin, name or equipped items changed');
+  if(Object.keys(p.classLevels).some(id=>(q.classLevels[id]??0)<p.classLevels[id]))throw new RangeError('Existing class levels cannot be removed');
+  if(p.history&&(!q.history||p.history.some((row,i)=>row.classId!==q.history[i].classId||row.subclass!==null&&row.subclass!==q.history[i].subclass)))throw new RangeError('Existing class and subclass history cannot be changed');
+  if(imported.actor.maxHp<old.maxHp)throw new RangeError('Maximum HP cannot decrease on this advancement');
+  const settled=settleCombatClock(state),current=settled.actors.find(a=>a.id===actorId);
+  if(settled.activeEffects.some(e=>e.casterId===actorId&&!imported.actor.spells.some(sp=>sp.id===e.spellId&&sp.effectKey===(e.effectKey??e.spellId))))throw new RangeError('Wait for active spells whose profiles changed to expire before advancing');
+  const fresh=createEncounter({actors:[imported.actor],grid:state.grid}).actors[0];
+  const remaining=(oldMax=0,oldRemaining=0,newMax=0)=>Math.max(0,newMax-Math.max(0,oldMax-oldRemaining));
+  const hitDice=fresh.hitDice.map(pool=>{const prior=current.hitDice.find(x=>x.sides===pool.sides);return {...pool,remaining:remaining(prior?.max,prior?.remaining,pool.max)};});
+  const spellSlots=fresh.spellSlotMaximums.map((max,i)=>remaining(current.spellSlotMaximums[i],current.spellSlots[i],max));
+  const pactSlots=fresh.pactSlots?{...fresh.pactSlots,remaining:remaining(current.pactSlotMaximum,current.pactSlots?.remaining,fresh.pactSlotMaximum)}:null;
+  const classResources=Object.fromEntries(Object.entries(fresh.classResources).map(([id,resource])=>{const prior=current.classResources[id];return [id,{...resource,remaining:remaining(prior?.max,prior?.remaining,resource.max)}];}));
+  const nextActor={...fresh,progression:{...q,startingLevel:p.startingLevel,startingXp:p.startingXp},hp:current.hp,temporaryHp:current.temporaryHp,inventory:current.inventory,spentAmmunition:current.spentAmmunition,conditions:current.conditions,spellConditionAdded:current.spellConditionAdded,concentration:current.concentration,reactionAvailable:current.reactionAvailable,hitDice,spellSlots,pactSlots,classResources};
+  const revision=state.revision+1,next={...settled,revision,actors:settled.actors.map(a=>a.id===actorId?nextActor:a)};
+  return {state:next,coverage:imported.coverage,events:[{type:'character-level-up',actorId,fromLevel:p.level,toLevel:q.level,totalXP:progress.totalXP,round:state.round,revision}]};
  };
  // Campaign checkpoints are portable JSON snapshots of resolved simulation state.
  // Outstanding reactions are deliberately excluded: a checkpoint is never an
@@ -1192,7 +1253,8 @@
   // Reuse the authoritative actor/profile validation without rebuilding dynamic
   // state; temporary unique cells also allow fallen tokens to share a cell.
   createEncounter({actors:s.actors.map((a,i)=>({...a,position:{x:0,y:i},initiative:s.order.length-s.order.indexOf(a.id)})),grid:{width:1,height:s.actors.length},rules:s.rules,campaign:s.campaign});
-  require(plainObject(s.campaign)&&plainObject(s.recovery),'campaign recovery metadata');normalizeCampaign(s.campaign);if(s.campaign.combatSettled===true)require(!!encounterOutcome(s),'settled clock outside finished combat');if(s.campaign.story)require(s.campaign.story.sceneIndex===s.campaign.encounterNumber-1&&(!s.campaign.story.finished||encounterOutcome(s)==='victory'),'story encounter progress');
+  require(plainObject(s.campaign)&&plainObject(s.recovery),'campaign recovery metadata');normalizeCampaign(s.campaign);if(s.campaign.combatSettled===true)require(!!encounterOutcome(s),'settled clock outside finished combat');if(s.campaign.story)require(s.campaign.story.sceneIndex===s.campaign.encounterNumber-1&&(!(s.campaign.story.finished||s.campaign.story.rewardClaimed)||encounterOutcome(s)==='victory'),'story encounter progress');
+  for(const a of s.actors)if(a.progression){const progress=characterProgress(s,a.id);require(progress&&progress.eligibleLevel>=progress.level,'character XP progression');}
   const rules=normalizeEncounterRules(s.rules);require(plainObject(s.rules)&&rules.criticalMode===s.rules.criticalMode&&rules.criticalScope===s.rules.criticalScope,'critical rules');
   const rec=s.recovery;require(bool(rec.ammoRecovered)&&bool(rec.shortRestOpen)&&num(rec.shortRests)&&num(rec.longRests)&&Array.isArray(rec.participants)&&new Set(rec.participants).size===rec.participants.length&&rec.participants.every(id=>actor(id)?.team==='party')&&(rec.shortRestOpen?rec.participants.length>0:rec.participants.length===0),'rest state');
   require(!rec.shortRestOpen||encounterOutcome(s)==='victory','rest outside victory');
@@ -1881,5 +1943,5 @@
    return accept({...update(patches,nextTurn),activeEffects:result.activeEffects},[result.event,...result.extraEvents]);
   }catch(error){if(error instanceof TypeError||error instanceof RangeError)return reject('invalid-input');throw error;}
  };
- return Object.freeze({version:1,campaignTime,longRestWaitSeconds,effectRemainingSeconds,readCampaignDefinition,startStoryCampaign,storyProgress,advanceStoryCampaign,createCampaignSave,readCampaignSave,campaignCheckpointReady,encounterOutcome,recoveryCommand,continueEncounter,classHitDice,perceptionView,importCharacter,recoverSpentAmmunition,modifier,proficiencyBonus,check,attack,savingThrow,skillCheck,applyDamage,heal,grantTemporaryHitPoints,spend,initiativeOrder,startTurn,spendTurn,gridDistance,advanceTurn,CONDITIONS,setCondition,concentrationCheckDC,startConcentration,endConcentration,concentrationSave,spendSpellSlot,restoreSpellSlots,restoreHitPoints,rollMode,chooseD20,conditionEffects,attackRollMode,movementCost,DAMAGE_TYPES,damageAfterDefenses,rollDamage,rollExplodingDamage,normalizeExplodingProfile,normalizeEncounterRules,criticalModeFor,traceCells,targetCover,attackRange,combatDamage,recoverCombatant,deathSave,stabilizeCombatant,isDodging,combatSavingThrow,opportunityCandidates,normalizeSpell,areaContains,selectAreaTargets,effectiveAC,effectiveSpeed,effectModifier,MASTERIES,recoverClassResources,forcedMove,zoneContains,createEncounter,encounterCommand});
+ return Object.freeze({version:1,xpThreshold,levelForXP,characterProgress,claimStoryReward,levelUpFromPlanner,campaignTime,longRestWaitSeconds,effectRemainingSeconds,readCampaignDefinition,startStoryCampaign,storyProgress,advanceStoryCampaign,createCampaignSave,readCampaignSave,campaignCheckpointReady,encounterOutcome,recoveryCommand,continueEncounter,classHitDice,perceptionView,importCharacter,recoverSpentAmmunition,modifier,proficiencyBonus,check,attack,savingThrow,skillCheck,applyDamage,heal,grantTemporaryHitPoints,spend,initiativeOrder,startTurn,spendTurn,gridDistance,advanceTurn,CONDITIONS,setCondition,concentrationCheckDC,startConcentration,endConcentration,concentrationSave,spendSpellSlot,restoreSpellSlots,restoreHitPoints,rollMode,chooseD20,conditionEffects,attackRollMode,movementCost,DAMAGE_TYPES,damageAfterDefenses,rollDamage,rollExplodingDamage,normalizeExplodingProfile,normalizeEncounterRules,criticalModeFor,traceCells,targetCover,attackRange,combatDamage,recoverCombatant,deathSave,stabilizeCombatant,isDodging,combatSavingThrow,opportunityCandidates,normalizeSpell,areaContains,selectAreaTargets,effectiveAC,effectiveSpeed,effectModifier,MASTERIES,recoverClassResources,forcedMove,zoneContains,createEncounter,encounterCommand});
 });
