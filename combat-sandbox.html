@@ -289,7 +289,7 @@ function renderStory(outcome){
      try{
       if(state!==pending.expectedState)throw Error('Campaign changed since review. Select the export again.');
       const result=R.levelUpFromPlanner(state,{snapshot:pending.snapshot,expectedRevision:pending.revision});
-      pending=null;state=result.state;history.push(...result.events);
+      plannerSnapshot=pending.snapshot;pending=null;state=result.state;history.push(...result.events);
       status.textContent='Character advanced to level '+R.characterProgress(state).level+' · Unsupported features: '+result.coverage.unsupportedFeatures.length;
       render();saveCheckpoint();
      }catch(error){pending=null;confirm.disabled=true;status.textContent='Level-up rejected: '+error.message;}
