@@ -39,7 +39,7 @@ body{max-width:none;width:100%;margin:0;padding:12px 16px 150px}
  <div class="end-group"><button id="end">End turn</button><span id="turn-resources"></span></div>
  <div class="reaction-controls" aria-label="Pending reaction"><button id="pass-reaction" hidden>Decline reaction</button><button id="opportunity-reaction" hidden>Opportunity attack</button><button id="shield-reaction" hidden>Shield reaction</button><button id="dodge-reaction" hidden>Uncanny Dodge</button></div>
  <span id="status" role="status" aria-live="polite" class="sr-only"></span>
-</div></section><section class="combat-sidebar"><h2 id="round-heading">Round 1</h2><div id="summary" hidden></div><div id="log" aria-live="polite"></div></section></div>
+</div></section><section class="combat-sidebar"><h2 id="round-heading">Round 1</h2><details><summary>Level 4 party equipment</summary><div id="party-loadouts"></div></details><div id="summary" hidden></div><div id="log" aria-live="polite"></div></section></div>
 <script src="./adventurer-rules.js"></script><script>
 'use strict';
 const R=window.AdventurerRules||window.adventurerRules;
@@ -84,6 +84,7 @@ function reset(player){
   'ally-support':{className:'Cleric 4',armor:'Scale Mail',shield:'Shield',weapons:['Mace','Holy Symbol'],abilities:{str:14,dex:14,con:14,int:10,wis:16,cha:10}},
   'ally-skirmisher':{className:'Rogue 4',armor:'Studded Leather',shield:null,weapons:['Rapier','Shortbow','Arrows','Thieves’ Tools'],abilities:{str:10,dex:18,con:14,int:12,wis:12,cha:10}}
  };
+ const loadoutPanel=document.getElementById('party-loadouts');loadoutPanel.replaceChildren();for(const [id,kit] of Object.entries(loadouts)){const p=document.createElement('p');p.textContent=(id==='adventurer'&&player?'Imported Adventurer':id.replace('ally-',''))+' — '+(id==='adventurer'&&player?'Imported character equipment':kit.className+': '+kit.armor+(kit.shield?', '+kit.shield:'')+'; '+kit.weapons.join(', '));loadoutPanel.append(p);}
  allies[2].sneakAttackDice=2;
  // 2025 MM/SRD stat blocks, 2 Ogres (450 XP each), Warrior Veteran (700 XP),
  // and 2 Goblin Bosses (200 XP each) = 2,000 XP: High for four level-4 PCs.
@@ -448,6 +449,7 @@ document.querySelector('#file').onchange=async e=>{
  const file=e.target.files?.[0];if(!file)return;
  try{
   const snapshot=JSON.parse(await file.text());
+  if(snapshot?.derived?.identity?.level!==4)throw new RangeError('This encounter requires a level 4 imported Adventurer');
   const imported=R.importCharacter(snapshot,{id:'adventurer',team:'party',position:{x:1,y:3},initiative:15});
   const actor={...imported.actor,id:'adventurer',team:'party'};
   reset(actor);status.textContent='Imported character. Unsupported mechanics: '+(imported.coverage.unsupportedFeatures?.length||0)+' features, '+(imported.coverage.unsupportedSpells?.length||0)+' spells.';
