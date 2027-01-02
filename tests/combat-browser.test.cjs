@@ -340,6 +340,7 @@ function levelFixture(level,{name='Adventurer',species='Human',cls='wizard'}={})
  const progressionUI=await page.evaluate(()=>({outcome:encounterOutcome(state),story:R.storyProgress(state),restingHidden:document.getElementById('nav-resting').hidden,recoveryHidden:document.getElementById('recovery-panel').hidden,recoveryButtons:[...document.querySelectorAll('#recovery-panel button')].map(b=>b.textContent),actors:state.actors.map(a=>({id:a.id,team:a.team,hp:a.hp,dead:a.dead}))}));
  assert.equal(progressionUI.outcome,'victory','Expected post-level-up victory before continuing: '+JSON.stringify(progressionUI));
  assert.ok(progressionUI.recoveryButtons.includes('Continue story'),'Story continuation missing after level-up: '+JSON.stringify(progressionUI));
+ await page.locator('[data-nav="resting"]').click();
  await page.getByRole('button',{name:'Continue story',exact:true}).click();
  assert.equal(await page.evaluate(()=>R.characterProgress(state).totalXP),6500);
  assert.equal(await page.evaluate(()=>R.characterProgress(state).level),5);
