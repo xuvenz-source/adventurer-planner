@@ -823,8 +823,7 @@ function renderCombatantStatus(){
  if(target&&target.id!==player?.id)describe(target);
 }
 function render(){
- renderNavigation();
- syncStoryGold();renderCampaignInventory(encounterOutcome(state));
+ syncStoryGold();renderCampaignInventory(encounterOutcome(state));renderNavigation();
  board.replaceChildren();const active=state.order[state.index];
  const aimed=chosenSpell(),caster=state.actors.find(a=>a.id==='adventurer');
  const previewOrigin=active==='adventurer'&&aimed?.area&&spellControl('spell-choice').closest('details')?.open?(aimed.area.origin==='caster'?caster.position:spellOrigin):null;
