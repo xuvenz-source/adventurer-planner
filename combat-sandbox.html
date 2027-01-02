@@ -1181,7 +1181,7 @@ if(!R){status.textContent='Rules engine unavailable';}else{
   }catch(error){status.textContent='Start Game failed: '+error.message;}
  }
  let restored=launched,problem=null;
- try{checkpointRaw=localStorage.getItem(CAMPAIGN_KEY);checkpointKnown=true;if(checkpointRaw!==null){resumeBrowserCheckpoint();restored=true;}}catch(error){problem=error.message;}
- if(!restored){reset(undefined,null,!problem);if(problem)checkpointStatus('Could not restore browser checkpoint: '+problem+'. You can import a portable save.');}
+ if(!launched&&new URLSearchParams(location.search).get('start')!=='1')try{checkpointRaw=localStorage.getItem(CAMPAIGN_KEY);checkpointKnown=true;if(checkpointRaw!==null){resumeBrowserCheckpoint();restored=true;}}catch(error){problem=error.message;}
+ if(!restored&&new URLSearchParams(location.search).get('start')!=='1'){reset(undefined,null,!problem);if(problem)checkpointStatus('Could not restore browser checkpoint: '+problem+'. You can import a portable save.');}
 }
 </script></body></html>
