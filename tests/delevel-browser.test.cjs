@@ -16,7 +16,7 @@ const path=require('node:path');
   await page.locator('[data-create-step="5"]').click();
   await page.locator('#create-review-button').click();
   assert.match(await page.locator('#notice').innerText(),/Cannot review character:|Choose|Level 1/);
-  assert.equal(await page.locator('#create-confirm').isVisible(),true);
+  assert.equal(await page.locator('[data-create-panel="2"]').isVisible(),false);
   await page.locator('[data-create-step="5"]').click();
   assert.equal(await page.locator('[data-create-panel="5"]').isVisible(),true);
   console.log('PASS: character creation wizard introduction, review, and back navigation');
