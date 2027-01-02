@@ -1634,6 +1634,15 @@
     return accept(update(new Map([[incoming.id,{...incoming,reactionAvailable:true,dodging:false}]]),combatTurn(incoming),next),{type:'turn-ended',nextActorId:incoming.id});
    }
    if(actor.hp<=0||actor.dead)return reject('actor-down');
+   if(command.type==='drink-healing-potion'){
+    if(actor.team!=='party')return reject('not-party-member');
+    if(actor.hp>=actor.maxHp)return reject('full-hit-points');
+    if(!Array.isArray(dice.healing)||dice.healing.length!==2||dice.healing.some(n=>!Number.isSafeInteger(n)||n<1||n>4))return reject('invalid-potion-dice');
+    const spent=spendTurn(turn,'bonusAction');
+    if(!spent.ok)return reject(spent.reason);
+    const healed=Math.min(actor.maxHp,actor.hp+dice.healing[0]+dice.healing[1]+2);
+    return accept(update(new Map([[actor.id,{...actor,hp:healed}]]),spent.turn),{type:'potion-consumed',healing:healed-actor.hp,hpBefore:actor.hp,hpAfter:healed});
+   }
    if(command.type==='move'){
     const destination=command.destination;
     if(!destination||!Number.isSafeInteger(destination.x)||!Number.isSafeInteger(destination.y)||destination.x<0||destination.y<0||destination.x>=state.grid.width||destination.y>=state.grid.height)return reject('out-of-bounds');
