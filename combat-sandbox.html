@@ -253,13 +253,19 @@ function renderStory(outcome){
        return name+': '+(Number.isFinite(score)?score:'?')+' ('+(modifier>=0?'+':'')+(Number.isFinite(modifier)?modifier:'?')+')';
       });
       const featNames=(d.feats||[]).map(x=>typeof x==='string'?x:x?.name).filter(Boolean);
-      const currentAbilities=player?.abilities||{};
+      const currentAbilities=plannerSnapshot?.derived?.abilities||player?.abilities||{};
       const changedAbilities=Object.entries(d.abilities||{}).flatMap(([name,entry])=>{
        const previous=currentAbilities[name]??currentAbilities[name.slice(0,3)];
        const oldScore=Number(typeof previous==='number'?previous:previous?.score);
        const newScore=Number(entry?.score);
        return Number.isFinite(oldScore)&&Number.isFinite(newScore)&&oldScore!==newScore?[name+': '+oldScore+' → '+newScore]:[];
       });
+      const priorFeats=(plannerSnapshot?.derived?.feats||[]).map(x=>typeof x==='string'?x:x?.name).filter(Boolean);
+      const newlyAcquiredFeats=featNames.filter(name=>!priorFeats.includes(name));
+      const previousFeatures=(plannerSnapshot?.derived?.features||[]).map(x=>x.name||x.title).filter(Boolean);
+      const newlyAcquiredFeatures=(d.features||[]).map(x=>x.name||x.title).filter(name=>name&&!previousFeatures.includes(name));
+      const previousSpells=(plannerSnapshot?.derived?.spellcasting?.spellEntries||[]).map(x=>x.name).filter(Boolean);
+      const newlyAcquiredSpells=(d.spellcasting?.spellEntries||[]).map(x=>x.name).filter(name=>name&&!previousSpells.includes(name));
       const oldResources=player?.resources||{};
       const resourceChanges=(d.resources||[]).map(x=>{
        const before=oldResources[x.id];
@@ -273,6 +279,9 @@ function renderStory(outcome){
        'Ability score changes: '+(changedAbilities.join('; ')||'None identified from campaign data'),
        'Ability scores and modifiers: '+(abilityChanges.join('; ')||'Not reported'),
        'Feats in updated build: '+(featNames.join(', ')||'None reported'),
+       'New feats since current Planner build: '+(plannerSnapshot?(newlyAcquiredFeats.join(', ')||'None'):'Previous Planner export unavailable'),
+       'New features since current Planner build: '+(plannerSnapshot?(newlyAcquiredFeatures.join(', ')||'None'):'Previous Planner export unavailable'),
+       'New spells since current Planner build: '+(plannerSnapshot?(newlyAcquiredSpells.join(', ')||'None'):'Previous Planner export unavailable'),
        'Maximum HP: '+(d.combat?.maxHitPoints??'?')+hpChange+' · Armor Class: '+(d.combat?.armorClass??'?'),
        'Features granted at this level: '+(features.join(', ')||'None identified in export'),
        'Spells acquired at this level: '+(spells.join(', ')||'None identified in export'),
