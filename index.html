@@ -3331,6 +3331,26 @@ function characterExportV2(){
   completeness:{hasClass:!!state.plan.length,hasSpecies:!!state.species,hasBackground:!!state.background,hasUnresolvedWarnings:warnings().length>0}
  }};
 }
+// A lower-level snapshot is calculated without modifying the saved build.
+// The full plan and all future choices remain available for advancement.
+function characterExportAtLevel(level){
+ if(!Number.isSafeInteger(level)||level<1||level>state.plan.length)throw new RangeError('Requested level is outside the planned character progression');
+ if(level===state.plan.length)return characterExportV2();
+ const original=state;
+ try{
+  state={...original,plan:original.plan.slice(0,level)};
+  const snapshot=characterExportV2();
+  snapshot.plannedAdvancement={
+   targetLevel:original.plan.length,
+   activeLevel:level,
+   futureLevels:original.plan.slice(level).map((classId,i)=>({characterLevel:level+i+1,classId})),
+   // Preserve the complete editable planner state for later advancement.
+   // This is archival data, not an active character feature grant.
+   plannerState:JSON.parse(JSON.stringify(original))
+  };
+  return snapshot;
+ }finally{state=original;}
+}
 function exportBuild(){
  const exported=characterExportV2();
  const blob=new Blob([JSON.stringify(exported,null,2)],{type:'application/json'});
@@ -3927,7 +3947,7 @@ $('#reference-input').addEventListener('change',async e=>{const files=Array.from
 try{let raw=localStorage.getItem(STORAGE);if(raw)state=loadState(JSON.parse(raw));rememberEditorBaseline();if(editorBaseline&&!sameCharacterState(editorBaseline.state,state)){editorBaseline={id:state.buildId,state:JSON.parse(JSON.stringify(state))};}}catch(e){storageOK=false;}
 render();save();detectStorageBrowser();restoreCharacterFolder();
 // Expose read-only test snapshots; the planner itself uses local state and does not require a server.
-window.AdventurerPlanner={exportCharacter:()=>JSON.parse(JSON.stringify(characterExportV2())),getState:()=>JSON.parse(JSON.stringify(state)),previewReference:(type,name,page)=>referencePreview(type,name,page),getDataCounts:()=>({classes:D.classes.length,subclasses:D.classes.reduce((n,c)=>n+c.subclasses.length,0),species:D.species.length,backgrounds:D.backgrounds.length,feats:D.feats.length,spells:D.spells.length,options:D.optional.length}),getSummary:()=>JSON.parse(JSON.stringify({derived:derived(),casting:castingSources(),magicInitiates:magicInitiateSources(),slots:slotTotals(),warnings:warnings(),grants:autoGrants(),expertise:expertiseAllocation(),weight:carryingWeight(),mastery:masteryGroups()}))};
+window.AdventurerPlanner={exportCharacter:()=>JSON.parse(JSON.stringify(characterExportV2())),exportAtLevel:level=>JSON.parse(JSON.stringify(characterExportAtLevel(level))),getState:()=>JSON.parse(JSON.stringify(state)),previewReference:(type,name,page)=>referencePreview(type,name,page),getDataCounts:()=>({classes:D.classes.length,subclasses:D.classes.reduce((n,c)=>n+c.subclasses.length,0),species:D.species.length,backgrounds:D.backgrounds.length,feats:D.feats.length,spells:D.spells.length,options:D.optional.length}),getSummary:()=>JSON.parse(JSON.stringify({derived:derived(),casting:castingSources(),magicInitiates:magicInitiateSources(),slots:slotTotals(),warnings:warnings(),grants:autoGrants(),expertise:expertiseAllocation(),weight:carryingWeight(),mastery:masteryGroups()}))};
 })();
 
 </script>
