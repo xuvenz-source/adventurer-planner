@@ -23,6 +23,26 @@ const path=require('node:path');
   assert.match(await page.locator('#wizard-next-spells').innerText(),/Review Level 1 Character/);
   assert.match(await page.locator('[data-create-panel="5"]').innerText(),/Optional advanced editor/);
   console.log('PASS: guided wizard offers direct Review & Save and labels full Planner optional');
+  // Start Game must launch the selected character, not the sandbox demo.
+  const launchSheet=await page.evaluate(()=>{
+   const p=document.querySelector('#planner').contentWindow.AdventurerPlanner;
+   p.wizardSelect('class','fighter');
+   p.wizardSelect('species','Human');
+   p.wizardSelect('background','Soldier');
+   p.wizardIdentity('Launch Test Hero');
+   return p.exportAtLevel(1);
+  });
+  await page.evaluate(sheet=>sessionStorage.setItem('adventurer.launch-character.v1',JSON.stringify(sheet)),launchSheet);
+  const launchPage=await browser.newPage();
+  await launchPage.goto('http://127.0.0.1:8765/start-game.html');
+  await launchPage.evaluate(sheet=>sessionStorage.setItem('adventurer.launch-character.v1',JSON.stringify(sheet)),launchSheet);
+  await launchPage.goto('http://127.0.0.1:8765/combat-sandbox.html?start=1');
+  assert.match(await launchPage.locator('#status').innerText(),/Imported Launch Test Hero/);
+  assert.equal(await launchPage.evaluate(()=>state.actors.find(a=>a.id==='adventurer').name),'Launch Test Hero');
+  assert.equal(await launchPage.evaluate(()=>state.actors.find(a=>a.id==='adventurer').progression.level),1);
+  await launchPage.close();
+  console.log('PASS: selected Level 1 character launches instead of default sandbox Adventurer');
+
 
   await page.locator('[data-create-step="5"]').click();
   await page.locator('#create-review-button').click();
